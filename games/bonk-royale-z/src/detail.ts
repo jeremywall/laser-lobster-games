@@ -1,3 +1,4 @@
+import type { Fineness } from './bumps.ts';
 import type { Cladding } from './materials.ts';
 import { has } from './quality.ts';
 
@@ -39,6 +40,11 @@ export function bestDetail(rung: number): Detail {
 /** How much of the materials (see materials.ts) this rung of the quality ladder draws. */
 export function claddingAt(rung: number): Cladding {
   return has(rung, 'fullMaterials') ? 'full' : has(rung, 'materials') ? 'light' : 'none';
+}
+
+/** How finely this rung draws the big hills' rough ground (see bumps.ts), or null for plain ground. */
+export function bumpsAt(rung: number): Fineness | null {
+  return has(rung, 'fineHills') ? 'fine' : has(rung, 'roughHills') ? 'rough' : null;
 }
 
 /**

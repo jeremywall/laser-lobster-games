@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { stuffCode } from './cladding.ts';
+import { bumpsAt } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { face, surfaceMaterial } from './facing.ts';
 import { bushTop, BUSH_HEAP, hedgeTop, palmTop, palmTrunk, pineTop, PINE_TIERS, pineTrunk, roundTop, ROUND_TOP, roundTrunk } from './foliage.ts';
 import type { Tuft } from './foliage.ts';
+import { createHillside } from './hillside.ts';
+import type { Hillside } from './hillside.ts';
 import type { Material } from './materials.ts';
 import { has } from './quality.ts';
 import { mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
@@ -119,7 +122,7 @@ function seenThroughFog(material: THREE.MeshStandardMaterial): THREE.MeshStandar
   const [low, high] = HILL_LOOK.high;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    shader.vertexShader = 'varying float vHillUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHillUp = position.y;');
+    shader.vertexShader = 'varying float vHillUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHillUp = transformed.y;');
     shader.fragmentShader = 'varying float vHillUp;\n' + shader.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
   float fogFactor = min( smoothstep( fogNear, fogFar, vFogDepth ), 1.0 - ${HILL_LOOK.shows.toFixed(2)} * smoothstep( ${low.toFixed(1)}, ${high.toFixed(1)}, vHillUp ) );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
@@ -504,8 +507,15 @@ export interface World {
    * shadows as the real ones here. Garden gnomes aren't the map's, so the client draws those. Call it before `follow`.
    */
   setProps(props: readonly Prop[]): void;
-  /** Keeps the sun's shadows and the high-poly squares (see squares.ts) around the player, at (x, z) and `y` up. */
-  follow(x: number, z: number, y?: number): void;
+  /**
+   * Keeps the sun's shadows, the high-poly squares (see squares.ts) and the fine ground (see hillside.ts) around
+   * the player, at (x, z) and `y` up. With a camera, the ground it can't see isn't drawn.
+   */
+  follow(x: number, z: number, y?: number, camera?: THREE.Camera): void;
+  /** How far the ground is drawn above where it really is, or below if it's less than 0, for standing things on it (see bumps.ts). */
+  bump(x: number, z: number): number;
+  /** The most it could be drawn above it round there, for keeping flat things clear of it. */
+  bumpMost(x: number, z: number): number;
   update(time: number): void;
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
   environment(renderer: THREE.WebGLRenderer): THREE.Texture;
@@ -568,35 +578,47 @@ export function createWorld(arena: Arena, rung: number): World {
     geometry.computeVertexNormals();
     return geometry;
   };
+  /** The ground on a map with hills: the plain mesh, which is all there is at Low, and the one with fine detail on the big hills. */
+  let plainGround: THREE.Mesh | null = null;
+  let hillside: Hillside | null = null;
+  let makeHillside: (() => Hillside) | null = null;
   /**
    * The ground on a map with hills: raised over them, with its corners colored so a big hill reads from
    * far off. Its steep sides are bare earth, its ridges catch the light, and its gullies are shaded.
+   * Its surface repeats every `wide` units, which is `repeat` times across the shape.
    */
-  const hilly = (geometry: THREE.BufferGeometry, surface: SurfaceName, base: number, repeat: number) => {
+  const hilly = (geometry: THREE.BufferGeometry, surface: SurfaceName, base: number, repeat: number, wide: number) => {
     raised(geometry);
     const [position, normal] = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
     const earth = new THREE.Color(HILL_LOOK.earth[arena.kind === 'forest' ? 'forest' : 'island']);
     const under = new THREE.Color(base);
     earth.setRGB(earth.r / under.r, earth.g / under.g, earth.b / under.b);
-    const colors = new Float32Array(position.count * 3).fill(1);
-    for (let i = 0; i < position.count; i++) {
-      const y = position.getY(i);
-      if (y <= 0) continue;
-      const [x, z, up] = [position.getX(i), position.getZ(i), normal.getY(i)];
-      const steep = Math.sqrt(Math.max(0, 1 - up * up)) / up;
+    /** The color at (x, z), `y` up on ground this steep, and how light it is. */
+    const look = (x: number, y: number, z: number, steep: number): [number, number, number, number] => {
+      if (y <= 0) return [1, 1, 1, 1];
       const d = HILL_LOOK.round;
       const fold = y - (height(x + d, z) + height(x - d, z) + height(x, z + d) + height(x, z - d)) / 4;
       const light = 1 + THREE.MathUtils.clamp(fold * HILL_LOOK.fold, -0.35, 0.3);
       const patchy = 0.06 * (Math.sin(x * 0.9 + z * 0.4) + Math.sin(z * 0.7 - x * 0.5));
       const bare = THREE.MathUtils.smoothstep(steep + patchy, ...HILL_LOOK.bare) * 0.85;
-      for (const [c, part] of [earth.r, earth.g, earth.b].entries()) colors[i * 3 + c] = (1 + (part - 1) * bare) * light;
+      const part = (c: number) => (1 + (c - 1) * bare) * light;
+      return [part(earth.r), part(earth.g), part(earth.b), light];
+    };
+    const colors = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      const up = normal.getY(i);
+      colors.set(look(position.getX(i), position.getY(i), position.getZ(i), Math.sqrt(Math.max(0, 1 - up * up)) / up).slice(0, 3), i * 3);
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const material = seenThroughFog(surfaceMaterial(surface, { repeat }));
-    material.color.set(base);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.receiveShadow = true;
-    world.add(mesh);
+    const material = (times: number) => {
+      const made = seenThroughFog(surfaceMaterial(surface, { repeat: times }));
+      made.color.set(base);
+      return made;
+    };
+    plainGround = new THREE.Mesh(geometry, material(repeat));
+    plainGround.receiveShadow = true;
+    world.add(plainGround);
+    makeHillside = () => createHillside(arena, material(1), { wide, color: (x, z) => look(x, height(x, z), z, steepAt(arena, x, z)) });
   };
   const far = 700;
   let water: THREE.Mesh | null = null;
@@ -669,7 +691,7 @@ export function createWorld(arena: Arena, rung: number): World {
     if (arena.hills.length === 0) disc(INLAND, 0, 0x7fb85a, 'grass', 54);
     else {
       // The grass is a disc of rings, raised over the hills.
-      hilly(new THREE.RingGeometry(0.01, INLAND, 300, 92).rotateX(-Math.PI / 2), 'grass', 0x7fb85a, 54);
+      hilly(new THREE.RingGeometry(0.01, INLAND, 300, 92).rotateX(-Math.PI / 2), 'grass', 0x7fb85a, 54, (INLAND * 2) / 54);
     }
   }
   const ground = {
@@ -681,7 +703,7 @@ export function createWorld(arena: Arena, rung: number): World {
     ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
-      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 210, 210).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5));
+      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 210, 210).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
     }
     // A low wall around the edge, so it's clear where the map ends.
     ground.paint.setColor(0xb8b2a6);
@@ -1356,7 +1378,18 @@ export function createWorld(arena: Arena, rung: number): World {
 
   // --- Grass tufts on the lawns, close up only ---
   /** Each chunk of tufts, with how many it has. */
-  const tuftChunks: { part: (typeof parts)[number]; mesh: THREE.InstancedMesh; all: number }[] = [];
+  const tuftChunks: { part: (typeof parts)[number]; mesh: THREE.InstancedMesh; all: number; spots: [number, number][] }[] = [];
+  /** Whether they stand on the rough ground now, or on the plain. */
+  let tuftsOnRough = false;
+  function standTufts(onRough: boolean) {
+    if (onRough === tuftsOnRough) return;
+    tuftsOnRough = onRough;
+    for (const { mesh, spots } of tuftChunks) {
+      // How high it stands is the 14th number of each one's place.
+      spots.forEach(([x, z], i) => { mesh.instanceMatrix.array[i * 16 + 13] = height(x, z) + (onRough ? hillside!.bumpNear(x, z) : 0); });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
   const thick = built('thickGrass');
   if (built('tufts')) {
     const lawns: Strip[] = arena.strips.filter((s) => s.look === 'lawn');
@@ -1402,7 +1435,7 @@ export function createWorld(arena: Arena, rung: number): World {
         tufts.receiveShadow = true;
         // Tufts are tiny, so they're only drawn close up.
         addPart(tufts, thick ? TUFT_RANGE : THIN_TUFT_RANGE);
-        tuftChunks.push({ part: parts[parts.length - 1]!, mesh: tufts, all: group.length });
+        tuftChunks.push({ part: parts[parts.length - 1]!, mesh: tufts, all: group.length, spots: group });
       }
     }
   }
@@ -1458,6 +1491,11 @@ export function createWorld(arena: Arena, rung: number): World {
       cloudsLit = on('litClouds');
       world.add(clouds = createClouds(arena.seed + 12, cloudsLit));
     }
+    const fineness = bumpsAt(now);
+    if (fineness && !hillside && makeHillside) world.add((hillside = makeHillside()).group);
+    hillside?.setFineness(fineness);
+    if (plainGround) plainGround.visible = !fineness;
+    if (hillside) standTufts(!!fineness);
     // These switch off, but only come back on if the map was built with them.
     wind.strength.value = on('wind') ? 1 : 0;
     ripples.value = on('sea') ? 0.6 : 0;
@@ -1561,8 +1599,11 @@ export function createWorld(arena: Arena, rung: number): World {
     setProps(next) {
       props = next;
     },
-    follow(x, z, y = 0) {
+    bump: (x, z) => hillside?.bump(x, z) ?? 0,
+    bumpMost: (x, z) => hillside?.most(x, z) ?? 0,
+    follow(x, z, y = 0, camera) {
       squares?.follow(now, x, y, z);
+      hillside?.follow(x, y, z, camera);
       drawProps(x, z);
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);

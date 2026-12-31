@@ -63,7 +63,7 @@ function texturesFor(name: SurfaceName, cladding: Exclude<Cladding, 'none'>) {
 }
 
 let drift: THREE.DataTexture | null = null;
-function driftTexture(): THREE.DataTexture {
+export function driftTexture(): THREE.DataTexture {
   if (drift) return drift;
   const size = 128;
   drift = new THREE.DataTexture(driftPicture(size) as Uint8Array<ArrayBuffer>, size, size);

@@ -14,7 +14,7 @@ import type { Cladding, Noise } from './materials.ts';
 type Color = readonly [red: number, green: number, blue: number];
 
 /** One spot of a surface, for its recipe to fill in. */
-interface Spot {
+export interface Spot {
   /** How high it is, 0 to 1. */
   high: number;
   /** Its color, 0 to 1, as on a screen. Most are pale, and take their color from the wall or road they're on. */
@@ -59,7 +59,7 @@ const gray = (s: Spot, v: number) => { s.red = s.green = s.blue = v; };
 const shade = (s: Spot, by: number) => { s.red *= by; s.green *= by; s.blue *= by; };
 
 /** What a surface is drawn on. Places on it go from 0 to 1, `u` to the right and `v` up, and wrap round its edges. */
-class Sheet {
+export class Sheet {
   readonly size: number;
   readonly noise: Fields;
   readonly high: Float32Array;
@@ -580,11 +580,13 @@ export interface SurfacePictures {
   height: Float32Array;
 }
 
-const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const toScreen = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+export const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+export const toScreen = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
-export function surfacePictures(name: SurfaceName, size = SURFACES[name].pixels): SurfacePictures {
-  const recipe = SURFACES[name];
+export const surfacePictures = (name: SurfaceName, size = SURFACES[name].pixels): SurfacePictures => picturesOf(SURFACES[name], size);
+
+/** Any recipe's pictures. The big hills have their own (bumps.ts). */
+export function picturesOf(recipe: Pick<SurfaceRecipe, 'paint' | 'deep' | 'mean'>, size: number): SurfacePictures {
   const sheet = new Sheet(size);
   recipe.paint(sheet);
   const { high, color, rough, glass } = sheet;

@@ -39,7 +39,7 @@ test('the levels: Low has nothing extra, Medium is plain Bonk Royale with the li
   for (const step of LADDER) assert.equal(has(LEVELS.low, step), false, step);
   for (const step of LADDER) assert.equal(has(LEVELS.high, step), true, step);
   const medium = LADDER.filter((step) => has(LEVELS.medium, step));
-  assert.deepEqual(medium, ['sharp', 'models', 'tufts', 'clouds', 'shadows', 'materials']);
+  assert.deepEqual(medium, ['sharp', 'models', 'tufts', 'clouds', 'shadows', 'materials', 'roughHills']);
   assert.equal(mostSharpness(LEVELS.low), 1);
   assert.equal(mostSharpness(LEVELS.medium), 1.75);
   assert.equal(mostSharpness(LEVELS.high), 2);
