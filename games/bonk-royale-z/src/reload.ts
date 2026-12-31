@@ -54,7 +54,7 @@ function feed(t: number, from: number, to: number, count: number, start: Spot): 
   return [start[0] * left, start[1] * left, start[2] * left];
 }
 
-/** Where the free hand holds each gun between shots: the same as `fore` in models.ts. */
+/** Where the free hand holds each gun between shots: the same as `fore` in HOLDS (weapons.ts). */
 const FORE = { smg: [0, -0.1, 0.32], shotgun: [0, -0.03, 0.32], sniper: [0, -0.06, 0.34], rpg: [0, -0.08, 0.32], bubble: [0, -0.07, 0.3] } satisfies Record<string, Spot>;
 /** Where each gun's loose bit goes in. */
 export const LOAD_AT = { smg: [0, -0.1, 0.17], shotgun: [0, -0.03, 0.08], sniper: [0.045, 0.07, 0.05], rpg: [0, 0.12, 0.78], bubble: [0, 0.14, 0.02] } satisfies Record<string, Spot>;

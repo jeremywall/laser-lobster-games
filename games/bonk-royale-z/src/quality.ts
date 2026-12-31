@@ -18,13 +18,15 @@ export const LADDER = [
   // --- Low has none of these ---
   /** Up to 1.75 pixels per screen pixel, not 1. */
   'sharp',
+  /** The lighter high-poly models, and simple ones far off (see detail.ts). Low draws Bonk Royale's own simple ones. */
+  'models',
   /** Grass tufts on the lawns. */
   'tufts',
   /** Clouds. */
   'clouds',
   /** The sun casts shadows: 2048×2048 over 110 units. */
   'shadows',
-  // --- Medium: plain Bonk Royale on a computer ---
+  // --- Medium: plain Bonk Royale on a computer, with the lighter high-poly models ---
   /** Up to 2 pixels per screen pixel. */
   'sharpest',
   /** 30 clouds lit by the sun (16 plain ones without). */
@@ -41,6 +43,8 @@ export const LADDER = [
   'bigTextures',
   /** 4 real lights from muzzle flashes, blasts and gifts. */
   'fireLights',
+  /** The full high-poly models up close (see detail.ts). */
+  'fullModels',
   /** A 4096×4096 shadow map over 160 units. */
   'bigShadows',
   /** The high-range picture with 4-sample edge smoothing, tone mapping and grading. */

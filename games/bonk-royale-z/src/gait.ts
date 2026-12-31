@@ -14,7 +14,7 @@
  */
 
 // Change these to tune the walk. Lengths are in units, speeds in units a second, angles in radians.
-/** From the hip to the sole of the boot, with the leg straight (see createPerson in models.ts). */
+/** From the hip to the sole of the boot, with the leg straight (see AT in skeleton.ts). */
 export const LEG_LENGTH = 0.92;
 /** The furthest a leg swings forward or back from straight down, at full tilt. */
 export const MAX_SWING = 0.82;

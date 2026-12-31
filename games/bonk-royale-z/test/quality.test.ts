@@ -35,11 +35,11 @@ test('Auto starts Chromebooks, phone graphics chips, phones and tablets, and 2-c
   assert.equal(startingLevel({ ...desktop, cores: 2 }), 'low');
 });
 
-test('the levels: Low has nothing extra, Medium is plain Bonk Royale, High has everything HD had', () => {
+test('the levels: Low has nothing extra, Medium is plain Bonk Royale with the lighter models, High has everything HD had', () => {
   for (const step of LADDER) assert.equal(has(LEVELS.low, step), false, step);
   for (const step of LADDER) assert.equal(has(LEVELS.high, step), true, step);
   const medium = LADDER.filter((step) => has(LEVELS.medium, step));
-  assert.deepEqual(medium, ['sharp', 'tufts', 'clouds', 'shadows']);
+  assert.deepEqual(medium, ['sharp', 'models', 'tufts', 'clouds', 'shadows']);
   assert.equal(mostSharpness(LEVELS.low), 1);
   assert.equal(mostSharpness(LEVELS.medium), 1.75);
   assert.equal(mostSharpness(LEVELS.high), 2);
