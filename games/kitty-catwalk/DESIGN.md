@@ -30,10 +30,13 @@ A game of either mode is **5 rounds**, each with a theme, out of 10. No theme co
 | `dress` | 20 s, and 5 s more for each part you have beyond your first | Everyone picks, blind. It ends early once everyone is done. |
 | `walk` | 6 s | The finished cat struts out (4.2 s), then twirls and poses. |
 | `reveal` | 14 s | The secret outfit walks up beside it, and the eight parts are counted one by one, each with who dressed it, both items and its points. |
-| `over` | 18 s | The team's total, its stars, each round's points and the silly titles. Then everyone goes back to the lobby. |
+| `over` | 18 s | The team's stars, whether they earned a win, its total, each round's points and the silly titles. Then everyone goes back to the lobby. |
 
-Nobody loses: everyone still here at the end finishes together, and the stars say how well it went. Back in the lobby, the message gives
-the stars and doesn't say anyone won: "Sam and Alex got 3 out of 5 stars in Kitty Catwalk!" Everyone's 👑 count still goes up by one.
+Everyone still here at the end finishes together, and the stars say how well it went. **3 stars or more earns a win:** everyone still here gets a 👑
+beside their name in the lobby. With 1 or 2 stars nobody does. It's the same alone. Once the stars have lit up, a line under them says which it was:
+"👑 That earns a win!" or "Nice try! 3 stars earns a 👑 win."
+
+Back in the lobby, the message gives the stars, whether or not they earned a win: "Sam and Alex got 2 out of 5 stars in Kitty Catwalk!"
 
 ### The eight parts
 
@@ -266,6 +269,7 @@ All made from simple waves in the browser, so there are no sound files. There's 
 | Odd shoes | 25% of rounds | `ODD_SHOES`, `tuning.ts` |
 | What "lots" means in a clue | 4 of 8 parts | `LOTS`, `tuning.ts` |
 | Stars | 35, 48, 60 and 72% | `STAR_SHARES`, `tuning.ts` |
+| Stars that earn a win | 3 | `WIN_STARS`, `tuning.ts` |
 | How much a clue must help | 0.45 parts | `WORTH`, `clues.ts` |
 | Fairness of the deal | at most 2 parts apart, 300 tries | `deal.ts` |
 | Moving on after a pick | 0.5 s | `NEXT_PART_MS`, `mystery.ts` |
@@ -304,7 +308,8 @@ All made from simple waves in the browser, so there are no sound files. There's 
 - **So is whose cat is whose.** In a Style Contest `view()` sends the cats in a random order with no names, and only tells you which is yours. `results`, with the names,
   is sent once the votes are in. Another test checks that, and lists every key.
 - **The lobby's message goes by the mode,** not just the manifest's `coop`. The game finishes with `team: true` and the `stars` in Mystery Makeover,
-  and `team: false` in a Style Contest (`GameResult` in `packages/game-sdk`).
+  and `team: false` in a Style Contest (`GameResult` in `packages/game-sdk`). The stars come with their own list of who got them, as `winnerIds` is
+  empty when the team didn't earn a win.
 - **There's no game loop.** Nothing on the server moves between deadlines, so it sleeps with `ctx.after` until the next one, instead of ticking with
   `Pace`. The browser gets how long is left and runs its own clock and animations. Joining partway through a phase starts partway through its animation.
 - **The pictures are photos** of the real models, taken in the browser on an invisible cat, one a frame while the first theme shows. So there are no image

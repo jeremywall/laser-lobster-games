@@ -242,11 +242,31 @@ test('a game can also say it was a team round, and its stars', () => {
   const a = host();
   const b = join(a.lobby.code);
   a.do({ type: 'start', gameId: 'test' });
-  ctx.finish({ winnerIds: [a.me.you, b.me.you], team: true, stars: { got: 3, outOf: 5 } });
-  assert.deepEqual(a.lobby.lastResult, { gameId: 'test', winnerNames: ['Claws', 'Pinchy'], team: true, stars: { got: 3, outOf: 5 } });
+  const both = [a.me.you, b.me.you];
+  ctx.finish({ winnerIds: both, team: true, stars: { got: 3, outOf: 5, playerIds: both } });
+  const names = ['Claws', 'Pinchy'];
+  assert.deepEqual(a.lobby.lastResult, { gameId: 'test', winnerNames: names, team: true, stars: { got: 3, outOf: 5, names } });
   a.do({ type: 'start', gameId: 'test' });
   ctx.finish({ winnerIds: [a.me.you, b.me.you], team: false });
   assert.deepEqual(a.lobby.lastResult, { gameId: 'test', winnerNames: ['Claws', 'Pinchy'], team: false });
+});
+
+test('stars name the players who got them, but only winners get a 👑', () => {
+  const a = host();
+  const b = join(a.lobby.code);
+  const c = join(a.lobby.code, 'Robin');
+  const all = [a.me.you, b.me.you, c.me.you];
+  const wins = () => a.lobby.players.map((p) => p.wins);
+  a.do({ type: 'start', gameId: 'test' });
+  ctx.finish({ winnerIds: [], team: true, stars: { got: 2, outOf: 5, playerIds: all } });
+  assert.deepEqual(a.lobby.lastResult, { gameId: 'test', winnerNames: [], team: true, stars: { got: 2, outOf: 5, names: ['Claws', 'Pinchy', 'Robin'] } });
+  assert.deepEqual(wins(), [0, 0, 0]);
+  // Someone who left early gets neither, even if the game still lists them.
+  a.do({ type: 'start', gameId: 'test' });
+  c.do({ type: 'leave' });
+  ctx.finish({ winnerIds: all, team: true, stars: { got: 3, outOf: 5, playerIds: all } });
+  assert.deepEqual(a.lobby.lastResult!.stars!.names, ['Claws', 'Pinchy']);
+  assert.deepEqual(wins(), [1, 1]);
 });
 
 test('a broken game ends its round and leaves the lobby working', (t) => {

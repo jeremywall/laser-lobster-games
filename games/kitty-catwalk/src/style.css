@@ -136,6 +136,9 @@
 .kc-stars { display: flex; gap: 6px; font-size: clamp(2.6rem, 11vmin, 4.4rem); line-height: 1; }
 .kc-stars span { color: #ffffff30; }
 .kc-stars .is-lit { color: var(--gold); text-shadow: 0 0 16px #ffc93399; animation: kc-pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) calc(0.35s * var(--i) + 0.3s) both; }
+/* Says whether that's a win once the stars are lit, so it doesn't give them away. */
+.kc-over-win { font: 400 1.15rem/1.15 'Lilita One', sans-serif; animation: kc-pop 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) var(--from, 1.8s) both; }
+.kc-over-win.is-won { color: var(--gold); }
 .kc-over-total { font: 400 1.6rem/1.1 'Lilita One', sans-serif; }
 .kc-over-rounds { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; font-weight: 800; font-size: 0.85rem; }
 .kc-over-rounds span { padding: 2px 10px; border-radius: 99px; background: #ffffff26; }
@@ -201,6 +204,7 @@
 .kc.is-short .kc-over { gap: 3px; padding: 8px 14px; }
 .kc.is-short .kc-over-title { font-size: 1.2rem; }
 .kc.is-short .kc-stars { font-size: 2.2rem; }
+.kc.is-short .kc-over-win { font-size: 1rem; }
 .kc.is-short .kc-over-total { font-size: 1.2rem; }
 .kc.is-short .kc-over:has(.kc-title) :is(.kc-title-why, .kc-over-rounds) { display: none; }
 .kc.is-short .kc-title { padding: 3px 7px; }

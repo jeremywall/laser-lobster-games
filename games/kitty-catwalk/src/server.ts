@@ -4,7 +4,7 @@ import { Contest } from './contest.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { isPart } from './parts.ts';
-import { MOST_STARS } from './shared.ts';
+import { earnsWin, MOST_STARS } from './shared.ts';
 
 type Loose<K extends string> = Partial<Record<K, unknown>> | null | undefined;
 
@@ -27,10 +27,14 @@ export const game: ServerGame = {
         wait();
       });
     }
-    /** In Mystery Makeover everyone who's still here finished together. The stars say how well. */
-    const end = () => ctx.finish(match instanceof Contest
-      ? { winnerIds: [...match.winners], team: false }
-      : { winnerIds: ctx.players.map((p) => p.id), team: true, stars: { got: match.stars, outOf: MOST_STARS } });
+    function end() {
+      if (match instanceof Contest) return ctx.finish({ winnerIds: [...match.winners], team: false });
+      // In Mystery Makeover everyone who's still here got the stars together, and enough of them is a win for all.
+      const playerIds = ctx.players.map((p) => p.id);
+      ctx.finish({
+        winnerIds: earnsWin(match.stars) ? playerIds : [], team: true, stars: { got: match.stars, outOf: MOST_STARS, playerIds },
+      });
+    }
     wait();
     return {
       view: (playerId) => match.view(playerId, clock()),

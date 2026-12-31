@@ -45,6 +45,8 @@ export const LOTS = 4;
 
 /** The share of all the points there are that earns 2, 3, 4 and 5 stars. Any less is 1. */
 export const STAR_SHARES = [0.35, 0.48, 0.6, 0.72] as const;
+/** How many stars earn everyone still here a win. */
+export const WIN_STARS = 3;
 
 /** Beats a minute, for the music while dressing and on the runway. The cat struts in time with the second. */
 export const DRESS_BPM = 104;

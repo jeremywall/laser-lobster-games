@@ -11,13 +11,13 @@ import type { Band } from './music.ts';
 import { PART_NAMES, PARTS } from './parts.ts';
 import type { PartId } from './parts.ts';
 import { createPicker } from './picker.ts';
-import { MOST_POINTS } from './shared.ts';
+import { earnsWin, MOST_POINTS } from './shared.ts';
 import type { Action, MyPart, MysteryState } from './shared.ts';
 import { BACK_Z, FRONT_Z } from './stage.ts';
 import { clamp, ease, el, list, setText } from './studio.ts';
 import type { Shot, Studio } from './studio.ts';
 import { TEAM_TITLES } from './titles.ts';
-import { EXACT_POINTS, REVEAL_MS, WALK_MS } from './tuning.ts';
+import { EXACT_POINTS, REVEAL_MS, WALK_MS, WIN_STARS } from './tuning.ts';
 
 /** Mystery Makeover's screens: picking your parts, the walk, the counting and the stars. */
 
@@ -86,6 +86,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
   const over = el('kc-over', wrap);
   el('kc-over-title', over).textContent = 'What a show!';
   const starRow = el('kc-stars', over);
+  const overWin = el('kc-over-win', over);
   const overTotal = el('kc-over-total', over);
   const overRounds = el('kc-over-rounds', over);
   const titles = el('kc-titles', over);
@@ -279,6 +280,10 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       starRow.setAttribute('role', 'img');
       starRow.setAttribute('aria-label', `${stars} of 5 stars`);
       starRow.innerHTML = Array.from({ length: 5 }, (_, i) => `<span class="${i < stars ? 'is-lit' : ''}" style="--i:${i}">★</span>`).join('');
+      over.style.setProperty('--from', `${(STARS_FROM_MS + stars * STAR_EACH_MS) / 1000}s`);
+      const win = earnsWin(stars);
+      setText(overWin, win ? '👑 That earns a win!' : `Nice try! ${WIN_STARS} stars earns a 👑 win.`);
+      overWin.classList.toggle('is-won', win);
       setText(overTotal, `${total} of ${MOST_POINTS} points`);
       overRounds.replaceChildren(...state.scores.map((score, i) => {
         const chip = el('', overRounds, 'span');
@@ -287,7 +292,6 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       }));
       const won = state.titles ?? [];
       titles.hidden = won.length === 0;
-      titles.style.setProperty('--from', `${(STARS_FROM_MS + stars * STAR_EACH_MS) / 1000}s`);
       const key = JSON.stringify(won);
       if (titles.dataset.for !== key) {
         titles.dataset.for = key;
