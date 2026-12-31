@@ -247,6 +247,7 @@ export function createPickup(kind: PickupKind, version: Detail = 'simple'): THRE
     new THREE.RingGeometry(0.55, 0.75, 28).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.75, depthWrite: false }),
   );
+  ring.name = 'ring';
   ring.position.y = -0.95;
   group.add(ring);
   return group;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE, slopeAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -70,7 +70,7 @@ import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
 import { GHOST_EYE, giftToast, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
-  fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
+  fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf, slamArc,
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
@@ -1216,11 +1216,25 @@ function createPigeonActor(scene: THREE.Scene) {
   };
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
+const upward = new THREE.Vector3();
+/** Tips something flat to lie along the ground at (x, z), up a hillside or not. */
+function leanTo(thing: THREE.Object3D, arena: Arena, x: number, z: number): void {
+  const [along, across] = slopeAt(arena, x, z);
+  thing.quaternion.setFromUnitVectors(UP, upward.set(-along, 1, -across).normalize());
+}
+/** Lays a target marker down at (x, y, z): along the ground, or flat if it's up on something. */
+function layDown(marker: THREE.Object3D, arena: Arena, x: number, y: number, z: number): void {
+  marker.position.set(x, y + 0.06, z);
+  if (y - groundAt(arena, x, z) < 0.3) leanTo(marker, arena, x, z);
+  else marker.quaternion.identity();
+}
+
 /**
  * The Island's pirates: the ship rocking as it sails round, smoke from its cannons when they
  * fire, the cannonballs in the air with a marker where each will land, and the treasure chest.
  */
-function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffects>) {
+function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typeof createEffects>) {
   const ship = createShip();
   ship.group.visible = false;
   scene.add(ship.group);
@@ -1240,8 +1254,7 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
     get ship() {
       return shipAt;
     },
-    /** `ground` says how high the ground is, for where the chest sits. */
-    draw(a: State, b: State, t: number, dt: number, time: number, ground: (x: number, z: number) => number, detail: BigDetail) {
+    draw(a: State, b: State, t: number, dt: number, time: number, detail: BigDetail) {
       const sb = b.ship;
       const sa = a.ship ?? sb;
       shipAt = null;
@@ -1289,7 +1302,7 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
         f.ball.userData.detail(f.version = detail(f.ball.position.x, f.ball.position.y, f.ball.position.z, BIG.ball, f.version));
         // The marker fills in and pulses faster as it comes down.
         const soon = clamp(1 - left / CANNON_FLIGHT, 0, 1);
-        f.marker.group.position.set(tx, ty + 0.06, tz);
+        layDown(f.marker.group, arena, tx, ty, tz);
         (f.marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.12 + soon * 0.4;
         (f.marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
       }
@@ -1304,7 +1317,7 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
       const box = b.chest;
       chest.visible = !!box;
       if (box) {
-        const y = ground(box[0], box[1]);
+        const y = groundAt(arena, box[0], box[1]);
         chest.position.set(box[0], y, box[1]);
         chest.userData.detail(chestVersion = detail(box[0], y + 0.5, box[1], BIG.chest, chestVersion));
         chest.rotation.y = Math.sin(time * 0.8) * 0.3;
@@ -1334,7 +1347,7 @@ const ARM_SUCKERS = 20;
  * with its shadow marked on the sand, then slaps down onto it. Two instanced meshes for all of
  * them, so it's cheap to draw on phones.
  */
-function createKraken(scene: THREE.Scene) {
+function createKraken(scene: THREE.Scene, arena: Arena) {
   const most = KRAKEN_ARMS;
   const body = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x9b4fd1, roughness: 0.5 }), most * ARM_BALLS,
@@ -1370,7 +1383,6 @@ function createKraken(scene: THREE.Scene) {
   const cups = new THREE.InstancedMesh(new THREE.BufferGeometry(), clayMaterial(), most * MOST_SUCKERS);
   cups.frustumCulled = false;
   scene.add(cups);
-  const UP = new THREE.Vector3(0, 1, 0);
   let version: Detail = 'simple';
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const matrix = new THREE.Matrix4();
@@ -1440,8 +1452,9 @@ function createKraken(scene: THREE.Scene) {
           mid.set(x + nx * 0.5, base.y + H * 0.65, z + nz * 0.5);
         } else if (mode === 4) {
           // Lying on the sand where it slammed, arching up out of the water.
-          tip.set(tx, 0.45, tz);
-          mid.set(x + (tx - x) * 0.4, H * 0.5 + Math.hypot(tx - x, tz - z) * 0.5, z + (tz - z) * 0.4);
+          const lying = slamArc(fromView(arena, view));
+          tip.set(...lying.tip);
+          mid.set(...lying.mid);
         } else {
           // Swaying about, curling in over the beach.
           tip.set(x + nx * 8 + sx * sway * 3, base.y + H, z + nz * 2.5 + sz * sway);
@@ -1493,7 +1506,7 @@ function createKraken(scene: THREE.Scene) {
         arm.marker.group.visible = mode === 3;
         if (mode === 3) {
           const soon = clamp(into / KRAKEN_WARN, 0, 1);
-          arm.marker.group.position.set(tx, 0.06, tz);
+          layDown(arm.marker.group, arena, tx, groundAt(arena, tx, tz), tz);
           (arm.marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.15 + soon * 0.45;
           (arm.marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
         }
@@ -1523,7 +1536,7 @@ function createKraken(scene: THREE.Scene) {
  * pecking, and flap their wings madly when they're bumped. Eggs wobble harder and flash red as
  * they're about to pop, with a red circle on the ground showing how far the pop reaches.
  */
-function createChickens(scene: THREE.Scene) {
+function createChickens(scene: THREE.Scene, arena: Arena) {
   const bodies = createCrowd(scene, createChickenGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
   const wings = createCrowd(scene, createWingGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
   const eggs = createCrowd(scene, createEggGeometry, new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
@@ -1609,7 +1622,7 @@ function createChickens(scene: THREE.Scene) {
         eggs.put(eggPicked[e]!, place.matrix, tint.copy(cream).lerp(danger, flash));
         const marker = markers[e]!;
         marker.group.visible = true;
-        marker.group.position.set(x, y + 0.06, z);
+        layDown(marker.group, arena, x, y, z);
         (marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.1 + soon * 0.35;
         (marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12)));
         e++;
@@ -1627,6 +1640,9 @@ function createChickens(scene: THREE.Scene) {
     },
   };
 }
+
+/** How high the zone's wall is drawn, over flat ground. */
+const ZONE_WALL = 24;
 
 /** How wide the tsunami is drawn: right across the island and a bit more. */
 const WAVE_WIDTH = 2 * SHORE + 60;
@@ -1974,7 +1990,7 @@ export const game: ClientGame<State, Action> = {
         return t;
       })();
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(1, 1, 24, 200, 1, true).translate(0, 12, 0),
+        new THREE.CylinderGeometry(1, 1, ZONE_WALL, 200, 1, true).translate(0, ZONE_WALL / 2, 0),
         new THREE.MeshBasicMaterial({
           color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
         }),
@@ -2005,6 +2021,7 @@ export const game: ClientGame<State, Action> = {
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind, goodsDetail());
         model.position.set(p.x, p.y + 1, p.z);
+        leanTo(model.getObjectByName('ring')!, arena!, p.x, p.z);
         scene.add(model);
         return model;
       });
@@ -2990,7 +3007,7 @@ export const game: ClientGame<State, Action> = {
         }
       }
       for (const tentacle of latest?.tentacles ?? []) {
-        for (const part of partsOf(fromView(tentacle))) {
+        for (const part of partsOf(fromView(arena!, tentacle))) {
           const t = hitPerson(o, d, [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
           if (t !== null && t < reach) {
             reach = t;
@@ -3374,9 +3391,8 @@ export const game: ClientGame<State, Action> = {
 
       // And the pirates, while their ship, a cannonball or their treasure is about.
       if (moment.b.ship || moment.b.chest || moment.b.cannonballs.length > 0) {
-        pirates ??= createPirates(scene, effects);
-        const ground = arena;
-        pirates.draw(moment.a, moment.b, moment.t, dt, time, (x, z) => (ground ? groundAt(ground, x, z) : 0), bigDetail);
+        pirates ??= createPirates(scene, arena!, effects);
+        pirates.draw(moment.a, moment.b, moment.t, dt, time, bigDetail);
       } else {
         pirates?.hide();
       }
@@ -3393,7 +3409,7 @@ export const game: ClientGame<State, Action> = {
 
       // And the kraken's tentacles, while any are out of the water.
       if (moment.b.tentacles.length > 0) {
-        kraken ??= createKraken(scene);
+        kraken ??= createKraken(scene, arena!);
         kraken.draw(moment.a.tentacles, moment.b.tentacles, moment.t, dt, time, bigDetail);
       } else {
         kraken?.hide();
@@ -3401,7 +3417,7 @@ export const game: ClientGame<State, Action> = {
 
       // And the chickens and their eggs, while there are any.
       if (moment.b.chickens.length > 0 || moment.b.eggs.length > 0) {
-        chickens ??= createChickens(scene);
+        chickens ??= createChickens(scene, arena!);
         chickens.draw(moment.a, moment.b, moment.t, dt, time, crowdOf);
       } else {
         chickens?.hide();
@@ -3732,6 +3748,7 @@ export const game: ClientGame<State, Action> = {
           dropModels.set(id, model);
         }
         model.position.set(x, y + 1, z);
+        if (arena) leanTo(model.getObjectByName('ring')!, arena, x, z);
         detailPickup(model, goodsDetail(Math.hypot(x - near.x, y - near.y, z - near.z)));
         model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
       }
@@ -3772,7 +3789,8 @@ export const game: ClientGame<State, Action> = {
       zoneWall.mesh.visible = !!zone && state.phase !== 'ready';
       if (zone) {
         zoneWall.mesh.position.set(zone.x, 0, zone.z);
-        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1, Math.max(0.1, zone.r));
+        // It stands as far over the highest hill as it does over flat ground.
+        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1 + (arena?.peak ?? 0) / ZONE_WALL, Math.max(0.1, zone.r));
         zoneWall.texture.offset.x = time * 0.05;
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.

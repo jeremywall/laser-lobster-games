@@ -1,4 +1,4 @@
-import { isInside, nearestFree, SHORE } from './arena.ts';
+import { groundAt, isInside, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -75,6 +75,8 @@ export interface Tentacle {
   /** Where its next slam lands, or last one landed. */
   tx: number;
   tz: number;
+  /** How high the ground is there. */
+  ty: number;
 }
 
 export interface Kraken {
@@ -108,7 +110,7 @@ export function wake(now: number, playTime: number, random: () => number, ids: (
     const angle = turn + ((i + (random() - 0.5) * 0.5) / KRAKEN_ARMS) * Math.PI * 2;
     return {
       id: ids(), x: Math.sin(angle) * KRAKEN_OUT, y: 0, z: Math.cos(angle) * KRAKEN_OUT,
-      mode: 0, since: now, until: now + i * KRAKEN_STAGGER, hp: KRAKEN_HP, tx: 0, tz: 0,
+      mode: 0, since: now, until: now + i * KRAKEN_STAGGER, hp: KRAKEN_HP, tx: 0, tz: 0, ty: 0,
     };
   });
   return { since: playTime, tentacles, sleeping: false };
@@ -121,20 +123,33 @@ export const isUp = (t: Pick<Tentacle, 'mode'>) => t.mode >= 1 && t.mode <= 4;
  * The bits of it that stop shots: the part standing out of the water, and, while it lies on the
  * sand after a slam, its tip there too.
  */
-export function partsOf(t: Pick<Tentacle, 'x' | 'z' | 'mode' | 'tx' | 'tz'>): Part[] {
+export function partsOf(t: Pick<Tentacle, 'x' | 'z' | 'mode' | 'tx' | 'tz' | 'ty'>): Part[] {
   if (!isUp(t)) return [];
   if (t.mode === 4) {
     return [
       { x: t.x, y: KRAKEN_BOTTOM, z: t.z, height: KRAKEN_HEIGHT * 0.5 },
-      { x: t.tx, y: 0, z: t.tz, height: KRAKEN_TIP_HEIGHT },
+      { x: t.tx, y: t.ty, z: t.tz, height: KRAKEN_TIP_HEIGHT },
     ];
   }
   return [{ x: t.x, y: KRAKEN_BOTTOM, z: t.z, height: KRAKEN_HEIGHT }];
 }
 
 /**
+ * How a tentacle lies after a slam: it bends from where it comes up, through a point high over the
+ * island, down to its tip. It comes down steeper than any hill, so it arches over them rather than
+ * going through. Only for show, but it's here so the tests can check that.
+ */
+export function slamArc(t: Pick<Tentacle, 'x' | 'z' | 'tx' | 'tz' | 'ty'>): { mid: [number, number, number]; tip: [number, number, number] } {
+  const far = Math.hypot(t.tx - t.x, t.tz - t.z);
+  return {
+    mid: [t.x + (t.tx - t.x) * 0.4, KRAKEN_HEIGHT * 0.5 + far * 0.5, t.z + (t.tz - t.z) * 0.4],
+    tip: [t.tx, t.ty + 0.45, t.tz],
+  };
+}
+
+/**
  * Where its next slam lands: on someone low down within reach, if anyone is, give or take a
- * little. Otherwise a random spot on the sand within reach, toward the middle of the island.
+ * little. Otherwise a random spot within reach, toward the middle of the island and never up a hill.
  */
 export function aimSlam(arena: Arena, t: Tentacle, people: Person[], random: () => number): { x: number; z: number } {
   const near = people.filter((p) => p.alive && !p.gliding && p.y < KRAKEN_SLAM_HIGH
@@ -147,10 +162,14 @@ export function aimSlam(arena: Arena, t: Tentacle, people: Person[], random: () 
     const z = target.z + Math.cos(turn) * miss;
     return isInside(arena, x, z, 1) ? { x, z } : { x: target.x, z: target.z };
   }
-  const inward = Math.atan2(-t.x, -t.z) + (random() - 0.5) * 1.2;
-  const far = KRAKEN_REACH * (0.35 + 0.65 * random());
-  let x = t.x + Math.sin(inward) * far;
-  let z = t.z + Math.cos(inward) * far;
+  let [x, z] = [0, 0];
+  for (let tries = 0; tries < 12; tries++) {
+    const inward = Math.atan2(-t.x, -t.z) + (random() - 0.5) * 1.2;
+    const far = KRAKEN_REACH * (0.35 + 0.65 * random());
+    x = t.x + Math.sin(inward) * far;
+    z = t.z + Math.cos(inward) * far;
+    if (groundAt(arena, x, z) < KRAKEN_SLAM_HIGH) break;
+  }
   const out = Math.hypot(x, z);
   if (out > SHORE - 2) [x, z] = [(x * (SHORE - 2)) / out, (z * (SHORE - 2)) / out];
   return nearestFree(arena, x, z, 0.5);
@@ -181,7 +200,7 @@ export function moveTentacle(
     case 2:
       if (now >= t.until) {
         const spot = aimSlam(arena, t, people, random);
-        [t.tx, t.tz] = [spot.x, spot.z];
+        [t.tx, t.ty, t.tz] = [spot.x, groundAt(arena, spot.x, spot.z), spot.z];
         to(3);
       }
       return null;
@@ -203,9 +222,9 @@ export function retreat(t: Tentacle, now: number): void {
   Object.assign(t, { mode: 5, since: now, until: Infinity, hp: 0 });
 }
 
-/** A tentacle as browsers see it (see State.tentacles), for partsOf. */
-export function fromView([id, x, z, mode, , tx, tz]: readonly number[]): Pick<Tentacle, 'id' | 'x' | 'z' | 'mode' | 'tx' | 'tz'> {
-  return { id: id!, x: x!, z: z!, mode: mode as TentacleMode, tx: tx!, tz: tz! };
+/** A tentacle as browsers see it (see State.tentacles), for partsOf and slamArc. Browsers look the ground up themselves. */
+export function fromView(arena: Pick<Arena, 'hills'>, [id, x, z, mode, , tx, tz]: readonly number[]): Pick<Tentacle, 'id' | 'x' | 'z' | 'mode' | 'tx' | 'tz' | 'ty'> {
+  return { id: id!, x: x!, z: z!, mode: mode as TentacleMode, tx: tx!, tz: tz!, ty: groundAt(arena, tx!, tz!) };
 }
 
 /** Whether a slam landing here hits someone standing here. */

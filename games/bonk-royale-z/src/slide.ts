@@ -21,7 +21,8 @@ export const SLIDE_SPEED = 16;
 export const SLIDE_FRICTION = 4.7;
 /**
  * How much a slope speeds it up (downhill) or slows it down (uphill): this times how steep the
- * ground is (rise over run), a second. Hills are 0.1 to 0.3 steep, so most downhills keep it going.
+ * ground is (rise over run), a second. Most hills are 0.1 to 0.3 steep, so most downhills keep it
+ * going. The big ones are up to 0.7, which soon has it flat out (SLIDE_TOP).
  */
 export const SLIDE_PULL = 60;
 /** It never goes faster than this, however steep the hill. */

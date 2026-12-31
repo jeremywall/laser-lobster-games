@@ -11,8 +11,10 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
   hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
   creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
-- **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
-  were copied, and what you see is still what you hit.
+- **Only the looks change, with one exception.** The rules, weapons, bots, controls and sounds stay as they
+  were copied, and what you see is still what you hit. The exception is the **big hills** on the Island and in the
+  Forest (issue #539, version 1.7.0): a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
+  "Big hills".
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -172,16 +174,18 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
 - **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
-  gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
-  in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
-  Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
-  stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
-  flat ground (`HILLS`). Each is its radius times 0.1–0.19 high (`HILL_STEEP`), so the
-  tallest are about 10, and they can run into each other but never pile up into one mountain
+  gets its own from its seed, like everything else, and everything else stands on them (`Hill` and `groundAt` in
+  `arena.ts`). The Island has 9 and the Forest 16 (`HILLS`), of which 3 and 5 are big ones (see "Big hills"). The rest are
+  round and smooth, highest in the middle and easing off to nothing at the edge: 26–50 units across their radius on
+  the Island and 26–58 in the Forest, and 0.1–0.19 of that high (`HILL_STEEP`), so the tallest of them are about 10 and slope
+  at most about 16 degrees. All of them keep 8 inside the Island's grass, so the sand and beach stay flat, and 12 from
+  the Forest's edge, so the low wall round it stays on flat ground. They can run into each other but never pile up into one mountain
   (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
   within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
   point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
-  that's flat across them.
+  that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
+  vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
+  go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
 - **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
   else. About 115 of them are guns. From where people land, the nearest gun is
@@ -192,7 +196,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   are there for people in disguise to blend in with, go down last of all, with their own random numbers, so adding them moved nothing. They aren't
   solid, to people or to shots, and they keep clear of pickups, pads, loot boxes and gnomes.
 - **Loot boxes:** every map has 12 (`LOOT_COUNT`), from the map's seed but with their own random numbers, so
-  they're in the same places with limited or endless ammo. Each is in the open on flat enough ground, at least 12
+  they're in the same places with limited or endless ammo. On a map with hills there's at least one in each quarter of it. Each is in the open on flat enough ground, at least 12
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
   pickups, bounce pads and gnomes. See "Loot boxes" below.
 - **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
@@ -205,6 +209,31 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   (`PAD_SPREAD`), with nothing solid within 5 units of its 4-unit square and no tree trunk
   within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
   "Bounce pads" below.
+
+### Big hills
+
+Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hills.jpg` shows both maps before and after.
+
+- **How big:** the tallest on each map is 22 to 25 high (`BIG_TALLEST`), and clearly the tallest: the others, 2 more on the
+  Island and 4 in the Forest, are 14.5 to 18.5 (`BIG_HEIGHT`). They reach 61–73 units out from the middle, and 46–58 for the others, though the last
+  stretch is low. Nowhere is steeper than about 34 degrees.
+- **Shapes:** 3 to 5 ridges run down from the top, bending on the way. One on each hill is a gentler way up, about 21
+  degrees. About two in three of the others have a shoulder, a nearly level step partway down (`SHOULDER_CHANCE`). Up to 3 shallow gullies,
+  2.2–3.4 deep at the top, run down between the ridges, starting as a notch in the edge of the top.
+  Half have a flat top 16–23 across (`FLAT_TOP`), and half a craggy one: a peak with 2 or 3 lower knobs round it.
+- **Where:** they stand further apart than other hills (`BIG_APART`), and in the Forest clear of the clearing in the middle (`BIG_CLEARING`).
+- **Climbing:** you walk, sprint and drive up any side; it's only trees and rocks you go round. Vehicles are slower uphill, as on any hill (at
+  worst 0.6 of their speed). There are no holes to get stuck in: gullies run downhill all the way.
+- **Sliding** down one soon has you flat out (22 a second, `SLIDE_TOP`), and a slide lasts 4 s at most, so one from near the top takes you about 60 to 90
+  units, to the bottom and a bit beyond.
+- **Hiding:** nobody can see or shoot through one, and the top looks out over the trees. Trees thin out on the steep sides, so there's little cover on
+  the way up away from the gullies.
+- **Looks:** the steep sides are bare earth, ridges are lighter and gullies darker (`HILL_LOOK` in `world.ts`), so the shape reads from far off. High up
+  a hill never fades into the fog completely (a tenth of it always shows), so its outline is there from right across the map, even in the Forest's fog.
+  On the minimap, higher ground is lighter.
+- **Things that fly or flood:** the pigeon ride (70 up), UFOs (45) and the zone's wall clear every top. Cannonballs and the kraken's tentacles come down
+  steeper than any hill, so they go over them. With the tsunami, about 15 to 21% of the Island, beach and all, is
+  high enough to stay dry (9 to 16% before), so there's usually a hill to run for but most of the island still gets washed.
 
 ## Rules
 
@@ -307,7 +336,7 @@ down a hill. The server decides it, so everyone sees the same slide.
 - **Speed:** it starts with a burst of 16 a second (`SLIDE_SPEED`; sprinting is 13.5) and on flat
   ground slows by 4.7 a second (`SLIDE_FRICTION`), down to walking speed in about 1.5 s, when it ends.
 - **Hills:** a slope pulls it along: 60 (`SLIDE_PULL`) times how steep the ground is, a second.
-  Downhill, most hills (0.1 to 0.3 steep) keep it going or speed it up, up to 22 a second
+  Downhill, most hills (0.1 to 0.3 steep, and big ones up to 0.7) keep it going or speed it up, up to 22 a second
   (`SLIDE_TOP`), for as long as the hill lasts, up to 4 s (`SLIDE_LONGEST`). Uphill it stops sooner.
 - **Steering:** only a slight turn: the move keys or stick turn it at most 0.9 radians (about 50°)
   a second (`SLIDE_STEER`). Pulling back doesn't turn it. You look and aim freely.
@@ -1145,7 +1174,7 @@ and so are where its tentacles come up (`wake`).
   sway about, curling in over the beach, and arch high over the island when they slam. No gore: it's all wobbly and rubbery.
 - **Slams:** each tentacle sways for 1.5–3.5 s (`KRAKEN_EVERY`), then picks where to slam: on
   someone low down within 180 of where it comes up (`KRAKEN_REACH`), so nearly the whole island, up to 1 off (`KRAKEN_MISS`),
-  or, with nobody in reach, a random spot within reach, toward the middle. It rears
+  or, with nobody in reach, a random spot within reach, toward the middle and never up a hill. It arches over any hill on the way (`slamArc`). It rears
   back for 1.4 s (`KRAKEN_WARN`), shaking harder and harder, while a red ring with a cross marks
   its shadow on the sand, filling in and pulsing faster. Then it slaps down onto the sand with a
   wet, rubbery splat, a thud and a spray of water and sand, and lies there 1.2 s
@@ -1447,7 +1476,7 @@ here is the fairy-tale kind: a fairy ring of bouncy, glowing toadstools, nothing
   2 s to shrink back into the ground (`MUSHROOM_SHRINK`). They don't come back.
 - **Where:** one fairy ring, 9 units across from the middle to each mushroom (`RING_RADIUS`), in a
   clearing inside the safe zone. The server tries 60 spots and picks the one where the most
-  mushrooms have room (nothing solid within 1.2), then the one furthest from
+  mushrooms have room (nothing solid within 1.2, and ground no steeper than 0.4, `RING_STEEP`), then the one furthest from
   people, up to 25 units (`RING_AWAY`). Any mushroom that would still land on a trunk or a wall is left out.
   Round the ring, 6 big mushrooms and 6 small ones take turns (`CAP_COUNT`, `SMALL_COUNT`).
 - **Heads-up:** everyone hears a run of soft pops, low to high, under a twinkle of bells, and
@@ -2298,9 +2327,17 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
-| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILLS` (how many / big ones / the others' radius) | Island 9 / 3 / 26–50, Forest 16 / 5 / 26–58; none on the City or Suburbs |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
 | `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
+| `arena.ts` | `BIG_APART` / `BIG_CLEARING` | big hills' middles at least 0.8 of their radii added together apart / 16 clear in the middle of the Forest |
+| `arena.ts` | `TREE_STEEP` / `PICKUP_STEEP` / `VEHICLE_BANK` / `CLEARING_TILT` | 0.5 / 0.45 rise over run / 1.2 across 4 / 3 across a clearing |
+| `arena.ts` | `GROUND_STEP` / `GROUND_STEEPEST` | shots check the ground every 0.75 close to it / never steeper than 1 |
+| `hills.ts` | `BIG_TALLEST` / `BIG_HEIGHT` / `BIG_STEEP` | the tallest 22.5–25, the others 16–18.5 before gullies are cut / at most 0.67 rise over run (34 degrees) |
+| `hills.ts` | `RIDGES` / `EASY_STEEP` / `RIDGE_STEEP` / `SHOULDER_CHANCE` | 3–5 / 0.37–0.41 / 0.4–0.48 / 0.65 |
+| `hills.ts` | `GULLIES` / `GULLY_DEEP` / `GULLY_STEEP` / `GULLY_SIDES` | up to 3 / 2.2–3.4 / floor at most 0.58 steep / sides at least 0.32 |
+| `hills.ts` | `FLAT_TOP` / `CREST` / `BLEND` / `FOOT` | 16–23 across / 3 / 3 / 3 |
+| `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
@@ -2563,11 +2600,17 @@ which is dropped last, to the top, which is dropped first:
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
-  hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
-  0.75 apart, and narrows down where it went in; bots finding their way (`findWay`) leave the
+  hills, the ground check (`groundHit`) only looks where the ray is over a hill and low enough to touch it. It steps along
+  0.75 apart close to the ground, and further the higher above it the ray is (no ground is steeper than `GROUND_STEEPEST`, so it
+  can't miss any), then narrows down where it went in; bots finding their way (`findWay`) leave the
   ground out, so a slope isn't a wall to them.
-- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
-  from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
+- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. A big hill's shape is worked out once, when the map is
+  built (`hills.ts`): ridge lines with ground falling away either side, joined by a smooth "highest of", then gullies cut by a smooth
+  "lowest of". Neither makes ground steeper than the pieces, which is what keeps every hill under `BIG_STEEP`. It's written
+  down as heights on a grid one unit apart (`BigShape`), so looking one up stays quick. Everything made with `Math.sin` or
+  `Math.cos`, which can differ by a hair between browsers, is rounded (`exact`), so the server and every browser get
+  exactly the same ground. `floorAt` starts
+  from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, vehicles, the sasquatch, the zoo animals
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
   standing, bumping and shots as before.
@@ -3299,6 +3342,9 @@ the finishing passes, in a headless browser):
 | Forest | Bonk Royale | 907,000, 161 | 696,000, 138 | 408,000, 86 |
 | | Bonk Royale Z | 1,090,000, 247 | 793,000, 226 | the same |
 
+Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn finer, to follow their ridges: 26,000 more triangles on the Island and
+49,000 more in the Forest, at every level, Low too.
+
 Building one of these maps takes about as long as Bonk Royale's: at High, 283–390 ms for the City (218–323 there), 613–779 for the Island
 (634–655), 563–644 for the Suburbs (518–569) and 610–640 for the Forest (619–638). The first map with something new on it is the slowest,
 since that's when its shapes are modeled. Medium and Low are within a few milliseconds of Bonk Royale's.
@@ -3319,6 +3365,10 @@ with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple 
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **Big hills** (#539) have tests (how many, how tall and how steep, their ridges and gullies, the same ground everywhere, ways up and off each one, nothing missing, floating or buried,
+  shots against a much finer check, the camera, sliding, every vehicle, and everything that flies or floods, over many seeds). Whole rounds of bots play on them, about as long and with as many knockouts as before.
+  They were looked at as still frames in a headless browser. Nobody has played on them: how a long slide or a fast drive down one feels, whether whoever holds the top is too strong, whether
+  there's enough cover on the way up, how the tops look through the fog as you move, and how the finer ground runs on a slow device. #540 is to add fine detail to them.
 - **The maps' surfaces** (#536) have tests (a full set for each, no seams, cells that meet, as bright as before, each quality level's version, the memory they take, every bit of a prop or pickup
   naming a material, and the skyline). They were looked at as still frames in a headless browser: every map at every level, and the Forest at night. People stood out from what's behind them about as much
   as before in those frames (a little less on the wet sand, which is darker). Nobody has walked about in them on a real graphics card: how fast they run, whether roads and brick shimmer as you move

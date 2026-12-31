@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, MAP_KINDS, rayHit, trunkRadius } from '../src/arena.ts';
+import { buildArena, groundAt, MAP_KINDS, rayHit, trunkRadius } from '../src/arena.ts';
 import type { Arena, Look, MapKind } from '../src/arena.ts';
 import { SQUARE_FULL_RANGE, SQUARE_LIGHTER_RANGE, squareDetailAt } from '../src/detail.ts';
 import * as foliage from '../src/foliage.ts';
@@ -50,12 +50,15 @@ function drawn(world: World) {
   return total;
 }
 
-/** What Bonk Royale 1.55.0, which this game was copied from, makes of seed 5: a fingerprint of the map, and what the whole of it takes to draw at Low. */
+/**
+ * What Bonk Royale 1.55.0, which this game was copied from, makes of seed 5: a fingerprint of the map, and what the whole of it
+ * takes to draw at Low. The Island and the Forest are Z's own, since 1.7.0 gave them their big hills.
+ */
 const BEFORE: Record<MapKind, { solid: string; triangles: number; draws: number }> = {
   city: { solid: '649abf821d930a14', triangles: 221362, draws: 244 },
-  island: { solid: 'd8e8c4bb89cdb600', triangles: 405146, draws: 120 },
+  island: { solid: '19eb836dbca1cf55', triangles: 431546, draws: 127 },
   suburbs: { solid: 'a771241919b2a3c4', triangles: 505054, draws: 244 },
-  forest: { solid: '38f1453b782572e0', triangles: 711288, draws: 181 },
+  forest: { solid: 'cd0a8632d66ec792', triangles: 773176, draws: 181 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 
@@ -107,6 +110,28 @@ function seen(world: World, from: THREE.Vector3, way: THREE.Vector3, far: number
   const hits = ray.intersectObjects(meshes, false);
   return hits[0]?.distance ?? null;
 }
+
+test('the ground is drawn where it is, ridges, gullies and all, and shows through the fog up high', () => {
+  const down = new THREE.Vector3(0, -1, 0);
+  for (const kind of ['island', 'forest'] as const) {
+    const a = arenas[kind];
+    const world = worldOf(kind, 'low');
+    const grounds = world.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'));
+    assert.equal(grounds.length, 1, kind);
+    assert.match((grounds[0]!.material as THREE.Material).customProgramCacheKey(), /hill/);
+    let worst = 0;
+    for (const h of a.hills.filter((o) => o.big)) {
+      for (let i = 0; i < 40; i++) {
+        const [angle, out] = [i * 2.4, Math.sqrt((i + 0.5) / 40) * h.r];
+        const [x, z] = [h.x + Math.sin(angle) * out, h.z + Math.cos(angle) * out];
+        const hit = new THREE.Raycaster(new THREE.Vector3(x, 60, z), down).intersectObject(grounds[0]!)[0];
+        assert.ok(hit, kind);
+        worst = Math.max(worst, Math.abs(60 - hit.distance - groundAt(a, x, z)));
+      }
+    }
+    assert.ok(worst < 0.2, `${kind}: drawn ${worst.toFixed(2)} off`);
+  }
+});
 
 test('whatever stops a shot is drawn, in every version, and right where the shot stops', () => {
   // How far what's drawn can be from the box it stands for: rocks and logs are round, and cars taper.

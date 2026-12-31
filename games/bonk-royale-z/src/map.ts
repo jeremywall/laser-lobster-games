@@ -57,7 +57,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         const [x, z] = [(SIZE / 2 - px - cell / 2) / SCALE, (SIZE / 2 - pz - cell / 2) / SCALE];
         const height = groundAt(arena, x, z);
         if (height < 0.3) continue;
-        b.fillStyle = `rgba(255, 248, 214, ${Math.min(0.4, (height / arena.peak) * 0.4).toFixed(3)})`;
+        b.fillStyle = `rgba(255, 248, 214, ${(0.55 * Math.sqrt(Math.min(1, height / arena.peak))).toFixed(3)})`;
         b.fillRect(px, pz, cell, cell);
       }
     }

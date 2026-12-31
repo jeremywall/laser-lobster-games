@@ -102,6 +102,32 @@ function swayingShadow(wind: Wind, amount: number, from: number, to: number, key
   sway(depth, wind, amount, from, to, key);
   return depth;
 }
+/**
+ * How the hills look: the bare earth on their steep sides and how steep that starts and is all there
+ * is, how much a ridge is lightened and a gully darkened for each unit it's above or below what's
+ * `round` it, and how much of a hill this high still shows through the thickest fog.
+ */
+const HILL_LOOK = {
+  earth: { island: 0x9c8f66, forest: 0x6f6853 }, bare: [0.42, 0.66] as const, round: 5, fold: 0.22, shows: 0.1, high: [3, 20] as const,
+};
+/**
+ * The upper part of a hill never quite disappears into the fog, so you can make out its shape from
+ * right across the map, like a real one on a hazy day.
+ */
+function seenThroughFog(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
+  const [low, high] = HILL_LOOK.high;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.vertexShader = 'varying float vHillUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHillUp = position.y;');
+    shader.fragmentShader = 'varying float vHillUp;\n' + shader.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+  float fogFactor = min( smoothstep( fogNear, fogFar, vFogDepth ), 1.0 - ${HILL_LOOK.shows.toFixed(2)} * smoothstep( ${low.toFixed(1)}, ${high.toFixed(1)}, vHillUp ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif`);
+  };
+  material.customProgramCacheKey = () => `${key}/hill`;
+  return material;
+}
 const chunkOf = (x: number, z: number) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
 /** Splits things up by the chunk they're in. */
 function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T[][] {
@@ -542,6 +568,36 @@ export function createWorld(arena: Arena, rung: number): World {
     geometry.computeVertexNormals();
     return geometry;
   };
+  /**
+   * The ground on a map with hills: raised over them, with its corners colored so a big hill reads from
+   * far off. Its steep sides are bare earth, its ridges catch the light, and its gullies are shaded.
+   */
+  const hilly = (geometry: THREE.BufferGeometry, surface: SurfaceName, base: number, repeat: number) => {
+    raised(geometry);
+    const [position, normal] = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
+    const earth = new THREE.Color(HILL_LOOK.earth[arena.kind === 'forest' ? 'forest' : 'island']);
+    const under = new THREE.Color(base);
+    earth.setRGB(earth.r / under.r, earth.g / under.g, earth.b / under.b);
+    const colors = new Float32Array(position.count * 3).fill(1);
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      if (y <= 0) continue;
+      const [x, z, up] = [position.getX(i), position.getZ(i), normal.getY(i)];
+      const steep = Math.sqrt(Math.max(0, 1 - up * up)) / up;
+      const d = HILL_LOOK.round;
+      const fold = y - (height(x + d, z) + height(x - d, z) + height(x, z + d) + height(x, z - d)) / 4;
+      const light = 1 + THREE.MathUtils.clamp(fold * HILL_LOOK.fold, -0.35, 0.3);
+      const patchy = 0.06 * (Math.sin(x * 0.9 + z * 0.4) + Math.sin(z * 0.7 - x * 0.5));
+      const bare = THREE.MathUtils.smoothstep(steep + patchy, ...HILL_LOOK.bare) * 0.85;
+      for (const [c, part] of [earth.r, earth.g, earth.b].entries()) colors[i * 3 + c] = (1 + (part - 1) * bare) * light;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = seenThroughFog(surfaceMaterial(surface, { repeat }));
+    material.color.set(base);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    world.add(mesh);
+  };
   const far = 700;
   let water: THREE.Mesh | null = null;
   let waterNormals: THREE.Texture | null = null;
@@ -613,11 +669,7 @@ export function createWorld(arena: Arena, rung: number): World {
     if (arena.hills.length === 0) disc(INLAND, 0, 0x7fb85a, 'grass', 54);
     else {
       // The grass is a disc of rings, raised over the hills.
-      const material = surfaceMaterial('grass', { tint: false, repeat: 54 });
-      material.color.set(0x7fb85a);
-      const mesh = new THREE.Mesh(raised(new THREE.RingGeometry(0.01, INLAND, 180, 80).rotateX(-Math.PI / 2)), material);
-      mesh.receiveShadow = true;
-      world.add(mesh);
+      hilly(new THREE.RingGeometry(0.01, INLAND, 300, 92).rotateX(-Math.PI / 2), 'grass', 0x7fb85a, 54);
     }
   }
   const ground = {
@@ -629,12 +681,7 @@ export function createWorld(arena: Arena, rung: number): World {
     ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
-      const tile = baseGrass ? 6 : 5;
-      const material = surfaceMaterial(groundSurface.base, { tint: false, repeat: (HALF * 2) / tile });
-      material.color.set(mood.ground);
-      const mesh = new THREE.Mesh(raised(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 140, 140).rotateX(-Math.PI / 2)), material);
-      mesh.receiveShadow = true;
-      world.add(mesh);
+      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 210, 210).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5));
     }
     // A low wall around the edge, so it's clear where the map ends.
     ground.paint.setColor(0xb8b2a6);

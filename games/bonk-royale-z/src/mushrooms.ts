@@ -1,4 +1,4 @@
-import { floorAt, isFree, isInside } from './arena.ts';
+import { floorAt, isFree, isInside, steepAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -79,6 +79,9 @@ export interface Shroom {
   backAt: number;
 }
 
+/** Ground steeper than this (rise over run) isn't a good place for a mushroom. */
+const RING_STEEP = 0.4;
+
 interface Circle { x: number; z: number; r: number; nx: number; nz: number; nr: number }
 
 /** Seconds into the fight that the ring sprouts, or Infinity if this game has none. Only the Forest ever has one. */
@@ -100,7 +103,8 @@ export function ringSpots(): [ShroomKind, number, number][] {
 }
 
 /**
- * The ring of mushrooms: in a clearing in the safe zone, away from everyone if there's room.
+ * The ring of mushrooms: in a clearing in the safe zone, off the steep side of any big hill and
+ * away from everyone if there's room.
  * Any spot that lands on a tree trunk or a rock is left out.
  */
 export function sproutRing(arena: Arena, zone: Circle, people: readonly { x: number; z: number; alive: boolean }[], random: () => number): Shroom[] {
@@ -108,7 +112,7 @@ export function sproutRing(arena: Arena, zone: Circle, people: readonly { x: num
   const apart = (x: number, z: number) => Math.min(Infinity, ...alive.map((p) => Math.hypot(p.x - x, p.z - z)));
   const spots = ringSpots();
   const fits = (cx: number, cz: number) => spots.filter(([, dx, dz]) => isInside(arena, cx + dx, cz + dz, 3)
-    && isFree(arena, cx + dx, cz + dz, 1.2)).length;
+    && isFree(arena, cx + dx, cz + dz, 1.2) && steepAt(arena, cx + dx, cz + dz) < RING_STEEP).length;
   const reach = Math.max(0, Math.min(zone.r, zone.nr + 20) * 0.8 - RING_RADIUS);
   let best = { x: zone.nx, z: zone.nz };
   let bestScore = -Infinity;
