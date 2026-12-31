@@ -402,7 +402,7 @@ const SHARED = {
   /** The same at the size of the giant pigeon everyone rides in on, under the feathers that are modeled. */
   plume: like('feather', { wide: 2.6, sheen: 0.3 }),
   /** Clear and shiny under a reflection of the sky: bath water, the tsunami and the flood behind it, whose ripples are in cladding.ts. */
-  water: like('glass', { wide: 4, clear: 0.35, bump: 0 }),
+  water: like('glass', { wide: 4, clear: 0.2, bump: 0 }),
   /** Heaps of tiny bubbles: suds, and the foam on a wave. */
   foam: like('felt', { wide: 0.3, sheen: 0.3 }),
   /** Heavy sailcloth, crumpled on the scale of a ship. */

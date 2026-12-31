@@ -616,7 +616,7 @@ export function waveShape(width: number, fine: boolean): THREE.BufferGeometry {
     tint.toArray(color, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  return finished(g, 'water', 0.18);
+  return finished(g, 'water', 0.34);
 }
 /** The foam along its crest, `width` across: a lumpy roll of white water with drops thrown off it. It's stretched with the wave. */
 export function foamShape(width: number, fine: boolean): THREE.BufferGeometry {
@@ -652,7 +652,7 @@ export function floodShape(width: number, fine: boolean): THREE.BufferGeometry {
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.computeVertexNormals();
-  return finished(g, 'water', 0.15);
+  return finished(g, 'water', 0.3);
 }
 
 // --- Odds and ends ---

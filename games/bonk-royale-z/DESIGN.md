@@ -8,9 +8,9 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   #521, version 1.1.0), the maps and the pickups (issue #522, version 1.2.0), then the creatures,
   vehicles and event pieces (issue #523, version 1.3.0). See "High-poly models" for how they're made,
   what's still simple and why, and what to look at when judging it.
-- **Real materials** are being added on top (#534), so cloth looks like cloth and metal like metal. People, weapons,
-  hats and parachutes have them (issue #535, version 1.4.0), and so do the maps and pickups (issue #536, version 1.5.0).
-  The creatures, vehicles and events come next. See "Materials" and "The maps' surfaces".
+- **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
+  hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
+  creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
 - **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
   were copied, and what you see is still what you hit.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
@@ -2108,7 +2108,7 @@ which is dropped last, to the top, which is dropped first:
 | `tufts` | grass tufts on the lawns, out to 70 units | Medium |
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
-| `materials` | people, weapons, hats, parachutes, pickups and the maps look like what they're made of, with pictures 256 pixels across, up to 512 for walls with windows (see "Materials" and "The maps' surfaces") | Medium |
+| `materials` | people, weapons, creatures, vehicles, events, pickups and the maps look like what they're made of, with pictures 256 pixels across, up to 512 for walls with windows (see "Materials" and "The maps' surfaces") | Medium |
 | `sharpest` | up to 2 pixels per screen pixel | High |
 | `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
@@ -2118,7 +2118,7 @@ which is dropped last, to the top, which is dropped first:
 | `bigTextures` | what's still painted on canvases at twice the pixels: the sea's waves and foam, and grass tufts, with as much anisotropic filtering as the graphics card allows. The roads, walls and lawns go by `fullMaterials` | High |
 | `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
 | `fullModels` | the full high-poly models and maps up close | High |
-| `fullMaterials` | those pictures at twice the pixels, with worn edges, mud on boots, a sheen on cloth, a clear coat on car paint, finer relief on what's close up, and reflections of the walls round you | High |
+| `fullMaterials` | those pictures at twice the pixels, with worn edges, mud on boots, a sheen on cloth and fur, a clear coat on car paint and wet skin, finer relief on what's close up, and reflections of the walls round you | High |
 | `bigShadows` | a 4096×4096 shadow map over 160 units | High |
 | `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
@@ -2224,7 +2224,7 @@ which is dropped last, to the top, which is dropped first:
 | `textures.ts` | `BIG_TEXTURE_SCALE` | 2 |
 | `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
 | `materials.ts` | `PICTURE_SIZE` | each material's pictures: 256 pixels across at Medium / 512 at High |
-| `materials.ts` | `RECIPES` | each material's width, depth, sheen, wear, mud, clear coat and how much of a mirror it is (see "Materials") |
+| `materials.ts` | `DRAWN` / `SHARED` | each material's width, depth, sheen, wear, mud, clear coat and how much of a mirror it is (see "Materials") |
 | `surfaces.ts` | `RECIPES` | each surface's pixels at High (half at Medium), repeats, depth, brightness, cells, drift and grit (see "The maps' surfaces") |
 | `skyline.ts` | `SKYLINE_SIZE` / `REACH` / `LOWEST` / `EYES` / `WALLS` | 256 spots across the map / 50 / 2.3 / 1.3 / the color of what's in the way of the sky on each map |
 | `world.ts` | `WET_SAND` | damp from 200 units out (`SHORE`), soaked from 206 |
@@ -3035,9 +3035,8 @@ Everything is modeled in code with a small set of tools.
 - `cost(model)` counts the triangles and draws it takes.
 
 **Materials** (`materials.ts` makes them, `cladding.ts` lays them on). At High and Medium, people, weapons, hats, hands,
-parachutes, pickups and the maps' high-poly things look like what they're made of. Each coat names its material as well as its color, such as
-`of('leather', 0x2f2822, 0.62)`. A plain `coat(...)` is `plain`: only its color and shine, which is all Low ever shows, and what
-everything else in the game still has.
+parachutes, creatures, vehicles, the events' pieces, pickups and the maps' high-poly things look like what they're made of. Each coat names its material as well as its color, such as
+`of('leather', 0x2f2822, 0.62)`. A plain `coat(...)` is `plain`: only its color and shine, which is all Low ever shows.
 
 | Material | What it's like | Where it is |
 |---|---|---|
@@ -3061,7 +3060,28 @@ everything else in the game still has.
 | `timber` | sawn boards, bare or painted over | crates, doors, window frames, shutters, fences, benches, sheds, loot boxes |
 | `stone` | pitted and speckled, with hairline cracks | rocks, ledges, steps, chimneys, the fountain, and the maps' plain flat bits |
 | `bark` | deep furrows | logs, a cabin's walls |
-| `gloss` | sprayed paint with a fine flake, under a clear coat | cars |
+| `feather` | overlapping feathers, each with a shaft, slanting barbs and a split here and there | the pigeons, the chickens and the ostrich |
+| `slick` | wet skin with bumps, folds and dark mottles, under a film of water | the kraken and its suckers, mouths |
+
+These share another's pictures, so they take no more memory. They're a different size, shine or wear (`like` in `materials.ts`):
+
+| Material | Whose pictures | What it's like | Where it is |
+|---|---|---|---|
+| `fur` | `hair` | strands from root to tip of each lock, with a soft sheen | the sasquatch, kangaroo and gorilla, gnomes' beards, lashes |
+| `hide` | `leather` | bare, finely creased skin | faces, palms, tummies, the ostrich's neck and legs |
+| `scales` | `leather` | the same but smaller | birds' feet and combs, orange peel |
+| `damp` | `skin` | smooth, freckled and moist, like a frog's | aliens |
+| `shell` | `skin` | faint pores | eggs, bread, the melon |
+| `plume` | `feather` | feathers big enough for the pigeon everyone rides in on | under its modeled feathers |
+| `gloss` | `glass` | smooth sprayed paint or china under a clear coat | cars and every vehicle's paint, the bathtub |
+| `chrome` | `glass` | polished metal that mirrors what's round it | bumpers, rims, pipes, the shopping cart's wires, the disco ball |
+| `tire` | `felt` | dull black rubber | tires |
+| `vinyl` | `leather` | soft and a bit shiny | seats |
+| `water` | `glass` | clear and shiny, with ripples worked out in the shader (`STRETCHED` in `cladding.ts`) | the tsunami, its flood, the bath |
+| `foam` | `felt` | heaps of tiny bubbles | the crest of the wave, suds |
+| `sail` | `cloth` | heavy and crumpled | sails and the Jolly Roger |
+| `iron` | `stone` | cast, pitted, rubbed bright at its edges | cannons, cannonballs, anchors, hoops |
+| `plating` | `plastic` | big smooth panels, bare steel along their edges | the UFOs |
 
 - **Its pictures** are made in code when the game loads, and repeat without a seam: a color variation, creases,
   relief, roughness and bare metal. The relief and the creases both come from one picture of how high the surface is, so
@@ -3071,15 +3091,21 @@ everything else in the game still has.
 - **No texture coordinates:** the pictures are laid on from the front, the side and above, by where each corner is on the
   model *at rest*, before its bones move it. So they don't stretch, and they stay put as the body bends. The relief is turned along
   with the bones. A material with a `grain` has it run the longest way along each bit, so wood goes along a handle.
+- **Fur and feathers** are the exception: a lock lies any which way, so each of its corners says which spot of the picture goes there
+  (`spotFor` in `pelt.ts`). Each feather is one whole feather of the picture, and strands always run from root to tip. The spot is in the same
+  number as the material (`spotStuff`), so it takes no more memory.
+- **A tentacle** is a new shape every frame, so its skin goes by how far along and round it each corner is (`laid`), and never slides about.
 - **At High only** (`fullMaterials`): sharp edges wear (found from how fast the surface turns, so no model has to say where), boots
   get mud, cloth has a soft sheen round its edges, and what's really close, like the gun in your hands, gets the same relief again
   four times finer.
 - **At Low** none of this is even in the shader, and no pictures are made.
-- **Ghosts** don't have a material: they're see-through and glow, so there's no surface to see.
-- **To add one:** give it a name and a recipe in `RECIPES` (`materials.ts`), and use the name in an `of`. The recipe's `draw` fills in one
+- **What's left without a material, on purpose:** ghosts and bubbles, which are see-through and glow, so there's no surface to see; and lights and flat marks
+  (the UFO's beam and bulbs, the disco beams, laser bolts, target rings, foam rings, the zone wall).
+- **Still see-through or glowing, as they were:** the UFO's dome is glass and the wave is water, as see-through as before, and mushrooms, lamps, coins and aliens' guns glow just as brightly.
+- **To add one:** if another's pictures will do, add a line to `SHARED` (`materials.ts`), which is free. If not, give it a name and a recipe in `DRAWN`, and use the name in an `of`. A recipe's `draw` fills in one
   spot at a time: how high it is (0 to 1), its color, roughness and bare metal. `wide` is how many units one square of it covers,
   and `deep` how strong the relief is. Only use the `noise` it's given and whole numbers of waves, so it repeats; `test/materials.test.ts`
-  checks that, and that no bit of a person or weapon is left `plain`. Each one adds about 2.8 MB at High and 40 ms of loading.
+  checks that, and that no bit of a person or weapon is left `plain` (`test/pieces.test.ts` does the same for creatures, vehicles and events). Each one with pictures of its own adds about 2.8 MB at High and 40 ms of loading.
 - **On the maps' things** (`scenery.ts`), a bit whose coat doesn't name a material goes by its grain (`Clay.grain`): wood, bark or
   stone. Each copy's pictures are shifted and never stretched, so no two crates look quite the same. A disguise pickup's leaves are the only
   thing left `plain`. Leaves on trees keep the colors on their corners.
@@ -3097,6 +3123,8 @@ everything else in the game still has.
 | Extra loading, the first time | about 0.8 s | about 0.4 s | none |
 
 The triangles are the same too. The pictures are kept for the next round, so only the first one waits for them.
+
+`stills/creatures.jpg` and `stills/vehicles.jpg` show creatures, vehicles and event pieces before and after their materials.
 
 **The maps' surfaces** (`surfaces.ts` makes them, `facing.ts` lays them on, issue #536). Roads, paving, lawns, sand, gravel, dirt, office
 walls, shop fronts, siding, shingles, crates, bark, leaves and boards each have a color picture with the creases in it, and a second
@@ -3224,8 +3252,33 @@ sparks, the target rings, foam rings, glows and the zone wall. A bubble is alrea
 
 The sasquatch in the Forest with everyone there is 1,478,000 at High in 479 draws. The two tables below are from before shadows were trimmed, so High takes less than they say now.
 
+**What all the materials take in the busiest moments** (Suburbs, all eight people within 7 units, 3rd person, a 480×288 headless browser with software graphics;
+1.3.0, before any materials → now):
+
+| | | High | Medium | Low |
+|---|---|---|---|---|
+| 3 UFOs and 12 aliens | Draws | 706 → 706 | 636 → 636 | 609 → 609 |
+| | Triangles | 1,668,000, the same | 1,146,000, the same | 485,000, the same |
+| | Time per frame | 1.77 → 3.07 s | 1.00 → 1.53 s | 0.27 → 0.28 s |
+| Chicken rain and 3 vehicles | Draws | 509 → 509 | 439 → 439 | 231 → 231 |
+| | Triangles | 1,527,000, the same | 1,041,000, the same | 402,000, the same |
+| | Time per frame | 1.69 → 2.81 s | 0.94 → 1.41 s | 0.26 → 0.26 s |
+
+- **Those times aren't frame rates.** Without a graphics card the processor works out every pixel, so they only say how much more work a frame is:
+  about 1.7 times as much at High and 1.5 at Medium. Nobody has measured it on a real device.
+- **Graphics memory** for all the materials' pictures (calculated): 64 MB at High and 16 MB at Medium, and with the map's surfaces 75 MB (Forest) to 100 MB (City) at High and 19 to 25 MB at Medium. Sharing pictures is what kept it there: the 16 new materials only added one picture's worth.
+- **Loading a map the first time** (materials and map): the City 0.59 → 2.82 s at High and 0.44 → 1.22 s at Medium, the Suburbs 0.89 → 3.09 s and 0.67 → 1.36 s. Creatures, vehicles and events are
+  about 0.1 s of that.
+- **Auto** steps down by itself on a slow device as before. `fullMaterials` is the 4th step to go from High, and `materials` the first below Medium.
+
 **What to look at when judging the experiment:**
 
+- Whether High is smooth in those busiest moments on a good graphics card, and Medium on an ordinary laptop. The materials are what costs most now, so if it isn't, compare with
+  Bonk Royale at the same level.
+- Whether fur, feathers and chrome shimmer or sparkle as they move or you do.
+- Whether creatures and events are as easy to spot and to tell apart as they were, by day and at night, and mushrooms still catch the eye in the dark.
+- Whether the kraken's wet skin and the tsunami look right in motion, with the sun on them.
+- Whether it still feels bright and toy-like, not realistic or dirty.
 - How smoothly High and Medium run on a real graphics card in a fight, above all with an event on. Does Auto settle somewhere sensible on a slow device?
 - Fur, feathers and wings in motion, and the shading on them: only still frames have been seen.
 - Whether things changing version as you walk up to them shows, and any stutter the first time an event starts, when its shapes are made.
@@ -3270,6 +3323,10 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   naming a material, and the skyline). They were looked at as still frames in a headless browser: every map at every level, and the Forest at night. People stood out from what's behind them about as much
   as before in those frames (a little less on the wet sand, which is darker). Nobody has walked about in them on a real graphics card: how fast they run, whether roads and brick shimmer as you move
   (more changes from one frame to the next than before, as there's finer detail), and whether reflections change too suddenly round corners. There's a hard line across the sand near the shore, where the beach steps down; it was there before.
+- **Creatures', vehicles' and events' materials** (#537) have tests (every bit of each naming one that exists and the right ones, nothing high-poly left a flat color, Low having none, each quality level's
+  version, glows and see-through things as they were, and feathers fitting their pictures). They were looked at as still frames in a headless browser at High, most of them on their own on a test page, and the animals and
+  vehicles at Medium too. The real client ran a crowded round with the zoo, chickens, gnomes and vehicles out, and switched through every quality level in the middle of it without an error. Nobody has seen
+  them move, or measured frame rates on a real device: a frame takes about 1.7 times the work at High that it did before materials. The disco ball and the tsunami weren't seen in a real game.
 - **Materials** (#535) have tests (every material repeating without a seam and agreeing with itself, every bit of a person, hat, hand, weapon and parachute
   naming one, one draw for a body, and each quality level's version). They were looked at as still frames in a headless browser, by day and at night, in 1st and
   3rd person. Nobody has seen them move or measured how fast they run on a real graphics card: whether the weave shimmers in the distance, whether
