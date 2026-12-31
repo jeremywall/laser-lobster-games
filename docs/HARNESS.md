@@ -5,6 +5,7 @@ opens a pull request, which merges into `main` by itself once checks pass. Runs 
 not API credits.
 
 Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
+[HARNESS-SEQUENCE.md](HARNESS-SEQUENCE.md) shows it as a sequence diagram, step by step,
 [HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart, and
 [harness-flow.html](harness-flow.html) as a web page (a copy of the Harness flow artifact on
 claude.ai); keep them in sync too. An older shareable copy is in the
