@@ -119,7 +119,7 @@ export class Report {
   private explainCount(): void {
     const off = [...this.counts].filter(([file, counted]) => counted !== (this.ranIn.get(file) ?? 0));
     if (!off.length) return;
-    this.print(`\nThe count was off: ${plural(this.total, 'test')} counted at the start, ${this.done} ran. That doesn't fail the run.`);
+    this.print(`\nThe count was off: ${plural(this.total, 'test')} counted at the start, ${this.done} ran. A wrong count doesn't fail the run.`);
     for (const [file, counted] of off) {
       const why = this.crashed.has(file) ? ' (it stopped with an error)' : '';
       this.print(`   ${this.shown(file)}: ${counted} counted, ${this.ranIn.get(file) ?? 0} ran${why}`);
@@ -154,6 +154,9 @@ export class Report {
 
 /** Node wraps what a test threw in an error of its own; the one inside is the useful one. */
 function describeError(error: Error | undefined): string {
+  const { exitCode, signal } = (error ?? {}) as { exitCode?: number | null; signal?: string | null };
+  if (signal) return `Its process was stopped by ${signal}.`;
+  if (exitCode) return `Its process ended with exit code ${exitCode}.`;
   const cause = error?.cause ?? error;
   return typeof cause === 'string' ? cause : inspect(cause);
 }
