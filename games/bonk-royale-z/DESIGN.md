@@ -3421,7 +3421,7 @@ Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn
 | City | 689,000, 311, no trees in it | 442,000, 298, no trees in it |
 
 In the Forest that's less than after #523 too (876,000 triangles in 260 draws), though the ground has taken 100,000 more since. What was saved came from going tree by tree instead of by the square, so far fewer are in full,
-and from simpler shadows. LOADTIME
+and from simpler shadows. Growing the trees adds about 0.1 s to loading the Forest: 3.40 → 3.46 s at High and 1.80 → 1.91 s at Medium, and nothing at Low.
 
 Building one of these maps takes about as long as Bonk Royale's: at High, 283–390 ms for the City (218–323 there), 613–779 for the Island
 (634–655), 563–644 for the Suburbs (518–569) and 610–640 for the Forest (619–638). The first map with something new on it is the slowest,
@@ -3444,7 +3444,7 @@ These came with the copy, so what was tried or looked at was in Bonk Royale ("bo
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
 - **Fractal trees** (#541) have tests (the same tree from the same seed, every limb smaller than the one it's on and joined to it, each kind's rule, outlines, trunks where shots stop, something underfoot on top, gaps in
-  leafy crowns, triangles, neighbors that differ, and which version is drawn where). They were looked at as still frames in a headless browser at High and Medium. Nobody has walked among them: whether the melting from one version to the next shows as
+  leafy crowns, triangles, neighbors that differ, and which version is drawn where). They were looked at as still frames in a headless browser at High and Medium, and the real client ran the start of a Forest round with bots without an error. Nobody has walked among them: whether the melting from one version to the next shows as
   a fine pattern of dots on a screen with big pixels, how the leaves look in the wind, how fast it runs on a real graphics card now there's more see-through edge to work out, and whether crowns you can see through make someone up a tree easier to spot.
 - **Big hills** (#539) have tests (how many, how tall and how steep, their ridges and gullies, the same ground everywhere, ways up and off each one, nothing missing, floating or buried,
   shots against a much finer check, the camera, sliding, every vehicle, and everything that flies or floods, over many seeds). Whole rounds of bots play on them, about as long and with as many knockouts as before.
