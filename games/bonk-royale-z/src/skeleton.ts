@@ -131,7 +131,7 @@ export function createSkeleton(): Skeleton {
   const hip = both('hip', AT.hip, 'pelvis', AT.pelvis);
   const knee = both('knee', AT.knee, 'hip', AT.hip);
   const ankle = both('ankle', AT.ankle, 'knee', AT.knee);
-  // Turned toward the way they're going first, then swung (see LegPose in gait.ts).
+  // Turned first, then swung.
   for (const h of hip) h.rotation.order = 'YXZ';
   const helpers: Helpers = {
     upperArm: both('upperArm', AT.shoulder, 'shoulder', AT.shoulder),

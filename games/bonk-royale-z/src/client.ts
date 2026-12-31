@@ -8,6 +8,8 @@ import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RI
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
+import { blowsIn, isSat, newActing, OUT_SECONDS, stepActing, takeBlow } from './acting.ts';
+import type { Blow } from './acting.ts';
 import { createChute } from './parachute.ts';
 import { createCrowd } from './crowd.ts';
 import { bestDetail, bigDetailAt, claddingAt, crowdDetail, detailAt, peopleDetail } from './detail.ts';
@@ -57,7 +59,8 @@ import {
   circlesOf, driveFrom, forwardOf, HONK_EVERY, insideToUse, isAboard, pushFrom, ramUp, RUN_OVER, SEATED, SEATED_EYE, seatIn, VEHICLES, vehiclesIn, vehiclesToUse,
 } from './vehicles.ts';
 import type { Seen } from './vehicles.ts';
-import { angleTo, CAP_HIT, clamp, EYE, HEIGHT, isGrounded } from './physics.ts';
+import { AT } from './skeleton.ts';
+import { angleTo, CAP_HIT, clamp, EYE, GRAVITY, HEIGHT, isGrounded } from './physics.ts';
 import type { Cap } from './physics.ts';
 import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
@@ -301,13 +304,21 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   let scale = 1;
   let scaleSpeed = 0;
 
-  let last: { x: number; z: number } | null = null;
+  /** Where they were drawn last. */
+  let last: Spot | null = null;
   /** How far they're raised to stand on a big hill's bumps. */
   let raised = 0;
   /** How the ground under them leans, to their left and ahead, eased. */
   const slope: [number, number] = [0, 0];
   /** How they're walking: the steps their legs take (see gait.ts). */
   const gait = newGait();
+  /** Jumping, landing, being hit, falling over and getting up (see acting.ts). */
+  let acting = newActing();
+  /** Knocked out and falling over: how long for, in seconds, and how fast they're dropping if it was in the air. Null when they aren't. */
+  let out: { since: number; vy: number } | null = null;
+  /** Whether they were sitting down, or something had them in the air, as they were last drawn. */
+  let carried = false;
+  const headAt = new THREE.Vector3();
   let hurt = 0;
   let shieldFlash = 0;
   let dance = 0;
@@ -352,8 +363,12 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
       low += ((view.alive && view.sliding ? 1 : 0) - low) * (1 - Math.exp(-14 * dt));
       stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt, Math.max(0.3, scale));
-      last = { x: at.x, z: at.z };
+      last = { ...at };
       leanUnder(slope, at.x, at.y, at.z, at.yaw, dt);
+      // Under a parachute or in a bubble, or bobbing in the tsunami, they hang there. Nothing's recorded for that.
+      const hanging = !seat && (view.gliding || !!view.caught || (view.washed !== 0 && at.y - ground > 0.3));
+      carried = !!seat || view.riding || hanging || view.washed !== 0;
+      stepActing(acting, { y: at.y, over: at.y - ground, speed: gait.speed, busy: carried || emote > 0 || view.sliding, down, help: view.helper ? view.help : 0 }, dt);
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
       // A springy grow or shrink that overshoots a little and wobbles to a stop.
@@ -371,19 +386,25 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       // In a bubble they roll gently about.
       const tumble = view.washed === 2 ? 0.7 : view.washed === 1 || view.caught ? 0.25 : 0;
       root.rotation.x = 0;
-      root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : view.caught ? 2.6 : 4)) + (down ? 0.13 * Math.sin(clockNow * 2.3) : 0);
+      root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : view.caught ? 2.6 : 4));
       if (seat) {
         // In a vehicle they sit where its seat is, and lean and tip with it.
         root.position.set(seat.x, seat.y, seat.z);
         root.rotation.set(seat.pitch, at.yaw, seat.roll);
       }
-      stars.visible = down;
+      stars.visible = down && isSat(acting);
       stars.rotation.y = clockNow * 3.4;
       person.pose({
-        gait, pitch: down ? -0.75 + 0.12 * Math.sin(clockNow * 1.7) : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: !seat && (view.gliding || !!view.caught || (down ? at.y - ground >= 0.3 : at.y > 0.3 && view.vy !== 0)), hurt, dance,
+        gait, acting, pitch: down ? 0 : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: hanging, hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt),
-        wheel: seat ? seat.steer : null, sit: !!seat || view.riding || (down && at.y - ground < 0.3), reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
+        wheel: seat ? seat.steer : null, sit: !!seat || view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
+      if (stars.visible) {
+        // Round their head, wherever that's got to.
+        person.group.updateWorldMatrix(true, true);
+        stars.position.copy(body.worldToLocal(person.group.getObjectByName('head')!.getWorldPosition(headAt)));
+        stars.position.y -= AT.head[1];
+      }
       const still = simple && view.riding;
       person.group.visible = true;
       if (still && !statue) body.add(statue = statueOf(person.group));
@@ -412,6 +433,34 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       hurt = 1;
       if (shielded) shieldFlash = 1;
     },
+    /** Hit or knocked about: they flinch away from it, or go flying. */
+    knock(blow: Blow) {
+      if (last) takeBlow(acting, blow, last.x, last.z, last.yaw);
+    },
+    /** Knocked out: they fall over where they are. False if there's nothing to see, or they're sat down already. */
+    knockOut(): boolean {
+      if (!root.visible || !last || carried || acting.lying !== 'no') return false;
+      out = { since: 0, vy: 0 };
+      acting.out = true;
+      return true;
+    },
+    get fallingOver() { return !!out; },
+    /** Draws them falling over, dropping to the ground under them. Returns where they've ended up once they're gone, and null until then. */
+    fallOver(view: PlayerView, dt: number, floor: (x: number, y: number, z: number) => number): Spot | null {
+      if (!out || !last) return null;
+      out.since += dt;
+      if (out.since >= OUT_SECONDS) {
+        const at = last;
+        this.hide();
+        return at;
+      }
+      const ground = floor(last.x, last.y, last.z);
+      out.vy -= GRAVITY * dt;
+      const y = Math.max(ground, last.y + out.vy * dt);
+      if (y <= ground) out.vy = 0;
+      this.show({ ...last, y }, { ...view, alive: false, down: 0, gliding: false, riding: false, caught: null, washed: 0 }, dt, false, ground);
+      return null;
+    },
     /** How brightly they glow in the Forest's night (see night.ts), 0 for not at all. */
     glowAtNight(level: number) {
       nightGlow.visible = level > 0.005;
@@ -420,6 +469,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
     hide() {
       root.visible = false;
       last = null;
+      out = null;
+      acting = newActing();
     },
   };
 }
@@ -3657,6 +3708,12 @@ export const game: ClientGame<State, Action> = {
           const level = id === me ? 1 : 0.6 * (1 - Math.hypot(at.x - eye.x, at.z - eye.z) / RELOAD_EARSHOT);
           for (const step of actor.reload.steps(w, now, RELOAD_SOUNDS[WEAPONS[w]!] ?? [])) sounds.reload(step, level);
         }
+        // Knocked out, they fall over first, then they're gone in a puff.
+        if (p && !p.alive && !p.down && actor.fallingOver) {
+          const gone = actor.fallOver(p, dt, (x, y, z) => (arena ? floorAt(arena, x, z, y + 0.5, true) : 0));
+          if (gone) effects.poof(gone.x, gone.y, gone.z, colorOf(id));
+          continue;
+        }
         // Your own body only shows from behind, and not once the camera's backed right up to you.
         // A teammate in disguise is only the thing they've turned into, with their name over it.
         if (!p || !(p.alive || p.down) || !at || (id !== me && p.as) || (id === me && self && !driving && (hidingAs || !behind || pulled < THIRD_INSIDE))) {
@@ -4832,6 +4889,7 @@ export const game: ClientGame<State, Action> = {
             effects.boom(x, y, z);
             if (by === 'pirates') effects.splash(x, y, z);
           }
+          for (const blow of blowsIn(state)) actors.get(blow.on)?.knock(blow);
           for (const [by, on, damage] of state.hits) {
             const victim = state.players.find((p) => p.id === on);
             const old = before.players.find((p) => p.id === on);
@@ -5044,7 +5102,7 @@ export const game: ClientGame<State, Action> = {
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);
-            if (p) effects.poof(p.x, p.y, p.z, colorOf(on));
+            if (p && !actors.get(on)?.knockOut()) effects.poof(p.x, p.y, p.z, colorOf(on));
           }
           const old = before.players.find((p) => p.id === me);
           if (mine && old && mine.alive && mine.hp < old.hp && !state.hits.some(([, on]) => on === me)) {

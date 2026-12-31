@@ -617,7 +617,7 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 
 ### Health, shield and armor
 
-- **Health:** 100. At 0 you're knocked out: you vanish in a puff of smoke and drop your best
+- **Health:** 100. At 0 you're knocked out: you fall flat on your back, vanish in a puff of smoke 1.15 s later (`OUT_SECONDS`), and drop your best
   weapon and a health pack, which last 60 s. They're tossed out a little either side of you and
   fall to the ground (or a roof) below, so someone knocked out in the air no longer leaves them
   hanging there. In low gravity they float down slowly and land further out. Things aliens
@@ -653,7 +653,7 @@ themselves is where it starts, and plays exactly as it did before there were tea
   💫 down, 🤝 being helped, 👻 out). Your team knows where you are in disguise: they see the bush, with your name over it. Nobody else is told.
 - **The drop:** "🪂 Pip jumped!" shows as a teammate goes, and while they float down a dashed line runs from them to a ring on the ground
   under them, so you can see where they'll land and follow.
-- **Knocked down:** at 0 health with a teammate still standing, you're not out. You sit dizzy where you fell, rocking about with stars going round
+- **Knocked down:** at 0 health with a teammate still standing, you're not out. You fall over, then sit up dizzy where you fell, rocking about with stars going round
   your head, and keep everything you carry. Nothing can hit you, the zone included, and nothing chases you. You can look around, from behind yourself, but not
   move or do anything. "💫 You're down!" counts down.
 - **Getting someone up:** stand within 2.5 units of them (`HELP_REACH`), on the same level, for 3 s (`HELP_SECONDS`). There's no button. A ring
@@ -675,7 +675,7 @@ themselves is where it starts, and plays exactly as it did before there were tea
 Players who are knocked out don't just watch: they come back as a ghost and can keep playing in a
 small, friendly way until the game ends (`ghost.ts`). It matters most for kids who go out early.
 
-- **Coming back:** 1.5 s after the puff of smoke (`GHOST_DELAY`), during which you watch whoever
+- **Coming back:** 1.5 s after you're knocked out (`GHOST_DELAY`), just after the puff of smoke, during which you watch whoever
   knocked you out, you come back where you went out as a see-through, glowing cartoon ghost in your own
   color, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
   who knocked you out and your place.
@@ -2519,14 +2519,22 @@ which is dropped last, to the top, which is dropped first:
 | `world.ts` | `CHUNK` | 105 (grass tuft ranges are in "Quality tuning") |
 | `sprint.ts` | `SPRINT_SPEED` / `SPRINT_LASTS` / `SPRINT_REST` / `SPRINT_REFILL` | 13.5 a second / a full bar lasts 4 s / refills 0.75 s after you stop / empty to full in 6 s |
 | `sprint.ts` | `SPRINT_FORWARD` / `SPRINT_MOVING` | sprint counts within about 55° of where you face (cosine 0.57) / with the stick pushed 0.3 |
-| `gait.ts` | `LEG_LENGTH` / `MAX_SWING` / `SWING_SPEED` | (this and the next two: backwards and sideways) 0.92 / legs swing up to 0.82 forward and back / about two thirds of that at 5 a second (0.68 walking, 0.76 sprinting) |
-| `gait.ts` | `DUTY_STILL` / `DUTY_DROP` / `DUTY_SPRINT` | a foot's on the ground 0.62 of a stride, 0.02 less for each unit a second, down to 0.33 (0.44 walking: about 6.8 steps a second; 0.35 sprinting: about 7.4) |
-| `gait.ts` | `KNEE_LIFT` / `BOB` / `BODY_SPEED` | the knee bends 1.0 in the air at walking speed / the body bobs 0.035 / full size at 9 a second, 1.5 times sprinting |
-| `gait.ts` | `LEG_TURN` / `TELEPORT_SPEED` | legs turn up to 1.0 (about 57°) toward the way you go / faster than 40 a second is a teleport, not a run |
-| `gait.ts` | `RUN_CADENCE_SLOW` / `RUN_CADENCE` / `RUN_CADENCE_SPEED` / `RUN_CADENCE_TOP` | running forward, strides (two steps) a second: 1.2 setting off / 2.4 flat out / about two thirds of the way there at 5 a second (2.2 jogging, 2.3 sprinting) / never over 3.2 |
+| `gait.ts` | `BOB` / `BODY_SPEED` / `TELEPORT_SPEED` | the weapon and body nod by up to 0.035 / full size at 9 a second, 1.5 times sprinting / faster than 40 a second is a teleport, not a run |
+| `gait.ts` | `LEG_TURN` | going diagonally the legs turn up to 0.6 (about 34°) toward the way you go, or away from it going backward; not at all straight ahead, back or sideways |
+| `gait.ts` | `SIDE_SHORT` / `BACK_SHORT` / `SHORT_REACH` | strides are 22% shorter (and quicker) sideways / 10% backing up / and feet go 1.4 times that much less far on the ground |
+| `gait.ts` | `TURN_FAR` / `TURN_NEAR` / `TURN_WAIT` / `TURN_STEP` / `TURN_MOST` | turning on the spot, a foot steps round once it's 0.6 rad behind / or 0.12, 0.3 s after they stop turning / in 0.24 s, quicker the faster they spin / feet never point further than 1.1 rad off |
+| `gait.ts` | `RUN_CADENCE_SLOW` / `RUN_CADENCE` / `RUN_CADENCE_SPEED` / `RUN_CADENCE_TOP` | running forward, strides (two steps) a second, before `SIDE_SHORT` and `BACK_SHORT`: 1.2 setting off / 2.4 flat out / about two thirds of the way there at 5 a second (2.2 jogging, 2.3 sprinting) / never over 3.2 |
 | `gait.ts` | `RUN_REACH` / `RUN_REACH_GAIN` / `RUN_REACH_TOP` / `RUN_REACH_STEEP` / `RUN_DOWN_TOP` | a foot goes back 0.62 under them while it's down / and 0.043 more for each unit a second / at most 1.02 / 65% less for each unit a slope rises over one along / down for at most 0.46 of a stride (about 0.24 jogging, 0.17 sprinting) |
 | `recorded.ts` | `JOG_AT` / `SPRINT_AT` | the jogging clip is all that plays at 9 a second / the sprinting one at 13.5, and a mix between |
 | `recorded.ts` | `SHOULDERS` / `HIPS_ROUND` / `LIFT` | 0.55 of the recorded shoulder turn shows / the hips turn 0.6 of the way to where they're going / feet swing 1.2 times as high as recorded |
+| `recorded.ts` | `WALK_LIFT` / `PAST` / `TIPTOE` / `BACK_TIPTOE` | backing up and sidestepping, feet lift 0.13 more than recorded, as people only walked / sidestepping, the foot that passes goes 0.1 further round behind / heels come up by 0.5 of the slope's angle facing uphill / 1.4 of it backing down |
+| `recorded.ts` | `ROUND_LIFT` / `ROUND_TIP` / `ROUND_HIPS` / `ROUND_SHIFT` | stepping round, a foot lifts 0.09 / with its toe 0.35 down / the hips are 0.6 of the way back to the feet / and shift 0.035 over the other foot |
+| `acting.ts` | `AIR_OFF` / `AIR_JUMP` / `AIR_RISE` / `AIR_ON` | in the air 0.55 off the ground / or 0.05 when going up faster than 2 a second / landed 0.06 from it |
+| `acting.ts` | `DROP_SOFT` / `DROP_HARD` / `LAND_SOFT` / `LAND_HARD` / `LAND_RUNNING` | a drop of 1.8 or less lands softly (a jump is 1.6) / 9 or more as hard as it gets / straightening up takes 0.4 s / 0.85 s / on the run they sink 0.55 as far |
+| `acting.ts` | `FLINCH_MOST` / `FLINCH_FULL` / `FLINCH_LEAST` / `FLINCH_KICK` / `FLINCH_SPRING` / `FLINCH_DRAG` / `FLINCH_PUSH` | a hit knocks the chest up to 0.5 rad over / as hard as it gets at 40 damage / never less than 0.3 of that / how hard, how springy and how soon it settles / the hips are pushed 0.28 for each rad |
+| `acting.ts` | `THROWN_TIP` / `THROWN_FLUNG` / `THROWN_SOON` | thrown, they tip 0.42 rad the way they fly / with 0.75 of the fall's flung legs going backward / if they've left the ground within 0.35 s |
+| `acting.ts` | `FALL_SECONDS` / `SIT_UP_SECONDS` / `OUT_SECONDS` / `UP_SECONDS` / `UP_HURRY` | falling over takes 0.8 s / then sitting up 1 s / knocked out, they're gone after 1.15 s / getting up takes 0.7 s / skipped going faster than 2.5 a second |
+| `acting.ts` | `SAT` / `HELPED` | they wait 0.44 of the way through getting up / and being helped gets them to 0.68 |
 | `recorded.ts` | `SPRINT_LEAN` / `START_LEAN` / `STOP_LEAN` / `HILL_LEAN` / `STOP_SINK` | leaning 0.15 rad more sprinting / up to 0.22 setting off / 0.16 back stopping / 0.22 for each unit a hill rises over one along / the hips dip 0.05 stopping |
 | `recorded.ts` | `FORWARD` / `UPHILL` / `TIPTOE` / `PUSH_OFF` / `SINKING` | feet land 0.07 further ahead than recorded / 0.22 more for each unit a hill rises over one along / heels come up by half the slope's angle / a foot tips up to 0.6 rad further over its toes to reach / the hips sink for a foot within 0.12 of a stride of it being down |
 | `people.ts` | `BLEND` / `ELBOW_SWING` / `ELBOW_OUT` | moves blend into each other in 0.16 s / elbows swing 0.4 as much as the recorded arms / and are held 1.3 times further out |
@@ -2952,15 +2960,9 @@ which is dropped last, to the top, which is dropped first:
   fall to the bottom and rattle about when they run or get hit, eyelids that blink, and a hat in their color, by
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
-- **Running forward and standing** are clips of recordings (`recorded.ts`): see "Motion capture".
-- **Walking backwards and sideways** (`gait.ts`): each browser keeps a `Gait` for every person it draws, stepped each
-  frame in `createActor` with how far they moved and which way they face (`stepGait`).
-  `createPerson`'s `pose` reads the legs (`legPose`) and body (`bodyPose`) from it. A foot is
-  planted for the first `dutyAt(speed)` share of its stride and slides straight back under the
-  hip at the body's speed, so `strideLength` is twice `reachAt(speed)` over that share. The legs
-  turn (rotation.y, three.js order `'YXZ'`) toward the way they're going
-  by up to `LEG_TURN`, with `back` switching only well past sideways so strafing doesn't
-  flicker. It's all rotations of the skeleton's joints.
+- **Moving about** is clips of recordings: standing, running every way, jumping, landing, falling over and getting up. See "Motion capture". Each browser keeps a
+  `Gait` (`gait.ts`: strides, which way, stepping round) and an `Acting` (`acting.ts`: whole moves) for every person it draws, and steps both each frame in `createActor`.
+  `bodyPose` in `gait.ts` still works out how the weapon nods and sways with the steps.
 - **Guns** (`weapons.ts`) are metal with bright toy-colored bits: orange tips, grips and stripes.
 - **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
@@ -3050,7 +3052,7 @@ which is dropped last, to the top, which is dropped first:
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **Your team on screen** (`mates.ts`): the list, the names, the landing lines, the arrows, the sign and the ring are all HTML over the 3D view, so
   they show through walls. The game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
-  The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
+  The stars over someone who's down are `createStars` in `models.ts`, and they go round wherever the head is once they've sat up (`isSat` in `acting.ts`).
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
   treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
@@ -3453,8 +3455,8 @@ with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple 
 
 ### Motion capture
 
-People standing, jogging and sprinting forward are recordings of real people (#526, the first of three stages of #525). `stills/strides.jpg` shows a stride before and
-after. Nothing on the server knows about it.
+People standing, running every way, jumping, landing, falling over and getting up are recordings of real people (#526 and #527, two of the three stages of #525).
+`stills/strides.jpg` shows a stride before and after, and `stills/moves.jpg` everything #527 added. Nothing on the server knows about it.
 
 **Where they're from.** The CMU Graphics Lab Motion Capture Database, in the BVH version by Bruce Hahne (cgspeed.com, 2010), from the copy at
 https://github.com/una-dinosauria/cmu-mocap. Neither CMU nor Hahne places restrictions on its use. The acknowledgment CMU asks for:
@@ -3466,23 +3468,38 @@ https://github.com/una-dinosauria/cmu-mocap. Neither CMU nor Hahne places restri
 | `stand` | subject 77, trial 02 | standing | 61 to 841 | 6.5 s |
 | `jog` | subject 35, trial 22 | run/jog | 10 to 98 | one stride, 0.73 s |
 | `sprint` | subject 16, trial 46 | run/jog (about 4.3 m a second, the fastest with clean feet) | 19 to 101 | one stride, 0.68 s |
+| `back` | subject 141, trial 31 | Walk Backwards | 103 to 166 | one stride, 0.53 s |
+| `left` | subject 141, trial 33 | Walk Sideways, Foot to Foot | 717 to 786 | one stride, 0.58 s |
+| `right` | subject 141, trial 33 | Walk Sideways, Foot to Foot | 283 to 345 | one stride, 0.52 s |
+| `hop` | subject 16, trial 03 | high jump | 181 to 250 | in the air, 0.58 s |
+| `leap` | subject 127, trial 21 | Run Jump Stop Run | 80 to 131 | in the air, 0.43 s |
+| `land` | subject 16, trial 03 | high jump | 253 to 321 | 0.57 s |
+| `crash` | subject 82, trial 04 | Jump off ledge | 303 to 583 | 2.3 s, played in 0.85 s |
+| `fall` | subject 90, trial 18 | RugPullFall | 62 to 170 | 0.9 s, played in 0.8 s |
+| `getup` | subject 140, trial 08 | Get Up From Ground Laying on Back | 143 to 662 | 4.3 s, played in pieces |
+
+CMU's sidesteps and backward steps were clean enough that nothing from 100STYLE was needed.
 
 **The converter** (`mocap/`) is run by hand, never by the build: `node games/bonk-royale-z/mocap/convert.ts [folder]`. It downloads the recordings into the
 folder unless they're there already, and writes `src/clips.ts`. The recordings aren't in the repo.
 
-- `recipes.ts` is the list of clips: the recording, its frames (120 a second; frame 0 is the T-pose, never used), and when each foot lands and leaves the
+- `recipes.ts` is the list of clips, running (`RECIPES`) and whole moves (`MOVE_RECIPES`): the recording, its frames (120 a second; frame 0 is the T-pose, never used), and when each foot lands and leaves the
   ground. **To change a clip or add one**, edit it and run the converter again.
 - `bvh.ts` reads a recording and works out where every joint is.
 - `convert.ts` turns them to face +z, scales them by how long their legs are, takes out the travel, spreads whatever's different between the end and the start over
   the whole clip so it loops, and keeps 30 frames a second. In a running clip it also times the stride, so the right foot lands at 0 and the left at a half and each is down for a quarter
-  (`CONTACT`), and pins a foot that's down so it can't slide or twist.
+  (`CONTACT`), and pins a foot that's down so it can't slide or twist. Backing up and sidestepping were only walked, with one foot landing before the other leaves, so there each foot is timed on its own.
+  A whole move (`convertMove`) keeps how every joint is turned. One on the ground is raised or lowered so its lowest bit, backpack included, rests on the ground in every frame.
 
 **A clip** is 33 numbers a frame (listed at `Clip` in `recorded.ts`), 16 bits each: the hips, the chest, the arms, and for each leg where the *foot* is and which way the knee points, not how
-the hip and knee are turned. All three are 21 KB of `clips.ts`, in the game's own download, so only people who open Bonk Royale Z get them. The limit for all of #525 is about 500 KB.
+the hip and knee are turned. A whole move is 31, with the legs' joints instead. All twelve are 55 KB of `clips.ts`, in the game's own download, so only people who open Bonk Royale Z get them. The limit for all of #525 is about 500 KB.
 
 **Playing them** (`recordedPose` in `recorded.ts`, on plain numbers):
 
 - **The mix:** standing fades into running over the first 4 units a second (`stepping`), and jogging into sprinting from 9 to 13.5. All running clips are timed alike, so they mix without tripping over each other.
+- **Every direction** (`waysOf` in `gait.ts`): ahead, back, left and right are mixed by the way they go, always adding up to one. On a diagonal the legs also turn up to 0.6 rad toward it. Both change smoothly
+  all the way round, so there's no point to flicker about. Whatever the mix, a foot that's down goes straight back along the way they really go.
+- **Turning on the spot** (`stepRound` in `gait.ts`): feet stay where they are until they're left too far behind, then step round one at a time. It's worked out, timed like CMU's recordings of turning in place (69_16).
 - **Strides to match the speed** (`runStride` and `downAt` in `gait.ts`): the recorded people ran at about 3.5 and 4.3 m a second, so ours take longer strides, a bit quicker, with less time on the ground.
   The clip is played quicker or slower through each part of the stride to fit.
 - **Feet that stay put:** while a foot's down it goes straight back at the speed they go forward, by how far they really went that frame. It rolls from the heel to the toe on whichever end is lower.
@@ -3490,23 +3507,36 @@ the hip and knee are turned. All three are 21 KB of `clips.ts`, in the game's ow
 - **Slopes:** `leanUnder` in `client.ts` feels how the ground, roof or bumps lean under them, and the feet go on that slope.
 - **Size:** someone big or small from a mushroom takes strides to match (`scale` in `stepGait`).
 
+**Whole moves** (`acting.ts`, stepped for each person each frame by what the game does with them):
+
+- **In the air** (`airPose`): a hop on the spot or a running leap, by how fast they were going as they left the ground. How far through it they are goes by how fast they're going up, so it fits any
+  jump, drop or gravity. Stairs and kerbs (under 0.55) don't count. The hips stay at standing height, so shots land where the body is.
+- **Landing** (`extraOf`): only how the hips sink and the back folds comes from `land` and `crash`, mixed by how far they fell, on top of standing or running. The feet stay planted.
+- **Being hit** (`flinch`): the chest is knocked away from whoever or whatever did it and springs back. There's no recording of being hit, so it's worked out. `blowsIn` finds where each hit came from in the state. The zone doesn't count.
+- **Being thrown** (`throwBack`) by a blast, a mallet, a vehicle, the sasquatch, a tentacle or the pigeon's gust: they tip the way they fly, with their legs flung out in front going backward, and land with a thump.
+- **Falling over and getting up** (`lyingPose`): knocked down, they fall on their back, sit up and rock about, crouch as they're helped, then stand. Running or jumping skips the rest of standing up. Knocked out for good, they fall
+  where they were (dropping to the ground first if they were in the air) and are gone in the puff; there's only the puff for someone in a vehicle, under a parachute, in a bubble, in the tsunami or already down. They lie along the slope they're on.
+- **No recording:** sliding, parachutes, bubbles, seats, the tsunami and dances are posed as before, and blend in and out. Sliding, their lowest bit is kept out of the ground.
+
 **On the body** (`play` in `people.ts`): the weapon and the head are turned exactly as they were, and the hips and chest move under them. The weapon goes along with the shoulders without turning, and
-the hands stay on it, with the elbows swinging a little like the recorded ones. The other moves are posed as before, then mixed with the recordings by how much of each there is (`forward` in the gait, sliding, the disco groove). A change of
-the whole body (jumping, sitting, a dance) blends from how they were a moment ago.
+the hands stay on it, with the elbows swinging a little like the recorded ones. The other moves are posed as before, then mixed with the recordings by how much of each there is (sliding, the disco groove on the spot). A change of
+the whole body (jumping, sitting, falling, a dance) blends from how they were a moment ago, and so do the arms when they let go of a weapon or take hold of it.
 
-**What it takes:** posing 8 people takes about 0.10 ms a frame (0.05 ms before) in Node on a GitHub Actions machine, so every quality level gets it.
+**What it takes:** posing 8 people takes about 0.10 ms a frame (0.05 ms before motion capture) in Node on a GitHub Actions machine, so every quality level gets it.
 
-**Tests:** `test/recorded.test.ts` (loops without a jump, planted feet, joints, starting and stopping, the aim against 1.9.0's numbers, blending) and `test/mocap.test.ts` (reading a recording, the recipes).
+**Tests:** `test/recorded.test.ts` (loops without a jump, planted feet in 16 directions, joints, starting, stopping and changing direction, the aim against 1.9.0's numbers, blending), `test/gait.test.ts` (the mix of directions,
+no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landings by how far they fell, flinching from the right side, throws, falling and getting up, staying where shots hit, ending in a normal stance),
+`test/moving.test.ts` (rounds of bots on every map, nobody in the ground or floating) and `test/mocap.test.ts` (reading a recording, the recipes).
 
 ## Known issues
 
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
-- **Motion capture** (#526) has tests (see "Motion capture"), and was looked at as still frames of whole strides in a headless browser: on the flat, uphill and downhill, at an angle, and at every version of the
-  body. The real client ran the start of a Forest round at Low without an error. Nobody has watched it move: whether jogging and sprinting feel right at full speed, whether setting off and stopping look natural (the feet slide a little for the first few
-  steps, as they blend from standing), how it looks on the big hills and over rough ground, and whether the gun moves too much with the shoulders. Turning on the spot still slides the feet round, sidestepping and backing up are still
-  the old movement, and there's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
+- **Motion capture** (#526, #527) has tests (see "Motion capture"), and was looked at as still frames, a few hundredths of a second apart, in a headless browser. The real client ran most of a round with bots in the Forest (in pairs, with
+  people going down, being helped up and going out) and part of one in the Suburbs at Low without an error, at 2 or 3 frames a second. Nobody has watched it move: whether running, sidestepping and backing up feel right at full speed, whether setting off and stopping look natural (the feet slide a little for the first few
+  steps, as they blend from standing), whether flinches are too much under SMG fire, whether hard landings get in the way, how it looks on the big hills and over rough ground, and whether the gun moves too much with the shoulders.
+  Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
 - **Fractal trees** (#541) have tests (the same tree from the same seed, every limb smaller than the one it's on and joined to it, each kind's rule, outlines, trunks where shots stop, something underfoot on top, gaps in
   leafy crowns, triangles, neighbors that differ, and which version is drawn where). They were looked at as still frames in a headless browser at High and Medium, and the real client ran the start of a Forest round with bots without an error. Nobody has walked among them: whether the melting from one version to the next shows as
   a fine pattern of dots on a screen with big pixels, how the leaves look in the wind, how fast it runs on a real graphics card now there's more see-through edge to work out, and whether crowns you can see through make someone up a tree easier to spot.

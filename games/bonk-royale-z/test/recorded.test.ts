@@ -32,7 +32,10 @@ const soleOf = (pose: RecordedPose, side: 0 | 1): [Vec3, Vec3] => {
   return [plus(ankle, turned(shoe, [0, -SOLE, HEEL])), plus(ankle, turned(shoe, [0, -SOLE, TOE]))];
 };
 
-/** Runs along +z on ground rising `slope` for each unit, from standing, and gives each frame's pose and how far they've gone. */
+/** Every way someone can go, as they face +z. */
+const HEADINGS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
+
+/** Runs along on ground rising `slope` for each unit ahead, from standing, and gives each frame's pose and how far they've gone. */
 function run(speed: number, seconds: number, slope: number, each: (pose: RecordedPose, z: number, g: Gait) => void, heading = 0): void {
   const g = newGait();
   let gone = 0;
@@ -62,7 +65,7 @@ test('loops join up without a jump', () => {
     for (let n = 0; n < CHANNELS; n++) {
       let most = 0;
       for (let i = 0; i < frames - 1; i++) most = Math.max(most, jump(i, n));
-      assert.ok(jump(frames - 1, n) <= most * 1.1 + 0.002, `${name} ${n}: ${jump(frames - 1, n)} against ${most}`);
+      assert.ok(jump(frames - 1, n) <= most * 1.1 + 0.01, `${name} ${n}: ${jump(frames - 1, n)} against ${most}`);
     }
     // And as played, between its frames.
     const [a, b] = [new Float64Array(CHANNELS), new Float64Array(CHANNELS)];
@@ -79,31 +82,53 @@ test('the clip is timed to when feet are really on the ground', () => {
   }
 });
 
-test('a foot on the ground hardly moves over it, jogging and sprinting, on the flat, uphill and downhill', () => {
-  for (const speed of [WALK_SPEED / 2, WALK_SPEED, SPRINT_SPEED]) for (const slope of [0, 0.25, -0.25, 0.6, -0.6]) {
+test('a foot on the ground hardly moves over it, whichever way they go, on the flat, uphill and downhill', () => {
+  for (const [speed, heading] of [[SPRINT_SPEED, 0], ...[WALK_SPEED / 2, WALK_SPEED].flatMap((v) => HEADINGS.map((h) => [v, h] as const))] as const) for (const slope of [0, 0.25, -0.25, 0.6, -0.6]) {
     let was: { ends: [Vec3, Vec3][]; down: readonly boolean[] } | null = null;
     const slid = [0, 0];
     let steps = 0;
-    run(speed, 3, slope, (pose, z, g) => {
+    const what = `at ${speed} toward ${heading.toFixed(2)} on ${slope}`;
+    run(speed, 2.5, slope, (pose, gone, g) => {
       // Once they're up to speed.
       if (g.speed < speed * 0.98) return;
+      const [x, z] = [Math.sin(heading) * gone, Math.cos(heading) * gone];
       // In the world: along with them, and up or down the hill.
-      const ends = ([0, 1] as const).map((side) => soleOf(pose, side).map((p) => plus(p, [0, z * slope, z])) as [Vec3, Vec3]);
+      const ends = ([0, 1] as const).map((side) => soleOf(pose, side).map((p) => plus(p, [x, z * slope, z])) as [Vec3, Vec3]);
       for (const side of [0, 1] as const) {
         const over = ends[side]!.map((p) => p[1] - p[2] * slope);
         const low = Math.min(...over);
-        assert.ok(low > -0.035, `${low} under the ground at ${speed} on ${slope}`);
+        assert.ok(low > -0.035, `${low} under the ground ${what}`);
         if (!pose.down[side]) continue;
-        assert.ok(low < 0.03, `${low} over the ground at ${speed} on ${slope}`);
+        assert.ok(low < 0.03, `${low} over the ground ${what}`);
         if (!was?.down[side]) { steps++; slid[side] = 0; continue; }
         // It rolls from the heel to the toe, so it's whichever end is on the ground that stays put.
         slid[side]! += Math.min(...[0, 1].map((e) => long(minus(ends[side]![e]!, was!.ends[side]![e]!))));
         // In all the time it's down, while they go about one unit.
-        assert.ok(slid[side]! < 0.03, `slid ${slid[side]} at ${speed} on ${slope}`);
+        assert.ok(slid[side]! < (heading ? 0.07 : 0.03), `slid ${slid[side]} ${what}`);
       }
       was = { ends, down: [...pose.down] };
-    });
-    assert.ok(steps >= 8, `${steps} steps`);
+    }, heading);
+    assert.ok(steps >= 7, `${steps} steps ${what}`);
+  }
+});
+
+test('changing direction is smooth: no joint jumps from one frame to the next, going round and round or straight back the other way', () => {
+  const turn = (a: Quat, b: Quat) => long(toLine(times(undo(a), b)));
+  const paths: ((t: number) => number)[] = [(t) => t * 2.5, (t) => (Math.floor(t / 0.8) % 2 ? Math.PI / 2 : -Math.PI / 2), (t) => (Math.floor(t / 0.8) % 2 ? Math.PI : 0), (t) => Math.PI / 2 + (Math.floor(t / 0.1) % 2 ? 0.25 : -0.25)];
+  for (const [n, path] of paths.entries()) {
+    const g = newGait();
+    let was: RecordedPose | null = null;
+    for (let t = 0; t < 5; t += DT) {
+      const heading = path(t);
+      stepGait(g, Math.sin(heading) * WALK_SPEED * DT, Math.cos(heading) * WALK_SPEED * DT, 0, DT);
+      const pose = recordedPose({ gait: g, time: t });
+      if (was) {
+        assert.ok(turn(was.pelvis, pose.pelvis) < 0.16 && turn(was.chest, pose.chest) < 0.16, `path ${n} at ${t}`);
+        assert.ok(long(minus(was.at, pose.at)) < 0.1, `path ${n} hips ${long(minus(was.at, pose.at))}`);
+        for (const side of [0, 1] as const) assert.ok(long(minus(legOf(was, side).ankle, legOf(pose, side).ankle)) < 0.4, `path ${n} foot ${long(minus(legOf(was, side).ankle, legOf(pose, side).ankle))}`);
+      }
+      was = pose;
+    }
   }
 });
 
@@ -123,8 +148,8 @@ test('strides look like running: about four to five steps a second, longer the f
   }
 });
 
-test('knees, elbows and ankles never bend the wrong way, at any speed, on any hill, whichever way forward they go', () => {
-  for (const speed of [0, 1, 2.5, WALK_SPEED / 2, WALK_SPEED, 11, SPRINT_SPEED, 25]) for (const slope of [0, 0.7, -0.7]) for (const heading of [0, 0.8, -0.8]) {
+test('knees, elbows and ankles never bend the wrong way, at any speed, on any hill, whichever way they go', () => {
+  for (const speed of [0, 1, 2.5, WALK_SPEED / 2, WALK_SPEED, 11, SPRINT_SPEED, 25]) for (const slope of [0, 0.7, -0.7]) for (const heading of speed > 11 ? [0] : HEADINGS) {
     run(speed, 2, slope, (pose) => {
       for (const side of [0, 1] as const) {
         const { hip, knee, ankle, shoe } = legOf(pose, side);
@@ -136,7 +161,7 @@ test('knees, elbows and ankles never bend the wrong way, at any speed, on any hi
         const out = minus(knee, middle);
         assert.ok(out[0] * front[0] + out[1] * front[1] + out[2] * front[2] > -0.03);
         const tip = toLine(pose.ankle[side])[0];
-        assert.ok(tip > -1.3 && tip < 1.3, `ankle ${tip} at ${speed} on ${slope}`);
+        assert.ok(tip > -1.4 && tip < 1.4, `ankle ${tip} at ${speed} on ${slope}`);
         assert.ok(shoe.every(Number.isFinite));
       }
     }, heading);

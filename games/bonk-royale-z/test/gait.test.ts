@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  bodyPose, dutyAt, LEG_LENGTH, LEG_TURN, legPose, newGait, reachAt, settle, stepGait, stepping, stepRate, strideLength,
-} from '../src/gait.ts';
+import { bodyPose, LEG_TURN, newGait, settle, shortness, SIDE_SHORT, stepGait, stepping, TURN_MOST, TURN_NEAR, waysOf } from '../src/gait.ts';
 import type { Gait } from '../src/gait.ts';
-import { AIM_WALK } from '../src/shared.ts';
 import { WALK_SPEED } from '../src/physics.ts';
 import { SPRINT_SPEED } from '../src/sprint.ts';
 
@@ -18,114 +15,66 @@ function walk(g: Gait, speed: number, seconds: number, heading = 0, yaw = 0, eac
   }
 }
 
-/** Where a leg's foot is in front of the hip (+) or behind it (-), along the way they face, from the hip and spread turns. */
-const footAhead = (g: Gait, leg: number) => -LEG_LENGTH * Math.sin(legPose(g, leg).hip);
-/** Where a leg's foot is from under the hip, [x, z] in their own space, with the leg turned. */
-function foot(g: Gait, leg: number): [number, number] {
-  const pose = legPose(g, leg);
-  const x = LEG_LENGTH * Math.sin(pose.spread);
-  const z = -LEG_LENGTH * Math.sin(pose.hip) * Math.cos(pose.spread);
-  return [x * Math.cos(pose.turn) + z * Math.sin(pose.turn), -x * Math.sin(pose.turn) + z * Math.cos(pose.turn)];
-}
-
-test('the walk is in step with the ground: longer, quicker steps the faster you go', () => {
-  const speeds = [AIM_WALK * WALK_SPEED, WALK_SPEED, SPRINT_SPEED];
-  for (let i = 1; i < speeds.length; i++) {
-    assert.ok(strideLength(speeds[i]!) > strideLength(speeds[i - 1]!), 'longer strides');
-    assert.ok(stepRate(speeds[i]!) > stepRate(speeds[i - 1]!), 'more steps a second');
-  }
-  for (const speed of speeds) {
-    // A stride goes as far as a planted foot sweeps back, over the share of the stride it's planted.
-    assert.ok(Math.abs(strideLength(speed) * dutyAt(speed) - 2 * reachAt(speed)) < 1e-9);
-    // Not a frantic shuffle or a slow-motion lope.
-    assert.ok(stepRate(speed) > 4 && stepRate(speed) < 9, `${stepRate(speed)} steps a second at ${speed}`);
-  }
-  // Walking always has a foot down; sprinting has both feet in the air between steps.
-  assert.ok(dutyAt(AIM_WALK * WALK_SPEED) > 0.5);
-  assert.ok(dutyAt(SPRINT_SPEED) < 0.5);
-});
-
-// Forwards is recordings now: test/recorded.test.ts.
-test("a planted foot doesn't slide stepping backwards: it goes under the hip as fast as the body goes along", () => {
-  for (const speed of [AIM_WALK * WALK_SPEED, WALK_SPEED]) {
-    const g = newGait();
-    walk(g, speed, 2, Math.PI);
-    let checked = 0;
-    for (let i = 0; i < 120; i++) {
-      const before = legPose(g, 0);
-      const at = before.reach * reachAt(g.speed);
-      walk(g, speed, DT, Math.PI);
-      const after = legPose(g, 0);
-      if (!before.planted || !after.planted) continue;
-      const moved = after.reach * reachAt(g.speed) - at;
-      assert.ok(Math.abs(moved + speed * DT) < 0.02 * speed * DT, `slid ${moved + speed * DT} at ${speed}`);
-      checked++;
-    }
-    assert.ok(checked > 20);
-  }
-});
-
-test('walking forwards, the planted foot sweeps back; walking backwards, the steps play backwards', () => {
-  for (const [heading, way] of [[0, 1], [Math.PI, -1]] as const) {
+test('the four ways of going always add up to one, and each is all there is going straight that way', () => {
+  for (const [heading, name] of [[0, 'ahead'], [Math.PI, 'back'], [Math.PI / 2, 'left'], [-Math.PI / 2, 'right']] as const) {
     const g = newGait();
     walk(g, WALK_SPEED, 2, heading);
-    assert.ok(Math.abs(g.ahead - way) < 1e-6);
-    let swept = 0;
-    let lifted = 0;
-    for (let i = 0; i < 60; i++) {
-      const before = footAhead(g, 1);
-      const pose = legPose(g, 1);
-      walk(g, WALK_SPEED, DT, heading);
-      if (pose.planted && legPose(g, 1).planted) swept += footAhead(g, 1) - before;
-      else lifted = Math.max(lifted, pose.knee);
-    }
-    // Planted, the foot goes the other way to the body; in the air it's lifted, with the knee bent.
-    assert.ok(swept * way < -0.5, `swept ${swept}`);
-    assert.ok(lifted > 0.6);
+    assert.ok(Math.abs(g.turn) < 0.01, `the legs face the way they do going ${name}`);
+    assert.ok(waysOf(g)[name] > 0.999, name);
   }
-  // Backwards is forwards reversed: the same pose, with the foot in front swapped for behind.
-  const ahead = { ...newGait(), phase: 0.05, speed: WALK_SPEED, ahead: 1, vz: WALK_SPEED, was: WALK_SPEED };
-  const back = { ...ahead, ahead: -1, vz: -WALK_SPEED };
-  assert.ok(legPose(ahead, 0).planted);
-  assert.ok(Math.abs(footAhead(back, 0) + footAhead(ahead, 0)) < 1e-9);
-  assert.ok(Math.abs(footAhead(ahead, 0)) > 0.1);
+  for (let heading = -3.1; heading < 3.2; heading += 0.1) {
+    const g = newGait();
+    walk(g, WALK_SPEED, 1, heading);
+    const { ahead, back, left, right } = waysOf(g);
+    assert.ok([ahead, back, left, right].every((w) => w >= 0) && Math.abs(ahead + back + left + right - 1) < 1e-9);
+    assert.ok(Math.abs(g.turn) <= LEG_TURN + 1e-9);
+    assert.ok(shortness(g) >= 0 && shortness(g) <= SIDE_SHORT);
+  }
 });
 
-test('stepping sideways turns the legs toward the way they go, and swings them that way', () => {
-  // Facing +z (yaw 0) and going +x: their left.
-  const g = newGait();
-  walk(g, WALK_SPEED, 2, Math.PI / 2);
-  assert.ok(Math.abs(g.side - 1) < 1e-6 && Math.abs(g.ahead) < 1e-6);
-  assert.ok(Math.abs(g.turn - LEG_TURN) < 0.01, `turn ${g.turn}`);
-  // A planted foot, in their own space, goes the opposite way to them: to their right.
-  let swept = 0;
-  for (let i = 0; i < 60; i++) {
-    const before = foot(g, 0);
-    const planted = legPose(g, 0).planted;
-    walk(g, WALK_SPEED, DT, Math.PI / 2);
-    if (planted && legPose(g, 0).planted) {
-      const after = foot(g, 0);
-      swept += after[0] - before[0];
-      assert.ok(Math.abs(after[1] - before[1]) < 0.01, 'not forwards or back');
+test("going a little either side of straight sideways doesn't flicker between ways of stepping", () => {
+  for (const side of [1, -1]) {
+    const g = newGait();
+    walk(g, WALK_SPEED, 1, (side * Math.PI) / 2);
+    let [most, turn, was] = [0, g.turn, waysOf(g)];
+    for (let i = 0; i < 40; i++) {
+      walk(g, WALK_SPEED, 0.05, side * (Math.PI / 2 + (i % 2 ? 0.2 : -0.2)), 0, () => {
+        const now = waysOf(g);
+        most = Math.max(most, Math.abs(g.turn - turn), ...(['ahead', 'back', 'left', 'right'] as const).map((w) => Math.abs(now[w] - was[w])));
+        assert.ok(Math.abs(g.turn) < 0.1 && now[side > 0 ? 'left' : 'right'] > 0.95, `turn ${g.turn}`);
+        [turn, was] = [g.turn, now];
+      });
     }
+    assert.ok(most < 0.05, `changed by ${most} in a frame`);
   }
-  assert.ok(swept < -0.5, `swept ${swept}`);
 });
 
-test("sidestepping doesn't flicker between stepping forwards and backwards", () => {
-  const g = newGait();
-  walk(g, WALK_SPEED, 1, Math.PI);
-  assert.ok(g.back);
-  // A little either side of straight sideways, the legs stay turned the same way.
-  walk(g, WALK_SPEED, 1, Math.PI / 2 + 0.2);
-  const turn = g.turn;
-  for (const wobble of [-0.2, 0.2, -0.2, 0.2]) {
-    walk(g, WALK_SPEED, 0.2, Math.PI / 2 + wobble);
-    assert.ok(g.back);
-    assert.ok(Math.abs(g.turn - turn) < 0.45, `turn ${g.turn} from ${turn}`);
+test('turning on the spot, the feet stay put and then step round one at a time', () => {
+  for (const [rate, seconds] of [[0.8, 1.5], [3, 1], [-5, 0.6], [9, 1]] as const) {
+    const g = newGait();
+    let yaw = 0;
+    walk(g, 0, 0.1);
+    let steps = 0;
+    for (let t = 0; t < seconds + 1.5; t += DT) {
+      const [before, foot] = [[...g.feet], g.round.foot];
+      const by = t < seconds ? rate * DT : 0;
+      stepGait(g, 0, 0, yaw += by, DT);
+      if (foot < 0 && g.round.foot >= 0) steps++;
+      for (const side of [0, 1] as const) {
+        assert.ok(Math.abs(g.feet[side]) <= TURN_MOST + 1e-9);
+        // A foot that isn't the one stepping stays where it is on the ground, unless they spin too fast for it.
+        if (side !== foot && side !== g.round.foot && Math.abs(g.feet[side]) < TURN_MOST) assert.ok(Math.abs(g.feet[side] - (before[side]! - by)) < 1e-9, `slid at ${rate}`);
+      }
+    }
+    assert.ok(steps >= 2, `${steps} steps at ${rate}`);
+    assert.ok(g.round.foot === -1 && Math.max(...g.feet.map(Math.abs)) <= TURN_NEAR, `both feet are round: ${g.feet}`);
   }
-  walk(g, WALK_SPEED, 1, 0);
-  assert.ok(!g.back && Math.abs(g.turn) < 0.01);
+  // Setting off, they go with the run.
+  const g = newGait();
+  walk(g, 0, 0.1);
+  walk(g, 0, 0.1, 0, 0.5);
+  walk(g, WALK_SPEED, 1, 0.5, 0.5);
+  assert.deepEqual(g.feet.map(Math.abs), [0, 0]);
 });
 
 test('which way they go is in their own space, whichever way they face', () => {
@@ -162,10 +111,6 @@ test('standing, walking and sprinting blend smoothly, with a settle as they stop
   assert.ok(settle(g) > 0.1, `settle ${settle(g)}`);
   walk(g, 0, 3);
   assert.ok(settle(g) < 0.01);
-  for (const leg of [0, 1]) {
-    const pose = legPose(g, leg);
-    assert.ok(Math.abs(pose.hip) < 0.01 && Math.abs(pose.knee) < 0.01 && Math.abs(pose.ankle) < 0.01, JSON.stringify(pose));
-  }
 });
 
 test('a teleport is not a run', () => {
