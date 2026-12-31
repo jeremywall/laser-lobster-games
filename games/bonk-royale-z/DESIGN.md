@@ -9,8 +9,8 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   vehicles and event pieces (issue #523, version 1.3.0). See "High-poly models" for how they're made,
   what's still simple and why, and what to look at when judging it.
 - **Real materials** are being added on top (#534), so cloth looks like cloth and metal like metal. People, weapons,
-  hats and parachutes have them (issue #535, version 1.4.0). The maps, then the creatures, vehicles and events, come next.
-  See "Materials".
+  hats and parachutes have them (issue #535, version 1.4.0), and so do the maps and pickups (issue #536, version 1.5.0).
+  The creatures, vehicles and events come next. See "Materials" and "The maps' surfaces".
 - **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
   were copied, and what you see is still what you hit.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
@@ -2108,17 +2108,17 @@ which is dropped last, to the top, which is dropped first:
 | `tufts` | grass tufts on the lawns, out to 70 units | Medium |
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
-| `materials` | people, weapons, hats and parachutes look like what they're made of, with pictures 256 pixels across (see "Materials") | Medium |
+| `materials` | people, weapons, hats, parachutes, pickups and the maps look like what they're made of, with pictures 256 pixels across, up to 512 for walls with windows (see "Materials" and "The maps' surfaces") | Medium |
 | `sharpest` | up to 2 pixels per screen pixel | High |
 | `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
 | `wind` | tree tops and grass tufts sway in the wind | High |
 | `sea` | the Island's sea gets a second, smaller set of ripples, and foam where the waves meet the sand | High |
 | `thickGrass` | grass over twice as thick, drawn out to 95 units | High |
-| `bigTextures` | surfaces painted at twice the pixels, with as much anisotropic filtering as the graphics card allows | High |
+| `bigTextures` | what's still painted on canvases at twice the pixels: the sea's waves and foam, and grass tufts, with as much anisotropic filtering as the graphics card allows. The roads, walls and lawns go by `fullMaterials` | High |
 | `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
 | `fullModels` | the full high-poly models and maps up close | High |
-| `fullMaterials` | those pictures at 512 pixels, with worn edges, mud on boots, a sheen on cloth, and finer relief on what's close up | High |
+| `fullMaterials` | those pictures at twice the pixels, with worn edges, mud on boots, a sheen on cloth, a clear coat on car paint, finer relief on what's close up, and reflections of the walls round you | High |
 | `bigShadows` | a 4096×4096 shadow map over 160 units | High |
 | `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
@@ -2153,8 +2153,8 @@ which is dropped last, to the top, which is dropped first:
 - **Sky** (`hdSky`, `createHdSky` in `world.ts`): see the table. The same sky lights the world
   and shows in shiny things. Without it, the sky is a gradient on a sphere's corners with a soft
   glowing disc for the sun (`createPlainSky`).
-- **Surfaces** (`bigTextures`): painted at twice the pixels (`setTextureScale` in
-  `textures.ts`), the same patterns only crisper, so roads and floors stay sharp at a slant.
+- **Surfaces** (`fullMaterials`): their pictures are twice the pixels Medium has, so roads and floors stay sharp at a slant
+  (see "The maps' surfaces"). `bigTextures` does the same for what's still painted on canvases (`setTextureScale` in `textures.ts`).
 - **Grass** (`thickGrass`): tufts are over twice as thick on the lawns and the Island, and drawn
   out to 95 units (`TUFT_RANGE`; 70 without, `THIN_TUFT_RANGE`). With wind on they're lit from
   above like the lawn they grow on, so a tuft with the sun behind it is green, not a dark smudge.
@@ -2224,7 +2224,10 @@ which is dropped last, to the top, which is dropped first:
 | `textures.ts` | `BIG_TEXTURE_SCALE` | 2 |
 | `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
 | `materials.ts` | `PICTURE_SIZE` | each material's pictures: 256 pixels across at Medium / 512 at High |
-| `materials.ts` | `RECIPES` | each material's width, depth, sheen, wear and mud (see "Materials") |
+| `materials.ts` | `RECIPES` | each material's width, depth, sheen, wear, mud, clear coat and how much of a mirror it is (see "Materials") |
+| `surfaces.ts` | `RECIPES` | each surface's pixels at High (half at Medium), repeats, depth, brightness, cells, drift and grit (see "The maps' surfaces") |
+| `skyline.ts` | `SKYLINE_SIZE` / `REACH` / `LOWEST` / `EYES` / `WALLS` | 256 spots across the map / 50 / 2.3 / 1.3 / the color of what's in the way of the sky on each map |
+| `world.ts` | `WET_SAND` | damp from 200 units out (`SHORE`), soaked from 206 |
 | `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
 | `detail.ts` | `SQUARE_FULL_RANGE` / `SQUARE_LIGHTER_RANGE` | the map's squares: full within 5 units of a square's edge / lighter within 42 |
 | `detail.ts` | `PEOPLE_FULL` / `CROWD_FULL` / `CROWD_MOST` | 2 people in full at once / 3 of a crowd / 200,000 triangles for a whole crowd, shadows and all |
@@ -2851,8 +2854,8 @@ which is dropped last, to the top, which is dropped first:
   That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
   Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
   the scope. Grass tufts stop being drawn 70 units away (95 with thick grass), and pickups at 110.
-- **Surfaces** are drawn on canvases when the map loads (`textures.ts`), so the game downloads
-  no pictures. Most are pale and take their color from the faces they're on, so one brick
+- **Surfaces** are drawn in code when the map loads, so the game downloads no pictures: at High and Medium by
+  `surfaces.ts` (see "The maps' surfaces"), and at Low on canvases (`textures.ts`), as follows. Most are pale and take their color from the faces they're on, so one brick
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
@@ -3031,8 +3034,8 @@ Everything is modeled in code with a small set of tools.
   each person by `tinted`.
 - `cost(model)` counts the triangles and draws it takes.
 
-**Materials** (`materials.ts` makes them, `cladding.ts` lays them on). At High and Medium, people, weapons, hats, hands and
-parachutes look like what they're made of. Each coat names its material as well as its color, such as
+**Materials** (`materials.ts` makes them, `cladding.ts` lays them on). At High and Medium, people, weapons, hats, hands,
+parachutes, pickups and the maps' high-poly things look like what they're made of. Each coat names its material as well as its color, such as
 `of('leather', 0x2f2822, 0.62)`. A plain `coat(...)` is `plain`: only its color and shine, which is all Low ever shows, and what
 everything else in the game still has.
 
@@ -3054,7 +3057,11 @@ everything else in the game still has.
 | `hair` | strands | hair, brows, lashes |
 | `felt` | fuzzy wool | the cowboy hat, pompoms, the mallet's cushions |
 | `ripstop` | thin nylon with a grid of stronger threads | parachutes |
-| `glass` | very shiny, with faint smears | lenses, goggles, the soap bottle |
+| `glass` | very shiny, with faint smears; reflects five times what most things do | lenses, goggles, the soap bottle, panes, car windows and lamps, the shield potion |
+| `timber` | sawn boards, bare or painted over | crates, doors, window frames, shutters, fences, benches, sheds, loot boxes |
+| `stone` | pitted and speckled, with hairline cracks | rocks, ledges, steps, chimneys, the fountain, and the maps' plain flat bits |
+| `bark` | deep furrows | logs, a cabin's walls |
+| `gloss` | sprayed paint with a fine flake, under a clear coat | cars |
 
 - **Its pictures** are made in code when the game loads, and repeat without a seam: a color variation, creases,
   relief, roughness and bare metal. The relief and the creases both come from one picture of how high the surface is, so
@@ -3073,6 +3080,10 @@ everything else in the game still has.
   spot at a time: how high it is (0 to 1), its color, roughness and bare metal. `wide` is how many units one square of it covers,
   and `deep` how strong the relief is. Only use the `noise` it's given and whole numbers of waves, so it repeats; `test/materials.test.ts`
   checks that, and that no bit of a person or weapon is left `plain`. Each one adds about 2.8 MB at High and 40 ms of loading.
+- **On the maps' things** (`scenery.ts`), a bit whose coat doesn't name a material goes by its grain (`Clay.grain`): wood, bark or
+  stone. Each copy's pictures are shifted and never stretched, so no two crates look quite the same. A disguise pickup's leaves are the only
+  thing left `plain`. Leaves on trees keep the colors on their corners.
+- **Turning High down to Medium** halves the pictures it already has, which is quicker than drawing them again.
 
 `stills/people.jpg` and `stills/weapons.jpg` show a person and three weapons before and after, by day and at night.
 
@@ -3086,6 +3097,43 @@ everything else in the game still has.
 | Extra loading, the first time | about 0.8 s | about 0.4 s | none |
 
 The triangles are the same too. The pictures are kept for the next round, so only the first one waits for them.
+
+**The maps' surfaces** (`surfaces.ts` makes them, `facing.ts` lays them on, issue #536). Roads, paving, lawns, sand, gravel, dirt, office
+walls, shop fronts, siding, shingles, crates, bark, leaves and boards each have a color picture with the creases in it, and a second
+with the relief, roughness and which parts are glass. They go on by the same texture coordinates as the older ones, which are all Low has.
+
+- **As bright as before:** each recipe has the average brightness (`mean`) of the older picture, and makes up for the light its creases take,
+  so the sun, sky light, tone mapping and glow didn't need changing. Walls with windows are drawn as they should look.
+- **No tiling you can see.** Loose ground (`loose`) is laid in patches from different parts of the picture that melt into each other. Walls, paving and
+  boards are cut into `cells`, all different, and each place on the map picks one: so windows have curtains, blinds, a plant, a cat, a lamp or
+  a shop's shelves behind them. The color of everything `drift`s a little over tens of units.
+- **Glass** has a dim room drawn behind it and reflects the real sky (0.4 seen straight on, where most things are 0.04). The wall's color isn't on it. What's on a shop's
+  shelves is dull on purpose, so it's never taken for somebody's vest.
+- **Wet sand** along the shore is darker, smoother and shinier (`WET_SAND`).
+- **Nothing sparkles far off:** from a distance the relief flattens out and the surface gets rougher instead.
+- **At High only,** ground and walls close up get their relief again, five times finer (`grit`).
+- **Reflections that suit where you are** (High, `skyline.ts`): there's one picture of the sky for the whole map, so for every spot there's also a note of
+  how far up the buildings and trees round it reach, east, west, south and north, worked out from `arena.ts` when the map loads (about 25 ms). Where a reflection would be
+  of something below that skyline, it's the color of the walls round here (`WALLS`), as bright as the light is, so it follows nightfall. It costs one
+  lookup for each pixel and no draws, and works for windows, cars, people and the gun in your hands.
+- **To add one:** give it a recipe in `RECIPES` and an older one for Low in `OLD` (`facing.ts`). `test/surfaces.test.ts` checks that it repeats, agrees with itself, is as bright as it says, and that its cells meet.
+
+`stills/maps.jpg` and `stills/walls.jpg` show each map before and after, and the Forest at night.
+
+**What the maps' surfaces take** (a 1000×600 headless browser with software graphics, three people close by; before → now):
+
+| | High | Medium | Low |
+|---|---|---|---|
+| Draws, City | 429 → 429 | 388 → 388 | 238 → 238 |
+| Draws, Island | 214 → 214 | 175 → 175 | 142 → 142 |
+| Draws, Suburbs | 444 → 444 | 398 → 398 | 230 → 230 |
+| Draws, Forest | 394 → 394 | 338 → 338 | 188 → 188 |
+| Graphics memory for all the materials' pictures (calculated) | 72 MB (Forest) to 97 MB (City) | 18 to 24 MB | none |
+| Loading the City, materials and map | 1.19 → 2.36 s | 0.52 → 0.84 s | about the same |
+| Loading the Suburbs | 1.38 → 2.41 s | 0.62 → 0.91 s | about the same |
+
+The pictures are kept for the next round, so only the first one on each map waits for them. The older surfaces' own memory (up to about 50 MB at High) isn't
+in that "before", and is no longer used there.
 
 **The skeleton** (`skeleton.ts`). A person is one skin over one set of 17 joints: pelvis, spine,
 chest, neck and head, and two each of shoulders, elbows, wrists, hips, knees and ankles. Every pose turns the same joints, and
@@ -3131,7 +3179,7 @@ there is, exactly as in Bonk Royale. With the `models` step on, there's a second
   pair of low steps, 0.7.
 - **Props and trim** are in `scenery.ts`, one function each. They share one material (`mapMaterial`): the color and
   finish are on the corners as in `clayMaterial`, each copy can have a color of its own where it's `dye`d (a car's
-  paint, a building's stone), and wood, bark and stone show a grain worked out for each pixel (`Clay.grain`). Most
+  paint, a building's stone), and they're made of the same materials as everything else (see "Materials"). With the materials switched off, wood, bark and stone show a plain grain instead, worked out for each pixel (`Clay.grain`). Most
   boards are `Clay.block`s: a box with its edges cut off, 44 triangles where a rounded one takes at least 108.
 - **Trees and plants** are in `foliage.ts`. A crown is a couple of thousand folded leaves over dark balls, a pine
   is tiers of toothed boughs, and a palm has fronds with leaflets, each painted from dark inside to bright at the tips and lit like the ball it
@@ -3218,6 +3266,10 @@ with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple 
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **The maps' surfaces** (#536) have tests (a full set for each, no seams, cells that meet, as bright as before, each quality level's version, the memory they take, every bit of a prop or pickup
+  naming a material, and the skyline). They were looked at as still frames in a headless browser: every map at every level, and the Forest at night. People stood out from what's behind them about as much
+  as before in those frames (a little less on the wet sand, which is darker). Nobody has walked about in them on a real graphics card: how fast they run, whether roads and brick shimmer as you move
+  (more changes from one frame to the next than before, as there's finer detail), and whether reflections change too suddenly round corners. There's a hard line across the sand near the shore, where the beach steps down; it was there before.
 - **Materials** (#535) have tests (every material repeating without a seam and agreeing with itself, every bit of a person, hat, hand, weapon and parachute
   naming one, one draw for a body, and each quality level's version). They were looked at as still frames in a headless browser, by day and at night, in 1st and
   3rd person. Nobody has seen them move or measured how fast they run on a real graphics card: whether the weave shimmers in the distance, whether
