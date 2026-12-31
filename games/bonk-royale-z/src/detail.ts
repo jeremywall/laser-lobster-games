@@ -15,9 +15,9 @@ export const DETAILS: readonly Detail[] = ['full', 'lighter', 'simple'];
 
 // Change these to tune how far off models get simpler, in units.
 /** The full version is drawn up to this far away. */
-export const FULL_RANGE = 14;
+export const FULL_RANGE = 8;
 /** The lighter version is drawn up to this far away, and past it the simple one. */
-export const LIGHTER_RANGE = 38;
+export const LIGHTER_RANGE = 32;
 /** Once a version is on, it stays on for this much further, so nothing flickers between two of them at the edge. */
 export const DETAIL_HOLD = 1.15;
 

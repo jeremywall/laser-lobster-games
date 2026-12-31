@@ -980,7 +980,9 @@ function bits(parent: THREE.Object3D, ...at: number[]) {
  * bones. Except at High, the passengers on the giant pigeon are drawn like this. Bits that are hidden are left out.
  */
 export function statueOf(model: THREE.Object3D): THREE.Mesh {
-  model.updateWorldMatrix(true, true);
+  model.updateWorldMatrix(true, false);
+  // Not `updateWorldMatrix` for what's in it: a skin only keeps up with its bones this way.
+  model.updateMatrixWorld(true);
   const inside = model.matrixWorld.clone().invert();
   const shapes: THREE.BufferGeometry[] = [];
   const spot = new THREE.Vector3();

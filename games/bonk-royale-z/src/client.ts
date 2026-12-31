@@ -8,7 +8,11 @@ import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RI
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
-import { chuteCords } from './chute.ts';
+import { createChute } from './parachute.ts';
+import { bestDetail, detailAt } from './detail.ts';
+import type { Detail } from './detail.ts';
+import { createArm, PALM } from './hands.ts';
+import { HOLDS } from './weapons.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
@@ -33,7 +37,7 @@ import { areMates, TEAM_GIFT, teamLook, teamsStanding } from './teams.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
-  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf,
+  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf, createRocket, gunIn,
   createShip, createStars, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
@@ -122,6 +126,17 @@ const SLIDE_EARSHOT = 30;
 const OFF_ARM = new THREE.Vector3(-0.35, -0.55, 0.75).normalize();
 /** How long your left forearm is, before the round ends. */
 const OFF_ARM_LENGTH = 0.95;
+/** How your hands are turned on the gun in 1st person, from hanging down (see hand in hands.ts): round an upright handle, or flat under it. */
+const HAND_ON_GRIP = new THREE.Euler(-Math.PI / 2, Math.PI, 0, 'YXZ');
+const HAND_UNDER = (() => {
+  const along = new THREE.Vector3(0.5, 0.16, -0.75).normalize();
+  const palm = new THREE.Vector3(0, 1, 0).addScaledVector(along, -along.y).normalize();
+  const [x, y] = [palm.clone().negate(), along.clone().negate()];
+  return new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+})();
+/** Where your right wrist is from the middle of the grip, and where that puts it on most guns. */
+const BEHIND_GRIP = new THREE.Vector3(0.026, -0.006, 0.072);
+const RIGHT_WRIST = new THREE.Vector3(0.026, -0.058, 0.075);
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
 /** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
@@ -205,28 +220,14 @@ function targetOf(at: Spot, height: number, scale = 1): [readonly [number, numbe
 }
 
 /** One player's body, with their name and their parachute. */
-function createActor(player: Player, look: number, scene: THREE.Scene) {
+function createActor(player: Player, look: number, scene: THREE.Scene, version: Detail) {
   const root = new THREE.Group();
   // Turned, then tipped, then rolled, as the vehicles are.
   root.rotation.order = 'YXZ';
-  const person = createPerson(player.color, look);
+  const person = createPerson(player.color, look, version);
   const label = createLabel(player.name, player.color);
   label.position.y = 2.35;
-  const chute = new THREE.Group();
-  const canopy = new THREE.Mesh(
-    new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4),
-    new THREE.MeshStandardMaterial({ color: player.color, roughness: 0.6, side: THREE.DoubleSide }),
-  );
-  canopy.scale.y = 0.55;
-  canopy.position.y = 4.4;
-  const cord = new THREE.MeshBasicMaterial({ color: 0xeeeeee });
-  for (const c of chuteCords()) {
-    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, c.length), cord);
-    line.position.set(c.mid.x, c.mid.y, c.mid.z);
-    line.quaternion.set(c.turn.x, c.turn.y, c.turn.z, c.turn.w);
-    chute.add(line);
-  }
-  chute.add(canopy);
+  const chute = createChute(player.color, version);
   const glow = new THREE.Mesh(
     new THREE.SphereGeometry(1.05, 20, 14),
     new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0, depthWrite: false }),
@@ -247,7 +248,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   const nightGlow = createPersonGlow(player.color);
   // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
   const body = new THREE.Group();
-  body.add(person.group, chute, glow, slimeCoat, nightGlow, stars);
+  body.add(person.group, chute.group, glow, slimeCoat, nightGlow, stars);
   root.add(body, label);
   scene.add(root);
   /** How big they're drawn, eased toward their size so they grow and shrink with a boing. */
@@ -276,6 +277,14 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let statue: THREE.Mesh | null = null;
 
   return {
+    /** Which version of them is drawn (see detail.ts). */
+    get detail() { return version; },
+    set detail(next: Detail) {
+      if (next === version) return;
+      version = next;
+      person.detail(next);
+      chute.detail(next);
+    },
     reload,
     root,
     person,
@@ -331,7 +340,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
         statue = null;
       }
       person.group.visible = !still;
-      chute.visible = view.gliding && !view.riding;
+      chute.group.visible = view.gliding && !view.riding;
       label.visible = nearby;
       (glow.material as THREE.MeshBasicMaterial).opacity = shieldFlash * 0.45;
       const slimed = view.alive ? view.slimed ?? 0 : 0;
@@ -1659,17 +1668,6 @@ function createLaser(): THREE.Group {
   return group;
 }
 
-function createRocket(): THREE.Group {
-  const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 10).rotateX(Math.PI / 2), paint(0x5d6b3a, 0.6));
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.25, 10).rotateX(Math.PI / 2), paint(0xd94a3a, 0.5));
-  tip.position.z = 0.47;
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc24f }));
-  glow.position.z = -0.4;
-  group.add(body, tip, glow);
-  return group;
-}
-
 /** The graphics chip's name, if the browser tells: phone-class chips start at Low. */
 function graphicsChip(): string {
   try {
@@ -1741,26 +1739,49 @@ export const game: ClientGame<State, Action> = {
     const hand = new THREE.Group();
     handScene.add(hand);
     const myColor = players.find((p) => p.id === me)?.color ?? '#ffffff';
+    const myLook = Math.max(0, players.findIndex((p) => p.id === me));
     // Your right forearm, coming in from the bottom corner to hold the grip.
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.3, 4, 10), paint(myColor, 0.7));
-    sleeve.position.set(0.05, -0.1, 0.2);
-    sleeve.rotation.set(Math.PI / 2 + 0.35, 0.25, 0);
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
-    glove.position.set(0, -0.05, 0.02);
-    hand.add(sleeve, glove);
+    const rightArm = createArm({
+      side: 0, color: myColor, look: myLook, sleeve: new THREE.Vector3(0.12, -0.22, 0.95).normalize(), long: 0.42, hand: HAND_ON_GRIP, curl: 0.95,
+    }, () => {
+      const arm = new THREE.Group();
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.3, 4, 10), paint(myColor, 0.7));
+      sleeve.position.set(0.05, -0.1, 0.2).sub(RIGHT_WRIST);
+      sleeve.rotation.set(Math.PI / 2 + 0.35, 0.25, 0);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
+      glove.position.set(0, -0.05, 0.02).sub(RIGHT_WRIST);
+      arm.add(sleeve, glove);
+      return arm;
+    });
+    rightArm.group.position.copy(RIGHT_WRIST);
+    hand.add(rightArm.group);
     // Your left arm, which comes up from below to hold the front of the gun while you aim.
     const offHand = new THREE.Group();
-    const offSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, OFF_ARM_LENGTH, 4, 10), paint(myColor, 0.7));
-    offSleeve.position.copy(OFF_ARM).multiplyScalar(OFF_ARM_LENGTH / 2 + 0.04);
-    offSleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), OFF_ARM);
-    const offGlove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
-    offHand.add(offSleeve, offGlove);
+    const leftArm = (under: boolean) => {
+      // Flat under the front of some guns, and round an upright handle on the rest.
+      const way = under ? HAND_UNDER : HAND_ON_GRIP;
+      const wrist = new THREE.Vector3(-0.026, PALM + 0.012, -0.006).applyEuler(way);
+      const arm = createArm({ side: 1, color: myColor, look: myLook, sleeve: OFF_ARM, long: OFF_ARM_LENGTH, hand: way, curl: under ? 0.6 : 0.95 }, () => {
+        const plain = new THREE.Group();
+        const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, OFF_ARM_LENGTH, 4, 10), paint(myColor, 0.7));
+        sleeve.position.copy(OFF_ARM).multiplyScalar(OFF_ARM_LENGTH / 2 + 0.04).sub(wrist);
+        sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), OFF_ARM);
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
+        glove.position.sub(wrist);
+        plain.add(sleeve, glove);
+        return plain;
+      });
+      arm.group.position.copy(wrist);
+      offHand.add(arm.group);
+      return arm;
+    };
+    const leftArms = { round: leftArm(false), under: leftArm(true) };
     offHand.visible = false;
     hand.add(offHand);
     hand.scale.setScalar(0.72);
     hand.rotation.order = 'YXZ';
     const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
-      const gun = createGun(w);
+      const gun = createGun(w, bestDetail(rung));
       gun.group.rotation.y = Math.PI;
       // The mallet's so big it would fill the view.
       if (w === 'mallet') gun.group.scale.setScalar(0.75);
@@ -1775,14 +1796,24 @@ export const game: ClientGame<State, Action> = {
     handFlash.visible = false;
     hand.add(handFlash);
 
+    // The gun in your hands is always up close, so it's always the best version this quality draws.
+    const detailHands = () => {
+      const best = bestDetail(rung);
+      for (const gun of handGuns.values()) gun.detail(best);
+      for (const arm of [rightArm, leftArms.round, leftArms.under]) arm.detail(best);
+    };
+    detailHands();
+
     /** The finishing pass (finish.ts), made only while the \`finish\` step is on. */
     let pipeline: Pipeline | null = null;
     const effects = createEffects(scene);
-    const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene)]));
+    const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene, bestDetail(rung))]));
     const rocketModels = new Map<number, THREE.Group>();
     const bubbles = createBubbles(scene);
     /** Everyone's ghost, made the first time they're one, with their name over it. */
     const ghostModels = new Map<string, { model: GhostModel; label: THREE.Sprite }>();
+    /** Which version of each ghost is drawn. */
+    const ghostDetail = new Map<string, Detail>();
     const dropModels = new Map<number, THREE.Group>();
     // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
     const spareUfos = Array.from({ length: MOST_UFOS }, () => {
@@ -1890,7 +1921,7 @@ export const game: ClientGame<State, Action> = {
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       if (kind === 'forest') fireflies = createFireflies(scene, arena);
       pickupModels = arena.pickups.map((p) => {
-        const model = createPickup(p.kind);
+        const model = createPickup(p.kind, pickupDetail());
         model.position.set(p.x, p.y + 1, p.z);
         scene.add(model);
         return model;
@@ -3064,6 +3095,8 @@ export const game: ClientGame<State, Action> = {
       rung = next;
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
+      detailHands();
+      for (const model of [...pickupModels, ...dropModels.values()]) gunIn(model)?.detail(pickupDetail());
       renderer.shadowMap.enabled = on('shadows');
       effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
       if (on('finish') && !pipeline) {
@@ -3477,6 +3510,7 @@ export const game: ClientGame<State, Action> = {
         const ride = isAboard(p) ? vehicles.find((v) => v.id === Math.max(p.driving, p.passenger)) : undefined;
         const sitting = ride && garage?.seat(ride.id, ride.kind, p.driving >= 0 ? 0 : 1);
         const seated = ride && sitting ? { ...sitting, ...leanOf(sitting, angleTo(ride.yaw, at.yaw)), steer: p.driving >= 0 ? ride.steer : null } : null;
+        actor.detail = detailAt(rung, awayFromView(at.x, at.y + 1, at.z), actor.detail, viewZoom());
         // Your own dance shows the moment you pick it.
         const note = actor.show(
           at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt,
@@ -3521,7 +3555,7 @@ export const game: ClientGame<State, Action> = {
         const at = mineNow ? shown : friendAt(p.id, moment, p);
         if (!ghost) {
           const info = infoOf.get(p.id);
-          const model = createGhost(info?.color ?? '#ffffff');
+          const model = createGhost(info?.color ?? '#ffffff', bestDetail(rung));
           const label = createLabel(`👻 ${info?.name ?? 'Ghost'}`, info?.color ?? '#ffffff');
           label.position.y = 2.1;
           label.material.opacity = 0.75;
@@ -3531,6 +3565,8 @@ export const game: ClientGame<State, Action> = {
           ghostModels.set(p.id, ghost);
         }
         ghost.model.group.visible = true;
+        ghostDetail.set(p.id, detailAt(rung, awayFromView(at.x, at.y + 0.8, at.z), ghostDetail.get(p.id), viewZoom()));
+        ghost.model.detail(ghostDetail.get(p.id)!);
         ghost.model.group.position.set(at.x, at.y, at.z);
         ghost.model.group.rotation.y = at.yaw;
         ghost.model.float(time + p.id.length);
@@ -3596,7 +3632,7 @@ export const game: ClientGame<State, Action> = {
         const [x, y, z] = db && da ? [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)] : [lx, ly, lz];
         let model = dropModels.get(id);
         if (!model) {
-          model = createPickup(PICKUPS[kind] ?? 'health');
+          model = createPickup(PICKUPS[kind] ?? 'health', pickupDetail());
           scene.add(model);
           dropModels.set(id, model);
         }
@@ -3616,7 +3652,7 @@ export const game: ClientGame<State, Action> = {
         flying.add(b[0]);
         let model = rocketModels.get(b[0]);
         if (!model) {
-          model = createRocket();
+          model = createRocket(bestDetail(rung));
           scene.add(model);
           rocketModels.set(b[0], model);
         }
@@ -3744,6 +3780,19 @@ export const game: ClientGame<State, Action> = {
         }
       }
     });
+
+    /** How far a spot is from the camera, for picking which version of a model to draw there (see detail.ts). */
+    function awayFromView(x: number, y: number, z: number): number {
+      return Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+    }
+    /** How many times bigger everything looks than usual, through the scope. */
+    function viewZoom(): number {
+      return Math.max(1, Math.tan((baseFov * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360));
+    }
+    /** Weapons lying about turn slowly a little way off, so the lighter version is plenty. */
+    function pickupDetail(): Detail {
+      return bestDetail(rung) === 'simple' ? 'simple' : 'lighter';
+    }
 
     /** Where something in the world is on the screen, for what's drawn on top of it (see mates.ts). */
     function project(x: number, y: number, z: number) {
@@ -4059,6 +4108,12 @@ export const game: ClientGame<State, Action> = {
     function drawHands(state: State, dt: number, now: number, move: [number, number]) {
       const id = WEAPONS[weapon]!;
       for (const [w, gun] of handGuns) gun.group.visible = w === id;
+      for (const [front, arm] of Object.entries(leftArms)) arm.group.visible = front === HOLDS[id].front;
+      if (bestDetail(rung) === 'simple') rightArm.group.position.copy(RIGHT_WRIST);
+      else {
+        const [x, y, z] = HOLDS[id].grip;
+        rightArm.group.position.set(-x, y, -z).add(BEHIND_GRIP);
+      }
       recoil = Math.max(0, recoil - dt * 6);
       const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
       bob += dt * walking * (sprintingNow ? 14 : 9);

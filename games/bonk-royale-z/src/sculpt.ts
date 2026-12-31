@@ -252,19 +252,23 @@ export class Clay {
   private named: Sculpture['named'] = [];
   private corners = 0;
 
-  constructor(detail: Detail) {
+  /** `smooth` is how many sides round things get, against the usual: less for something seen from further off. */
+  private smooth: number;
+
+  constructor(detail: Detail, smooth = 1) {
     this.detail = detail;
+    this.smooth = smooth;
     this.fine = detail === 'full';
   }
 
   /** How many sides something round needs, by how big it is. */
   sides(radius: number): number {
-    const full = Math.max(8, Math.min(40, Math.round(10 + 150 * radius)));
+    const full = Math.max(7, Math.min(42 * this.smooth, Math.round(8 + 220 * radius * this.smooth)));
     return this.fine ? full : Math.max(6, Math.round(full * 0.5));
   }
 
   private get bevels(): number {
-    return this.fine ? 3 : 1;
+    return this.fine ? 2 : 1;
   }
 
   /** Adds any shape, sized, then turned, then moved into place. A negative size mirrors it. */
@@ -309,15 +313,17 @@ export class Clay {
     return this;
   }
 
-  /** A box with rounded edges. */
+  /** A box with rounded edges. One too thin for its edges to show, such as a stitch, is left plain. */
   box(paint: Coat, at: Vec, size: Vec, turn: Vec = [0, 0, 0], round = Math.min(...size) * 0.22): this {
-    return this.add(new RoundedBoxGeometry(...size, this.fine ? 2 : 1, Math.min(round, Math.min(...size) * 0.499)), paint, at, [1, 1, 1], turn);
+    const thin = Math.min(...size);
+    if (thin < (this.fine ? 0.0065 : 0.013)) return this.add(new THREE.BoxGeometry(...size), paint, at, [1, 1, 1], turn);
+    return this.add(new RoundedBoxGeometry(...size, this.fine && thin > 0.03 ? 2 : 1, Math.min(round, thin * 0.499)), paint, at, [1, 1, 1], turn);
   }
 
   /** A smooth ball or egg. */
   ball(paint: Coat, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): this {
     const around = this.sides(Math.max(...size));
-    return this.add(new THREE.SphereGeometry(1, around, Math.max(5, Math.round(around * 0.6))), paint, at, size, turn);
+    return this.add(new THREE.SphereGeometry(1, around, Math.max(4, Math.round(around * 0.5))), paint, at, size, turn);
   }
 
   /** Something turned on a lathe, its profile going up the y axis. */
@@ -340,7 +346,7 @@ export class Clay {
 
   /** A ring, lying flat round y until it's turned. */
   ring(paint: Coat, at: Vec, radius: number, thick: number, turn: Vec = [0, 0, 0], squash: Vec = [1, 1, 1]): this {
-    const g = new THREE.TorusGeometry(radius, thick, this.fine ? 10 : 6, Math.max(12, this.sides(radius))).rotateX(Math.PI / 2);
+    const g = new THREE.TorusGeometry(radius, thick, this.fine ? 7 : 4, Math.max(this.fine ? 14 : 8, this.sides(radius))).rotateX(Math.PI / 2);
     return this.add(g, paint, at, squash, turn);
   }
 
@@ -348,7 +354,7 @@ export class Clay {
   body(paint: Coat, slices: readonly Slice[], { at = [0, 0, 0] as Vec, turn = [0, 0, 0] as Vec, size = [1, 1, 1] as Vec, lift = 0, detail = 1 } = {}): this {
     const wide = Math.max(...slices.map((s) => Math.max(s[1], s[2])));
     const around = Math.max(8, Math.round(this.sides(wide) * detail));
-    const rows = (slices.length - 1) * (this.fine ? 4 : 2);
+    const rows = (slices.length - 1) * (this.fine ? 2 : 1);
     return this.add(surface(around, rows, (u, v) => onSlice(sliceAt(slices, v), u * Math.PI * 2, lift)), paint, at, size, turn);
   }
 
@@ -363,9 +369,9 @@ export class Clay {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), loop, 'centripetal');
     const size = typeof thick === 'number' ? () => thick : thick;
     const most = Math.max(size(0), size(0.5), size(1));
-    const around = sides ?? Math.max(this.fine ? 8 : 5, Math.round(this.sides(most) * 0.8));
-    const middle = Math.max(2, Math.round((points.length - 1 + (loop ? 1 : 0)) * (this.fine ? steps : steps / 2)));
-    const ends = loop ? 0 : this.fine ? 3 : 1;
+    const around = sides ?? Math.max(this.fine ? 7 : 4, Math.round(this.sides(most) * 0.7));
+    const middle = Math.max(2, Math.round((points.length - 1 + (loop ? 1 : 0)) * (this.fine ? steps * 0.5 : steps / 3)));
+    const ends = loop ? 0 : this.fine ? 2 : 1;
     const rows = middle + ends * 2;
     const frames = up ? null : curve.computeFrenetFrames(middle, loop);
     const spot = new THREE.Vector3();

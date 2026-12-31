@@ -169,7 +169,7 @@ function buckle(c: Clay, at: Vec, wide: number, high: number, turn: Vec, metal =
 /** A seam round something at a height, with a stitch now and then. */
 function hem(c: Clay, paint: ReturnType<typeof coat>, slices: Slice[], y: number, thick: number, lift = 0): void {
   const n = c.fine ? 20 : 12;
-  c.sweep(paint, Array.from({ length: n }, (_, i) => onBody(slices, (i / n) * Math.PI * 2, y, lift)), thick, { loop: true, steps: c.fine ? 3 : 2, sides: c.fine ? 7 : 5 });
+  c.sweep(paint, Array.from({ length: n }, (_, i) => onBody(slices, (i / n) * Math.PI * 2, y, lift)), thick, { loop: true, steps: c.fine ? 3 : 2, sides: thick < 0.004 ? 4 : c.fine ? 6 : 4 });
 }
 
 function torso(c: Clay): void {
@@ -417,10 +417,11 @@ function face(c: Clay): void {
   c.add(surface(c.fine ? 48 : 26, c.fine ? 20 : 10, globe((d) => {
     // How low it comes: down to the neck behind, and only the hairline in front.
     const a = Math.atan2(d.x, d.z);
-    const low = Math.abs(a) < 0.95 ? 0.44 : Math.abs(a) < 1.35 ? 0.44 - (Math.abs(a) - 0.95) * 1.9 : Math.max(-0.5, -0.32 - (Math.abs(a) - 1.35) * 0.4);
+    const side = Math.max(0, Math.min(1, (Math.abs(a) - 0.8) / 0.75));
+    const low = 0.44 - 0.76 * side * side * (3 - 2 * side) - Math.max(0, Math.abs(a) - 1.55) * 0.1;
     const e = Math.max(low, d.y);
     const r = Math.sqrt(Math.max(0, 1 - e * e));
-    const tuck = d.y < low ? -0.02 : 0;
+    const tuck = -0.02 * Math.min(1, Math.max(0, low - d.y) * 12);
     const lock = c.fine ? 0.0016 * Math.cos(a * 26 + e * 6) : 0;
     return skull(new THREE.Vector3(Math.sin(a) * r, e, Math.cos(a) * r), 0.0085 + tuck + lock);
   }, Math.PI * 0.32, Math.PI)), HAIR_COAT);
@@ -435,7 +436,7 @@ function face(c: Clay): void {
     c.sweep(SKIN, [[s * 0.16, 1.573, 0.006], [s * 0.167, 1.588, -0.022], [s * 0.169, 1.62, -0.026], [s * 0.167, 1.638, -0.006], [s * 0.163, 1.63, 0.014], [s * 0.159, 1.615, 0.016]], 0.0062, { steps: 5, sides: c.fine ? 8 : 5 });
     if (c.fine) c.ball(coat('blush', 0.75), [s * 0.1635, 1.603, -0.002], [0.006, 0.019, 0.0125], [0, s * 0.25, 0]);
     // Rosy cheeks.
-    c.ball(coat('blush', 0.7), [s * 0.092, 1.558, 0.119], [0.026, 0.018, 0.0085], [0.1, s * 0.62, 0]);
+    c.ball(coat('blush', 0.7), skull(new THREE.Vector3(s * 0.62, -0.3, 0.72).normalize(), -0.0055), [0.034, 0.024, 0.0075], [0.28, s * 0.72, 0]);
   }
   // A big goofy grin: lips round a dark mouth, with teeth and a tongue.
   const smile = (x: number, up: number, out: number): Vec => [x, 1.519 + x * x * 5.2 + up, 0.153 - x * x * 5.4 + out];
@@ -461,7 +462,7 @@ function face(c: Clay): void {
     const s = side ? 1 : -1;
     c.bind = only('head');
     c.ball(coat(0xffffff, 0.12), [x, y, z], [r, r, r * 0.62]);
-    c.ring(coat(0xdddddd, 0.3), [x, y, z - 0.004], r * 1.02, 0.0062, along);
+    c.ring(SKIN, [x, y, z - 0.006], r * 1.02, 0.0095, along);
     c.bind = only(`pupil${side}` as BoneName);
     c.ball(coat(0x111111, 0.12), [x, y, z + r * 0.5], [r * 0.5, r * 0.5, r * 0.2]);
     c.ball(coat(0xffffff, 0.1, 0, 0.5), [x - r * 0.16, y + r * 0.18, z + r * 0.67], [r * 0.13, r * 0.13, r * 0.05]);
@@ -490,7 +491,7 @@ const bodies = new Map<Detail, Sculpture>();
 function bodyShape(version: Detail): Sculpture {
   let made = bodies.get(version);
   if (!made) {
-    const c = new Clay(version);
+    const c = new Clay(version, 0.62);
     if (version === 'simple') simpleBody(c);
     else for (const build of [torso, backpack, legs, armsOf, face]) build(c);
     made = c.build();
@@ -585,7 +586,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   const pants = new THREE.Color(PANTS[look % PANTS.length]!);
   const palette = {
     team, trim: team.clone().multiplyScalar(0.62), skin, nail: nailOf(look), hair, lash: hair.clone().multiplyScalar(0.5),
-    pants, pantsTrim: pants.clone().multiplyScalar(0.72), lip: skin.clone().lerp(new THREE.Color(0xb03a48), 0.45), blush: skin.clone().lerp(new THREE.Color(0xe8604c), 0.28),
+    pants, pantsTrim: pants.clone().multiplyScalar(0.72), lip: skin.clone().lerp(new THREE.Color(0xb03a48), 0.45), blush: skin.clone().lerp(new THREE.Color(0xe8604c), 0.13),
   };
 
   // The hat sits on the middle of the head, a little above the joint it nods on.

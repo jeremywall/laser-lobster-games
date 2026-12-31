@@ -10,7 +10,7 @@ import type { Vec } from './shapes.ts';
  * the origin (0.15 wide, 0.17 tall and 0.155 deep each way from there), facing +z.
  */
 
-type Piece = (name: 'still' | 'spinner') => Clay;
+type Piece = (name: 'still' | 'spinner' | 'strap') => Clay;
 /** Where the beanie's propeller spins, above the middle of the head. */
 const SPINNER: Vec = [0, 0.26, 0];
 
@@ -137,7 +137,7 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
     case 2: {
       // A party hat: rolled card with a spiral ribbon, spots, a frilly pompom and elastic under the chin.
       const tilt: Vec = [-0.12, 0, 0.1];
-      const at: Vec = [0, 0.15, 0];
+      const at: Vec = [0, 0.128, 0];
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...tilt));
       const on = (a: number, y: number, lift = 0): Vec => {
         const r = 0.131 * (1 - y / 0.365) + 0.004 + lift;
@@ -164,7 +164,7 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
         const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
         c.add(TUFT, WHITE, [top[0] + d.x * 0.033, top[1] + d.y * 0.033, top[2] + d.z * 0.033], [c.fine ? 0.009 : 0.015, 0.02, c.fine ? 0.009 : 0.015], [e.x, e.y, e.z]);
       }
-      c.sweep(WHITE, [[-0.134, 0.13, 0], [-0.152, 0.02, 0.012], [-0.12, -0.11, 0.045], [0, -0.178, 0.06], [0.12, -0.11, 0.045], [0.152, 0.02, 0.012], [0.134, 0.13, 0]], 0.003, { steps: 5, sides: 5 });
+      c.sweep(WHITE, [[-0.134, 0.12, 0], [-0.152, 0.02, 0.012], [-0.12, -0.11, 0.045], [0, -0.178, 0.06], [0.12, -0.11, 0.045], [0.152, 0.02, 0.012], [0.134, 0.12, 0]], 0.003, { steps: 5, sides: 5 });
       return;
     }
     case 3: {
@@ -218,7 +218,7 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
         const [x, z] = [Math.sin(a), Math.cos(a)];
         // Up the sides, then in across the top, which has a dent down the middle and a pinch each side at the front.
         const up = Math.min(1, v / 0.7);
-        const inward = Math.max(0, (v - 0.7) / 0.3);
+        const inward = Math.max(0, Math.min(1, (v - 0.7) / 0.3));
         const r = (0.139 - 0.017 * up) * (1 - inward) ** 0.8;
         const pinch = 1 - 0.2 * up * Math.max(0, z) ** 2 * Math.abs(x) * 1.6;
         const y = 0.1 + 0.155 * up ** 0.9 + 0.018 * Math.sin(Math.min(1, inward * 2) * Math.PI / 2) - 0.055 * Math.exp(-((x * r) ** 2) / 0.0014) * Math.max(0, v - 0.55) / 0.45;
@@ -273,12 +273,12 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
         c.turn(METAL, [[0.036, 0.016], [0.0415, 0.0205, 0.002], [0.0375, 0.023, 0.002], [0.036, 0.016]], spot, face);
         c.add(ball, coat(0x6fd3ff, 0.06, 0.3, 0.12), [spot[0], spot[1] + 0.004, spot[2] + 0.013], [0.037, 0.037, 0.011], [1.2 - Math.PI / 2, side * 0.32, 0]);
         if (c.fine) c.ball(coat(0xffffff, 0.05, 0, 0.5), [spot[0] - 0.012, spot[1] + 0.02, spot[2] + 0.0185], [0.009, 0.005, 0.003], [-0.35, side * 0.3, 0.5]);
-        // The chin strap and its buckle.
-        c.sweep(coat(0x4a3828, 0.75), [[side * 0.17, 0.01, 0.01], [side * 0.156, -0.07, 0.03], [side * 0.112, -0.135, 0.055], [0, -0.178, 0.066]], 0.0085, { flat: 0.35, up: [[side, 0, 0], [side, -0.2, 0.1], [side, -1, 0.2], [0, -1, 0.3]], steps: 5 });
+        // The chin strap and its buckle, which stay put when the helmet's tipped back.
+        piece('strap').sweep(coat(0x4a3828, 0.75), [[side * 0.176, 0.06, 0.005], [side * 0.172, 0.01, 0.012], [side * 0.156, -0.07, 0.03], [side * 0.112, -0.135, 0.055], [0, -0.178, 0.066]], 0.0085, { flat: 0.35, up: [[side, 0, 0], [side, 0, 0], [side, -0.2, 0.1], [side, -1, 0.2], [0, -1, 0.3]], steps: 5 });
         c.ball(METAL, [side * 0.179, 0.018, 0.01], [0.006, 0.011, 0.011]);
       }
       c.box(strap, [0, 0.134, 0.155], [0.026, 0.012, 0.012], [-0.3, 0, 0], 0.004);
-      c.box(METAL, [0.075, -0.158, 0.064], [0.022, 0.005, 0.024], [0.2, 0, 0.55], 0.002);
+      piece('strap').box(METAL, [0.075, -0.158, 0.064], [0.022, 0.005, 0.024], [0.2, 0, 0.55], 0.002);
       if (c.fine) for (let i = 0; i < 10; i++) {
         const a = ((i + 0.5) / 10) * TAU;
         c.ball(METAL, onBody(rim, a, 0.018, 0.0005), [0.0055, 0.0055, 0.0055]);
@@ -286,6 +286,8 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
     }
   }
 }
+/** The detailed helmets and beanie are pushed back off the face, so their eyes and brows show: how far they're tipped, and raised. */
+const TIPPED: Record<number, [tip: number, up: number]> = { 0: [-0.3, 0.062], 1: [-0.3, 0.062], 3: [-0.3, 0.062] };
 const TUFT = new THREE.SphereGeometry(1, 6, 5);
 
 const hats = new Map<string, { name: string; made: Sculpture }[]>();
@@ -304,7 +306,7 @@ export function createHat(look: number, color: string, version: Detail): HatMode
   if (!made) {
     const clays = new Map<string, Clay>();
     const piece: Piece = (name) => {
-      if (!clays.has(name)) clays.set(name, new Clay(version));
+      if (!clays.has(name)) clays.set(name, new Clay(version, 0.75));
       return clays.get(name)!;
     };
     (version === 'simple' ? simpleHat : detailedHat)(piece, kind, coat('team', 0.55));
@@ -312,6 +314,13 @@ export function createHat(look: number, color: string, version: Detail): HatMode
     hats.set(key, made);
   }
   const group = new THREE.Group();
+  const seat = new THREE.Group();
+  const tipped = version === 'simple' ? undefined : TIPPED[kind];
+  if (tipped) {
+    seat.rotation.x = tipped[0];
+    seat.position.y = tipped[1];
+  }
+  group.add(seat);
   const team = new THREE.Color(color);
   let spinner: THREE.Mesh | null = null;
   for (const { name, made: shape } of made) {
@@ -321,7 +330,7 @@ export function createHat(look: number, color: string, version: Detail): HatMode
       mesh.position.set(...SPINNER);
       spinner = mesh;
     }
-    group.add(mesh);
+    (name === 'strap' ? group : seat).add(mesh);
   }
   return { group, tick(dt) { if (spinner) spinner.rotation.y += dt * 14; } };
 }
