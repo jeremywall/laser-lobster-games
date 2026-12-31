@@ -32,6 +32,19 @@ export const SQUARE_FULL_RANGE = 5;
 /** The lighter versions are drawn up to this far away, and past it the simple ones, all the way out to the fog. */
 export const SQUARE_LIGHTER_RANGE = 42;
 
+// Trees go one by one instead (see grove.ts), and melt from one version into the next between these two distances.
+/** Up to the first of these a tree is in full, and past the second it's the lighter version. */
+export const TREE_FULL_FADE: readonly [number, number] = [17, 23];
+/** Up to the first of these it's the lighter version, and past the second the simple one, all the way out to the fog. */
+export const TREE_LIGHTER_FADE: readonly [number, number] = [42, 52];
+/** Which stretches trees change version over at this rung of the quality ladder. Under 0 they never have the version before it. */
+export interface TreeFades { full: readonly [number, number]; lighter: readonly [number, number] }
+export function treeFades(rung: number): TreeFades {
+  const never = [-2, -1] as const;
+  const best = bestDetail(rung);
+  return { full: best === 'full' ? TREE_FULL_FADE : never, lighter: best === 'simple' ? never : TREE_LIGHTER_FADE };
+}
+
 /** The best version this rung of the quality ladder draws, however close it is. */
 export function bestDetail(rung: number): Detail {
   return has(rung, 'fullModels') ? 'full' : has(rung, 'models') ? 'lighter' : 'simple';

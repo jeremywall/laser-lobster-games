@@ -15,6 +15,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   were copied, and what you see is still what you hit. The exception is the **big hills** on the Island and in the
   Forest (issue #539, version 1.7.0): a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
   "Big hills". At Medium and High those hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
+- **The trees are fractal** (issue #541, version 1.9.0): grown by rules that repeat themselves, down to the twigs and leaves. See "Fractal trees". That's only a look too.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -2095,7 +2096,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 ## Tree tops
 
 Every tree has a flat round top you can land on from above (`crownTop` and `crownRadius` in
-`arena.ts`, beside `trunkRadius` and `trunkHeight`). It's sized to the tree models in `world.ts`,
+`arena.ts`, beside `trunkRadius` and `trunkHeight`). It's sized to the tree models in `world.ts`
+(the fractal ones keep to the same outline),
 so you stand on the leaves, and scales with the tree's size. At size 1:
 
 | Tree | Top (up from its foot) | Radius |
@@ -2146,7 +2148,7 @@ which is dropped last, to the top, which is dropped first:
 | `sharpest` | up to 2 pixels per screen pixel | High |
 | `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
-| `wind` | tree tops and grass tufts sway in the wind | High |
+| `wind` | tree tops and grass tufts sway in the wind, a tree's twigs more than its limbs, and its leaves flutter | High |
 | `sea` | the Island's sea gets a second, smaller set of ripples, and foam where the waves meet the sand | High |
 | `thickGrass` | grass over twice as thick, drawn out to 95 units | High |
 | `bigTextures` | what's still painted on canvases at twice the pixels: the sea's waves and foam, and grass tufts, with as much anisotropic filtering as the graphics card allows. The roads, walls and lawns go by `fullMaterials` | High |
@@ -2265,6 +2267,9 @@ which is dropped last, to the top, which is dropped first:
 | `world.ts` | `WET_SAND` | damp from 200 units out (`SHORE`), soaked from 206 |
 | `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
 | `detail.ts` | `SQUARE_FULL_RANGE` / `SQUARE_LIGHTER_RANGE` | the map's squares: full within 5 units of a square's edge / lighter within 42 |
+| `detail.ts` | `TREE_FULL_FADE` / `TREE_LIGHTER_FADE` | trees, one by one: full up to 17 units off, melting into the lighter version by 23 / lighter up to 42, melting into the simple one by 52 |
+| `fractal.ts` | `VARIETIES` / `LEAFY` / `PINE` / `PALM` | 4 different trees of each kind / how each kind grows (see "Fractal trees") |
+| `world.ts` | `LEAF_SWAY` / `LEAF_FLUTTER` | tree tops sway up to 0.16 / high-poly leaves flutter 0.22 of that on top |
 | `detail.ts` | `PEOPLE_FULL` / `CROWD_FULL` / `CROWD_MOST` | 2 people in full at once / 3 of a crowd / 200,000 triangles for a whole crowd, shadows and all |
 | `client.ts` | `BIG` / `GNOME_STEP` | how many times as far off each big thing keeps its detail: sasquatch 2.2, zoo animals 1.3, City pigeon 5, ride pigeon 7, UFOs, ship and kraken 8, disco ball 6, vehicles 1.4 / 1.5 units (lawn gnomes are picked again) |
 | `squares.ts` | `SQUARE` / `HIGH_UP` | 35 units wide / past 12 up, everything counts as further away |
@@ -3272,7 +3277,7 @@ there is, exactly as in Bonk Royale. With the `models` step on, there's a second
 - **One draw for each kind in a square:** a square's crates are many copies of one shape. The full and
   lighter versions stand in the same spots, so changing version just swaps the shape. A square's meshes are
   made the first time you come near it, so the map doesn't wait for them.
-- **Stand-ins** take a simple thing's place: trees, bushes, hedges, crates, cars, rocks, logs, fences,
+- **Stand-ins** take a simple thing's place: bushes, hedges, crates, cars, rocks, logs, fences,
   benches, trash cans, rubber ducks, air conditioners and a cabin's logs. Every corner in a merged chunk knows which square it's for
   (`owner` in `world.ts`), so the simple ones are left out of the chunk's mesh while a square's stand-ins are
   drawn. Each thing is always drawn once: never both ways, and never not at all.
@@ -3289,10 +3294,34 @@ there is, exactly as in Bonk Royale. With the `models` step on, there's a second
   finish are on the corners as in `clayMaterial`, each copy can have a color of its own where it's `dye`d (a car's
   paint, a building's stone), and they're made of the same materials as everything else (see "Materials"). With the materials switched off, wood, bark and stone show a plain grain instead, worked out for each pixel (`Clay.grain`). Most
   boards are `Clay.block`s: a box with its edges cut off, 44 triangles where a rounded one takes at least 108.
-- **Trees and plants** are in `foliage.ts`. A crown is a couple of thousand folded leaves over dark balls, a pine
-  is tiers of toothed boughs, and a palm has fronds with leaflets, each painted from dark inside to bright at the tips and lit like the ball it
-  grows on. Trunks have roots, ridges and branches, in the same bark. They sway in the wind as before.
+- **Trees** don't go by the square: each goes by how far off it is itself (see "Fractal trees").
+- **Bushes and hedges** are in `foliage.ts`: folded leaves over dark balls or a box, painted from dark inside to bright at the tips and lit like the ball they
+  grow on.
 - **Shapes are kept** for the next map, so only the first map with something on it has to model it.
+
+**Fractal trees** (#541). The rules are in `fractal.ts`, which works out where every limb goes, `foliage.ts` makes shapes of them, and `grove.ts` draws the ones near you.
+`stills/trees.jpg` shows each kind up close and the Forest, before and after.
+
+- **The rule:** a limb grows smaller limbs, and the same rule is used on each of those. Every one starts on the limb it grows from, and is shorter and thinner by a set share, at a set angle
+  with a little randomness. Each kind has its own rule:
+
+| Kind | Rule | Main numbers (`fractal.ts`) |
+|---|---|---|
+| Leafy (`LEAFY`) | the trunk forks into 5 limbs, each into 3 branches, 4 twigs and 3 smaller twigs, and those have the leaves: 5 splits. One of each few carries on and the others turn aside, a golden turn round from each other | `split` 5, 3, 4, 3; each is `long` 0.67 and `thick` 0.5 of the one before; `turn` 0.78 radians (`onward` 0.35 of that for the one carrying on); `up` 0.16 toward the light; `wobble` 0.22 |
+| Pine (`PINE`) | one straight stem with 13 rings of 6 boughs, and each bough is a small pine lying down: 6 pairs of sprays, with smaller sprays on them | `rings` 13, 6; `round` 6, 2; `long` 0.405 of its stem, less toward the end (`taper` 0.85); rings get closer near the top (`closer` 1.35); boughs `hang` at the bottom and `rise` at the top, and nothing hangs in your way under it (`clear` 2.3) |
+| Palm (`PALM`) | the trunk never branches. It has 9–11 fronds and 3–5 young ones, each a rib with 14 pairs of leaflets, and each leaflet is a small frond | `fronds`, `young`, `pairs`; a leaflet is at most 0.27 of its frond (`share`), longest before the middle; `droop` 0.09 |
+
+- **What stays the same:** limbs stop at the simple tree's outline (`outlineAt`), so landings, the disguise's hits and what blocks your view are as before, and trunks are as wide as what stops a shot. The top
+  of a leafy crown is flatter and fuller than the rest, so there's something under your feet. Further down there are gaps, and no dark ball inside, so you see the limbs.
+- **Different trees:** a map grows 4 of each kind (`VARIETIES`) from its seed, so another map has others. Each tree is whichever of the 4 is furthest from it already (`varietiesFor`), so neighbors differ, and they're
+  turned and sized as they always were.
+- **Versions:** the full one (High, close up) is about 7,000 triangles for a leafy tree, 6,000 for a pine and 6,900 for a palm. The lighter one (Medium, and further off at High) is the same tree without its smallest limbs:
+  1,900, 1,500 and 2,700. Twigs are 3-sided. Low, and everything past 52 units, has Bonk Royale's own simple trees. A full tree casts the lighter one's shadow, and a lighter one the shadow of a few
+  big leaves (50 to 330 triangles).
+- **No pop:** between two versions both are drawn for a stretch, each in the pixels the other leaves out, and their share shifts as you get closer (`fades`). It goes by where you are, so it's the same for shadows.
+- **Draws:** wood and leaves are one shape and one material (`woodAndLeaves` in `world.ts`), so all the near trees of one shape are one draw. The ones the camera can't see aren't drawn, and only cast their shadows.
+- **Wind:** each corner says how much it moves (`flex`), growing from the trunk to the tips. A limb starts with as much as the one it's on has there, so they stay joined.
+- **Disguises:** someone who's a tree or a palm is drawn with the real ones, in whichever of the 4 suits the spot. The disguise pickup is a small one of the same trees.
 
 **Pickups, loot boxes, bounce pads and magic mushrooms** are in `goods.ts`, with their simple versions still in
 `models.ts`. They go by their own distance (`goodsDetail` in `client.ts`): full within 5 units at High, and otherwise the
@@ -3382,6 +3411,18 @@ the finishing passes, in a headless browser):
 Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn finer, to follow their ridges: 26,000 more triangles on the Island and
 49,000 more in the Forest, at every level, Low too.
 
+**What the fractal trees take** (1.9.0; the same 40 views, the map alone, shadows counted, 1.8.0 → 1.9.0; Low is the same as before on every map):
+
+| Busiest view | High | Medium |
+|---|---|---|
+| Forest | 1,005,000 → 833,000 triangles, 265 → 216 draws | 747,000 → 607,000, 241 → 180 |
+| Island | 862,000 → 833,000, 199 → 185 | 572,000 → 550,000, 190 → 167 |
+| Suburbs | 917,000 → 898,000, 331 → 309 | 647,000 → 619,000, 311 → 287 |
+| City | 689,000, 311, no trees in it | 442,000, 298, no trees in it |
+
+In the Forest that's less than after #523 too (876,000 triangles in 260 draws), though the ground has taken 100,000 more since. What was saved came from going tree by tree instead of by the square, so far fewer are in full,
+and from simpler shadows. Growing the trees adds about 0.1 s to loading the Forest: 3.40 → 3.46 s at High and 1.80 → 1.91 s at Medium, and nothing at Low.
+
 Building one of these maps takes about as long as Bonk Royale's: at High, 283–390 ms for the City (218–323 there), 613–779 for the Island
 (634–655), 563–644 for the Suburbs (518–569) and 610–640 for the Forest (619–638). The first map with something new on it is the slowest,
 since that's when its shapes are modeled. Medium and Low are within a few milliseconds of Bonk Royale's.
@@ -3402,6 +3443,9 @@ with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple 
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **Fractal trees** (#541) have tests (the same tree from the same seed, every limb smaller than the one it's on and joined to it, each kind's rule, outlines, trunks where shots stop, something underfoot on top, gaps in
+  leafy crowns, triangles, neighbors that differ, and which version is drawn where). They were looked at as still frames in a headless browser at High and Medium, and the real client ran the start of a Forest round with bots without an error. Nobody has walked among them: whether the melting from one version to the next shows as
+  a fine pattern of dots on a screen with big pixels, how the leaves look in the wind, how fast it runs on a real graphics card now there's more see-through edge to work out, and whether crowns you can see through make someone up a tree easier to spot.
 - **Big hills** (#539) have tests (how many, how tall and how steep, their ridges and gullies, the same ground everywhere, ways up and off each one, nothing missing, floating or buried,
   shots against a much finer check, the camera, sliding, every vehicle, and everything that flies or floods, over many seeds). Whole rounds of bots play on them, about as long and with as many knockouts as before.
   They were looked at as still frames in a headless browser. Nobody has played on them: how a long slide or a fast drive down one feels, whether whoever holds the top is too strong, whether

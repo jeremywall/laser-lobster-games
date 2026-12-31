@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
-import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
+import { CRATE_SIZE, PALM_SIZE, propFor, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { stuffCode } from './cladding.ts';
 import { bumpsAt } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { face, surfaceMaterial } from './facing.ts';
-import { bushTop, BUSH_HEAP, hedgeTop, palmTop, palmTrunk, pineTop, PINE_TIERS, pineTrunk, roundTop, ROUND_TOP, roundTrunk } from './foliage.ts';
+import { bushTop, BUSH_HEAP, hedgeTop, PINE_TIERS, ROUND_TOP } from './foliage.ts';
 import type { Tuft } from './foliage.ts';
+import type { TreeKind } from './fractal.ts';
+import { createFading, createGrove, fades } from './grove.ts';
+import type { Grove, Standing } from './grove.ts';
 import { createHillside } from './hillside.ts';
 import type { Hillside } from './hillside.ts';
 import type { Material } from './materials.ts';
@@ -19,7 +22,7 @@ import { clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
 import { setSkyline } from './skyline.ts';
-import { createSquares, squareOf } from './squares.ts';
+import { createSquares, HIGH_UP, squareOf } from './squares.ts';
 import type { Stamp } from './squares.ts';
 import type { SurfaceName } from './surfaces.ts';
 import * as painted from './textures.ts';
@@ -41,6 +44,8 @@ export const THIN_TUFTS = 0.42;
 /** High: how far tree tops and grass tufts sway in the wind, at their tips, in units. */
 export const LEAF_SWAY = 0.16;
 export const GRASS_SWAY = 0.08;
+/** How much a high-poly tree's leaves flutter on top of that, as a share of it. */
+export const LEAF_FLUTTER = 0.22;
 /** High: how far the foam where the sea meets the sand washes in and out, as a share of its width. */
 const FOAM_WASH = 0.12;
 
@@ -63,8 +68,10 @@ interface Wind {
  * High: makes a material's corners sway in the wind, the more the higher they are above where the
  * thing stands (from \`from\` to \`to\` up, before it's scaled). Neighbors sway together and gusts
  * roll across the map. Done on the graphics card, so it costs nothing on the main thread.
+ * With `limbs`, each corner says how much it moves instead (the first number of its `tree`): a
+ * tree's limbs a little, its twigs more, and its leaves flutter. Where two limbs meet they say the same, so they stay joined.
  */
-function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false, soft = false): void {
+function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false, soft = false, limbs = false): void {
   const time = wind.time;
   material.onBeforeCompile = (shader) => {
     if (soft) softly(shader);
@@ -74,18 +81,19 @@ function sway(material: THREE.Material, wind: Wind, amount: number, from: number
     if (lawn) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
     shader.uniforms.uWindTime = time;
     shader.uniforms.uWindStrength = wind.strength;
-    shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindStrength;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    shader.vertexShader = `uniform float uWindTime;\nuniform float uWindStrength;\n${limbs ? 'attribute vec2 tree;\n' : ''}` + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
         vec3 root = vec3(0.0);
         #ifdef USE_INSTANCING
           root = instanceMatrix[3].xyz;
         #endif
         root = (modelMatrix * vec4(root, 1.0)).xyz;
-        float bend = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, transformed.y);
+        float bend = ${limbs ? 'tree.x' : `smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, transformed.y)`};
         float phase = root.x * 0.21 + root.z * 0.17;
         float gust = 0.55 + 0.45 * sin(uWindTime * 0.35 + root.x * 0.013 + root.z * 0.009);
         float s = sin(uWindTime * 1.7 + phase) * 0.75 + sin(uWindTime * 3.9 + phase * 2.3 + transformed.y) * 0.25;
         transformed.xz += vec2(s, s * 0.6) * ${amount.toFixed(3)} * bend * gust * uWindStrength;
+        ${limbs ? `transformed += sin(uWindTime * vec3(5.3, 4.1, 6.1) + phase + dot(transformed, vec3(2.3, 1.7, 2.9)) + vec3(0.0, 2.0, 4.0)) * ${(amount * LEAF_FLUTTER).toFixed(4)} * bend * bend * gust * uWindStrength;` : ''}
       }`);
   };
   material.customProgramCacheKey = () => key;
@@ -99,10 +107,36 @@ function softly(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
 }
 
+/**
+ * One material for a whole high-poly tree: bark on its wood, and leaves with no picture on them. The
+ * second number of each corner's `tree` says which it is. It goes on before the bark does (`face`).
+ */
+function woodAndLeaves(material: THREE.Material, sways: boolean): void {
+  const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.vertexShader = `${sways ? '' : 'attribute vec2 tree;\n'}varying float vLeaf;\n${shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+      vLeaf = tree.y;
+      // Only the leaves take the tree's own color.
+      if (tree.y < 0.5) vColor.rgb = color;`)}`;
+    shader.fragmentShader = `varying float vLeaf;\n${shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vLeaf > 0.5) {
+          diffuseColor.rgb = diffuse * vColor.rgb;
+          #ifdef FACING
+            faceRough = 0.8; faceCrease = 1.0; lean = vec2(0.0);
+          #endif
+        }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (vLeaf > 0.5) normal = normalize( vNormal );`)}`;
+  };
+  material.customProgramCacheKey = () => `${key}/wood and leaves`;
+}
+
 /** A material's shadow that sways with it, so the shadows on itself stay put. */
-function swayingShadow(wind: Wind, amount: number, from: number, to: number, key: string): THREE.MeshDepthMaterial {
+function swayingShadow(wind: Wind, amount: number, from: number, to: number, key: string, limbs = false): THREE.MeshDepthMaterial {
   const depth = new THREE.MeshDepthMaterial();
-  sway(depth, wind, amount, from, to, key);
+  sway(depth, wind, amount, from, to, key, false, false, limbs);
   return depth;
 }
 /**
@@ -1151,12 +1185,21 @@ export function createWorld(arena: Arena, rung: number): World {
   const spot = new THREE.Object3D();
   const color = new THREE.Color();
   const WHITE = new THREE.Color(0xffffff);
+  /** How the high-poly trees near you and the simple ones past them take turns. */
+  const fading = createFading();
   const barkMaterial = face(new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
-  const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
   // High: tree tops sway in the wind; trunks stay put.
-  if (built('wind')) sway(leafMaterial, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
-  face(leafMaterial, 'leaves', { repeat: 3, bump: 3 });
+  const leavesMaterial = () => {
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+    if (built('wind')) sway(material, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
+    return face(material, 'leaves', { repeat: 3, bump: 3 });
+  };
+  const leafMaterial = leavesMaterial();
   const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
+  // The simple trees' own, where they have to make way for the high-poly ones.
+  const treeLeaves = squares ? leavesMaterial() : leafMaterial;
+  const [treeShadow, trunkShadow] = squares ? [built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : new THREE.MeshDepthMaterial(), new THREE.MeshDepthMaterial()] : [leafShadow, null];
+  if (squares) for (const material of [barkMaterial, treeLeaves, treeShadow!, trunkShadow!]) fades(material, fading, 'simple');
   // High poly: every leaf is its own, so there's no picture on them. They sway just the same.
   const leafySurface = new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true, side: THREE.DoubleSide });
   if (built('wind')) sway(leafySurface, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leafy', false, true);
@@ -1176,47 +1219,47 @@ export function createWorld(arena: Arena, rung: number): World {
   interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null; shade?: number }
   /** Everything someone in disguise can turn into, in pieces, and how big it is. `fine` is its high-poly pieces, if the map has them. */
   const costumes = new Map<DisguiseKind, { pieces: Piece[]; fine: { stamp: Stamp; tints?: number[]; shade?: number }[]; size: number }>();
-  function plant(
-    kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[],
-    fineTrunk: (fine: boolean) => THREE.BufferGeometry, fineCrown: (fine: boolean) => THREE.BufferGeometry,
-  ) {
+  /** Never more people in disguise than this in a game. */
+  const MOST_PROPS = 16;
+  /** Every tree, for the high-poly ones, and the simple ones they take the place of. */
+  const standing: Standing[] = [];
+  const treeChunks: [THREE.InstancedMesh, Standing[]][] = [];
+  function plant(kind: TreeKind, trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
     const trees = arena.trees.filter((t) => t.kind === kind);
     const disguise = kind === 'pine' ? 'tree' : kind === 'palm' ? 'palm' : null;
-    const needed = trees.length > 0 || (disguise && DISGUISES_ON[arena.kind].includes(disguise));
-    const fine = squares && needed ? { trunk: grown(fineTrunk, barkMaterial), crown: grown(fineCrown, leafySurface, leafShadow) } : null;
     if (disguise) {
       costumes.set(disguise, {
-        size: kind === 'pine' ? TREE_SIZE : PALM_SIZE, pieces: [{ shape: trunk, material: barkMaterial }, { shape: crown, material: leafMaterial, tints, shadow: leafShadow }],
-        fine: fine ? [{ stamp: fine.trunk }, { stamp: fine.crown, tints }] : [],
+        size: kind === 'pine' ? TREE_SIZE : PALM_SIZE, fine: [],
+        pieces: [{ shape: trunk, material: barkMaterial, shadow: trunkShadow }, { shape: crown, material: treeLeaves, tints, shadow: treeShadow }],
       });
     }
     let n = 0;
     for (const list of byChunk(trees, (t) => [t.x, t.z])) {
       const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
-      const crowns = lightShadow(new THREE.InstancedMesh(crown, leafMaterial, list.length));
-      list.forEach((t, k) => {
+      const crowns = lightShadow(new THREE.InstancedMesh(crown, treeLeaves, list.length));
+      const these = list.map((t, k): Standing => {
         const i = n++;
         // On a slope, the trunk goes down to the lowest ground round it, so it never floats.
         const r = trunkRadius(t) * 1.2;
         const foot = arena.hills.length === 0 ? t.y
           : Math.min(t.y, height(t.x + r, t.z), height(t.x - r, t.z), height(t.x, t.z + r), height(t.x, t.z - r));
         spot.position.set(t.x, foot, t.z);
-        spot.rotation.set(0, (t.x * 13 + t.z * 7) % Math.PI, 0);
+        spot.rotation.set(0, treeTurn(t.x, t.z), 0);
         spot.scale.setScalar(t.size);
         spot.updateMatrix();
         trunks.setMatrixAt(k, spot.matrix);
         crowns.setMatrixAt(k, spot.matrix);
         crowns.setColorAt(k, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
-        if (!squares || !fine) return;
-        squares.stand(`${kind} trunk`, fine.trunk, spot.matrix, WHITE);
-        squares.stand(`${kind} top`, fine.crown, spot.matrix, color);
+        return { kind, x: t.x, y: foot, z: t.z, size: t.size, matrix: spot.matrix.clone(), color: color.clone() };
       });
-      if (leafShadow) crowns.customDepthMaterial = leafShadow;
+      if (trunkShadow) trunks.customDepthMaterial = trunkShadow;
+      if (treeShadow) crowns.customDepthMaterial = treeShadow;
       for (const mesh of [trunks, crowns]) {
         mesh.castShadow = mesh.receiveShadow = true;
         addPart(mesh);
-        squares?.swapCopies(mesh);
+        treeChunks.push([mesh, these]);
       }
+      standing.push(...these);
     }
   }
   /**
@@ -1230,11 +1273,11 @@ export function createWorld(arena: Arena, rung: number): World {
     new THREE.CylinderGeometry(0.22, 0.42, 3.6, 10).translate(0, 1.8, 0),
     plainly(mergeGeometries(PINE_TIERS.map(([r, h, y], i) => unindexed(lumpy(new THREE.ConeGeometry(r, h, i < 3 ? 12 : 10, 2).translate(0, y, 0), 0.08, i + 1)))),
       PINE_TIERS, ([r, h, y]) => new THREE.ConeGeometry(r, h, 7, 1, true).translate(0, y, 0)),
-    [0x2f6b3a, 0x295e35, 0x3a7a44], pineTrunk, pineTop);
+    [0x2f6b3a, 0x295e35, 0x3a7a44]);
   plant('round',
     new THREE.CylinderGeometry(0.24, 0.42, trunkHeight({ kind: 'round', size: 1 }) + 0.5, 10).translate(0, 1.75, 0),
     plainly(mergeGeometries(ROUND_TOP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.12, i).translate(x, y, z)))), ROUND_TOP, clump),
-    [0x4f9a3f, 0x5fae48, 0x3f8a3a, 0x7aa83a], roundTrunk, roundTop);
+    [0x4f9a3f, 0x5fae48, 0x3f8a3a, 0x7aa83a]);
   const fronds = Array.from({ length: 9 }, (_, i) => {
     const leaf = new THREE.BoxGeometry(0.6, 0.05, 3.4, 1, 1, 4);
     // Each frond droops toward its tip.
@@ -1254,7 +1297,26 @@ export function createWorld(arena: Arena, rung: number): World {
       ...fronds,
       ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => unindexed(new THREE.SphereGeometry(0.22, 8, 6).translate(0.5 + dx!, 5.85, dz!))),
     ]),
-    [0x4f9a3f, 0x5aa845], palmTrunk, palmTop);
+    [0x4f9a3f, 0x5aa845]);
+
+  /** The high-poly trees, wherever there are any or someone in disguise could be one. */
+  let grove: Grove | null = null;
+  const treeKinds = (['pine', 'round', 'palm'] as const).filter((kind) => arena.trees.some((t) => t.kind === kind)
+    || (kind !== 'round' && DISGUISES_ON[arena.kind].includes(kind === 'pine' ? 'tree' : 'palm')));
+  if (squares && treeKinds.length > 0) {
+    const look = (version: 'full' | 'lighter') => {
+      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+      if (built('wind')) sway(material, wind, LEAF_SWAY, 0, 1, 'hd-tree', false, false, true);
+      woodAndLeaves(material, built('wind'));
+      face(material, 'bark', { repeat: 2, bump: 3 });
+      fades(material, fading, version);
+      const shadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 0, 1, 'hd-tree-shadow', true) : new THREE.MeshDepthMaterial();
+      fades(shadow, fading, version);
+      return { material, shadow };
+    };
+    grove = createGrove(world, arena.seed, standing, { full: look('full'), lighter: look('lighter') }, fading, treeKinds, MOST_PROPS);
+    for (const [mesh, these] of treeChunks) grove.leaveOut(mesh, these);
+  }
 
   // --- Bushes and trash cans, and whatever anyone in disguise has turned into ---
   /** A bush: a low heap of leafy clumps, about BUSH (in disguise.ts) in size. */
@@ -1302,15 +1364,22 @@ export function createWorld(arena: Arena, rung: number): World {
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }
-  /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
-  function stand(mesh: THREE.InstancedMesh, i: number, { x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[], shade = 1) {
+  /** Puts `spot` where something this big stands. */
+  function placeAt({ x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number) {
     spot.position.set(x, y, z);
     spot.rotation.set(0, yaw, 0);
     spot.scale.setScalar(size);
     spot.updateMatrix();
-    mesh.setMatrixAt(i, spot.matrix);
+  }
+  function tinge({ x, z }: { x: number; z: number }, tints: readonly number[]): THREE.Color {
     const n = Math.abs(Math.floor(x * 37 + z * 91));
-    if (tints) mesh.setColorAt(i, color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100));
+    return color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100);
+  }
+  /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
+  function stand(mesh: THREE.InstancedMesh, i: number, at: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[], shade = 1) {
+    placeAt(at, size);
+    mesh.setMatrixAt(i, spot.matrix);
+    if (tints) mesh.setColorAt(i, tinge(at, tints));
     else if (shade !== 1) mesh.setColorAt(i, color.setScalar(shade));
   }
   for (const [kind, list] of [['bush', arena.bushes], ['trashcan', arena.trashcans]] as const) {
@@ -1330,8 +1399,6 @@ export function createWorld(arena: Arena, rung: number): World {
     }
   }
 
-  /** Never more people than this in a game. */
-  const MOST_PROPS = 16;
   /** Copies of everything someone could turn into on this map, ready and waiting: a set for each version there is, so they match the real ones round them. */
   const propMeshes = DISGUISES_ON[arena.kind].flatMap((kind) => {
     const costume = costumes.get(kind);
@@ -1355,17 +1422,26 @@ export function createWorld(arena: Arena, rung: number): World {
     }));
   });
   if (crates.empty && !DISGUISES_ON[arena.kind].includes('crate')) crateMaterial.dispose();
+  // The simple trees have their own leaves, so on a map with no bushes nothing's made of these.
+  if (treeLeaves !== leafMaterial && arena.bushes.length === 0 && !DISGUISES_ON[arena.kind].includes('bush')) leafMaterial.dispose();
   const versionAt = (p: Prop): Detail => (squares ? squares.versionAt(p.x, p.z) : 'simple');
   let props: readonly Prop[] = [];
   let propsDrawn = '';
+  /** The trees among them, as the grove has them. */
+  let propTrees = '';
   /** Draws the props near enough to be out of the fog, which is as far as the real ones are drawn. It only does any work when that changes. */
-  function drawProps(x: number, z: number) {
+  function drawProps(x: number, y: number, z: number) {
     const near = props.filter((p) => Math.hypot(p.x - x, p.z - z) < fogFar + 8);
-    const key = near.map((p) => `${p.id}${versionAt(p)}`).join();
+    /** A tree is drawn by the grove, except for the simple one, from where that starts to show. */
+    const versionOf = (p: Prop): Detail | null => {
+      if (!grove || (p.kind !== 'tree' && p.kind !== 'palm')) return versionAt(p);
+      return grove.simpleAt(Math.hypot(p.x - x, Math.max(0, y - HIGH_UP), p.z - z)) ? 'simple' : null;
+    };
+    const key = near.map((p) => `${p.id}${versionOf(p)}`).join();
     if (key === propsDrawn) return;
     propsDrawn = key;
     for (const { kind, version, size, set, meshes } of propMeshes) {
-      const these = near.filter((p) => p.kind === kind && versionAt(p) === version).slice(0, MOST_PROPS);
+      const these = near.filter((p) => p.kind === kind && versionOf(p) === version).slice(0, MOST_PROPS);
       meshes.forEach((mesh, k) => {
         these.forEach((p, i) => stand(mesh, i, p, size, set[k]!.tints, set[k]!.shade));
         mesh.count = these.length;
@@ -1598,13 +1674,23 @@ export function createWorld(arena: Arena, rung: number): World {
     rise,
     setProps(next) {
       props = next;
+      const trees = next.filter((p) => p.kind === 'tree' || p.kind === 'palm');
+      const key = trees.map((p) => `${p.id} ${p.x} ${p.y} ${p.z}`).join();
+      if (!grove || key === propTrees) return;
+      propTrees = key;
+      grove.setProps(trees.map((p): Standing => {
+        const { size, pieces } = costumes.get(p.kind)!;
+        placeAt(p, size);
+        return { kind: p.kind === 'tree' ? 'pine' : 'palm', x: p.x, y: p.y, z: p.z, size, matrix: spot.matrix.clone(), color: tinge(p, pieces[1]!.tints!).clone() };
+      }));
     },
     bump: (x, z) => hillside?.bump(x, z) ?? 0,
     bumpMost: (x, z) => hillside?.most(x, z) ?? 0,
     follow(x, z, y = 0, camera) {
       squares?.follow(now, x, y, z);
       hillside?.follow(x, y, z, camera);
-      drawProps(x, z);
+      grove?.follow(now, x, y, z, camera);
+      drawProps(x, y, z);
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);
       const sz = Math.round(z);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Detail } from './detail.ts';
 import type { DisguiseKind } from './disguise.ts';
-import { bushTop, palmTop, palmTrunk, pineTop, pineTrunk } from './foliage.ts';
+import { bushTop, treeParts } from './foliage.ts';
 import { propShape } from './scenery.ts';
 import { Clay, clayMaterial, coat, lightShadow, of, surface, withShadow } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
@@ -142,6 +142,9 @@ function bothSides(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return mergeGeometries([front, back]);
 }
 
+/** Which tree a disguise's toy one is: the same on every map. */
+const TOY_TREE = 4;
+
 /** A disguise: a toy version of the thing itself, in dark glasses with a big nose and a mustache. */
 const costume = (kind: DisguiseKind) => (c: Clay): void => {
   const white = of('timber', 0xffffff, 0.8);
@@ -153,12 +156,14 @@ const costume = (kind: DisguiseKind) => (c: Clay): void => {
     leaves(bushTop(c.fine), 0x5fae48, [0, -0.28, 0], 0.46);
     face = [0.02, 0.36];
   } else if (kind === 'tree') {
-    c.add(pineTrunk(c.fine), bark, [0, -0.46, 0], [0.13, 0.13, 0.13]);
-    leaves(pineTop(c.fine), 0x3a8a49, [0, -0.46, 0], 0.13);
+    const { wood, green } = treeParts('pine', TOY_TREE, c.fine);
+    c.add(wood, bark, [0, -0.46, 0], [0.13, 0.13, 0.13]);
+    leaves(green.toNonIndexed(), 0x3a8a49, [0, -0.46, 0], 0.13);
     face = [0, 0.31];
   } else if (kind === 'palm') {
-    c.add(palmTrunk(c.fine), bark, [-0.03, -0.43, 0], [0.13, 0.105, 0.13]);
-    leaves(palmTop(c.fine), 0x5fae48, [-0.03, -0.43, 0], 0.115);
+    const { wood, green } = treeParts('palm', TOY_TREE, c.fine);
+    c.add(wood, bark, [-0.03, -0.43, 0], [0.13, 0.105, 0.13]);
+    leaves(green.toNonIndexed(), 0x5fae48, [-0.03, -0.43, 0], 0.115);
     face = [0, 0.07];
   } else if (kind === 'gnome') {
     const coatBlue = of('cloth', 0x2f6fc8, 0.55, 0, 0.12);

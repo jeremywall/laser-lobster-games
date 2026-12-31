@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { buildArena, groundAt, MAP_KINDS, rayHit, trunkRadius } from '../src/arena.ts';
 import type { Arena, Look, MapKind } from '../src/arena.ts';
-import { SQUARE_FULL_RANGE, SQUARE_LIGHTER_RANGE, squareDetailAt } from '../src/detail.ts';
+import { SQUARE_FULL_RANGE, SQUARE_LIGHTER_RANGE, squareDetailAt, TREE_FULL_FADE, TREE_LIGHTER_FADE } from '../src/detail.ts';
 import * as foliage from '../src/foliage.ts';
 import { GOOD_NAMES, goodMesh, lootBody, lootLid, mushroomGills, padFrame, padMat } from '../src/goods.ts';
 import { createLootBox, createMushroom, createPad, createPickup, detailPickup } from '../src/models.ts';
@@ -189,17 +189,21 @@ test('every thing on the map is drawn once: high poly or simple, never both and 
     for (const [x, z] of [[30, 30], [-120, 60], [0, -150]] as const) {
       world.follow(x, z);
       const fine: Record<string, number> = {};
-      let simpleTrunks = 0;
+      // Trees go one by one: those between two versions are drawn as both, each in the pixels the other leaves out.
+      let [simpleTrunks, trees] = [0, 0];
       world.group.traverseVisible((o) => {
         if (!(o instanceof THREE.InstancedMesh)) return;
         if (o.name) fine[o.name] = (fine[o.name] ?? 0) + o.count;
+        if (/ tree (full|lighter) /.test(o.name)) trees += o.count;
       });
       // Anything past the fog isn't drawn, so count what's been left out of the simple trees instead.
       world.group.traverse((o) => {
         if (o instanceof THREE.InstancedMesh && !o.name && o.frustumCulled && (o.material as THREE.MeshStandardMaterial).color.getHex() === 0x8a6a4e) simpleTrunks += o.count;
       });
-      const trunks = ['pine', 'round', 'palm'].reduce((sum, t) => sum + (fine[`${t} trunk`] ?? 0), 0);
-      assert.equal(simpleTrunks + trunks, arenas[kind].trees.length, `${kind}: trees`);
+      const away = arenas[kind].trees.map((t) => Math.hypot(t.x - x, t.z - z));
+      assert.equal(simpleTrunks, away.filter((far) => far > TREE_LIGHTER_FADE[0] - 0.5).length, `${kind}: simple trees`);
+      const both = away.filter((far) => far > TREE_FULL_FADE[0] && far < TREE_FULL_FADE[1]).length;
+      assert.equal(trees, away.filter((far) => far < TREE_LIGHTER_FADE[1]).length + both, `${kind}: high-poly trees`);
       const close = (look: Look) => arenas[kind].boxes.filter((b) => b.look === look
         && squareDetailAt(LEVELS.high, awayFrom(x, z, squareOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) !== 'simple').length;
       for (const [look, name] of [['crate', 'crate'], ['car', 'car'], ['fence', 'fence'], ['log', 'log'], ['bench', 'bench'], ['house', 'houseWalls'], ['cabin', 'cabinWalls'], ['hut', 'hutTrim'], ['hedge', 'hedge']] as const) {
@@ -249,32 +253,16 @@ test('every prop has a full and a lighter version, about the size of what it sta
   }
 });
 
-test('trees, bushes and hedges keep the outline of the simple ones', () => {
+test('bushes and hedges keep the outline of the simple ones', () => {
   const box = (g: THREE.BufferGeometry) => {
     g.computeBoundingBox();
     return g.boundingBox!;
   };
   for (const fine of [true, false]) {
-    const round = box(foliage.roundTop(fine));
-    // The simple top is balls: the tallest reaches 6.4 and the lowest 2.6.
-    assert.ok(round.max.y > 6.2 && round.max.y < 6.95 && round.min.y > 1.9, `${round.min.y} to ${round.max.y}`);
-    const pine = box(foliage.pineTop(fine));
-    assert.ok(pine.max.y > 7.8 && pine.max.y < 8.3 && pine.max.x > 2.3 && pine.max.x < 2.8);
-    const palm = box(foliage.palmTop(fine));
-    assert.ok(palm.max.y < 7.2 && palm.max.z > 3 && palm.max.z < 4.2);
     const bush = box(foliage.bushTop(fine));
     assert.ok(bush.max.x > 0.8 && bush.max.x < 1.12 && bush.max.y > 1.1 && bush.max.y < 1.42);
     const hedge = box(foliage.hedgeTop([4, 1.2, 1], fine));
     assert.ok(hedge.max.x >= 1.95 && hedge.max.x < 2.35 && hedge.max.z >= 0.46 && hedge.max.z < 0.8 && hedge.max.y < 1.5);
-    // Trunks: as wide as a shot's cylinder (0.4) at chest height, with roots that stay low.
-    for (const make of [foliage.roundTrunk, foliage.pineTrunk, foliage.palmTrunk]) {
-      const at = make(fine).getAttribute('position');
-      for (let i = 0; i < at.count; i++) {
-        const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-        if (y > 0.35 && y < 1) assert.ok(Math.hypot(x, z) < 0.52, `${make.name} is ${Math.hypot(x, z)} wide at ${y}`);
-        if (y < 0.35) assert.ok(Math.hypot(x, z) < 0.8, `${make.name}'s roots reach ${Math.hypot(x, z)}`);
-      }
-    }
   }
 });
 

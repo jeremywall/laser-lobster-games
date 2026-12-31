@@ -20,7 +20,7 @@ import { lightShadow } from './sculpt.ts';
 export const SQUARE = 35;
 const ACROSS = Math.ceil((HALF * 2) / SQUARE);
 /** From this high up, everything counts as further away, by how much higher you are: from the pigeon it's all the simple map. */
-const HIGH_UP = 12;
+export const HIGH_UP = 12;
 
 /** Which square somewhere is in. Just past the map's edge counts as the nearest one. */
 export function squareOf(x: number, z: number): number {
