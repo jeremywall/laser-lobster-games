@@ -172,7 +172,7 @@ test('all the materials fit on the graphics card: about 100 MB at High on every 
     assert.ok(names.length >= 5, `${kind} has only ${names}`);
     const full = surfaceBytes(names, 'full') + libraryBytes('full');
     const light = surfaceBytes(names, 'light') + libraryBytes('light');
-    assert.ok(full < 105e6, `${kind}: ${full}`);
+    assert.ok(full < 100e6, `${kind}: ${full}`);
     assert.ok(light < 27e6, `${kind}: ${light}`);
     disposeAll(world.group);
     assert.deepEqual(facingsNow().names, [], 'its surfaces go with it');

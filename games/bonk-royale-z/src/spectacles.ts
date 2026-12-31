@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { ARROW_COLOR } from './bodywork.ts';
+import { cladMaterial, stuffCode } from './cladding.ts';
 import { alienHead } from './folk.ts';
-import { Clay, coat, sliceAt, surface } from './sculpt.ts';
+import type { Material } from './materials.ts';
+import { Clay, of, sliceAt, surface } from './sculpt.ts';
 import type { Coat, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -13,12 +16,25 @@ import type { Vec } from './shapes.ts';
 const SIDES = [1, -1] as const;
 const LENGTHWISE: Vec = [Math.PI / 2, 0, 0];
 
+/** Gives a shape made without `Clay` the one coat all over that `clayMaterial` looks for: how it shines and what it's made of. */
+function finished(g: THREE.BufferGeometry, stuff: Material, rough: number, metal = 0, glow = 0): THREE.BufferGeometry {
+  const finish = new Float32Array(g.getAttribute('position').count * 4);
+  for (let i = 0; i < finish.length; i += 4) finish.set([rough, metal, glow, stuffCode(stuff)], i);
+  g.setAttribute('finish', new THREE.BufferAttribute(finish, 4));
+  return g;
+}
+/** A material that's made the first time it's wanted, and then shared by every round. */
+function once(make: () => THREE.MeshStandardMaterial): () => THREE.MeshStandardMaterial {
+  let made: THREE.MeshStandardMaterial | null = null;
+  return () => made ??= make();
+}
+
 // --- The UFOs ---
 
-const HULL = coat(0xc8d0da, 0.28, 0.45);
-const HULL_DARK = coat(0x7a828e, 0.4, 0.4);
-const HULL_SEAM = coat(0x565e6a, 0.5, 0.4);
-const SLIME = coat(0x7dff6a, 0.3, 0, 1.2);
+const HULL = of('plating', 0xc8d0da, 0.28, 0.45);
+const HULL_DARK = of('plating', 0x7a828e, 0.4, 0.4);
+const HULL_SEAM = of('plating', 0x565e6a, 0.5, 0.4);
+const SLIME = of('glass', 0x7dff6a, 0.3, 0, 1.2);
 
 /** A saucer's hull, 9.3 out to its rim: panels, rivets, portholes, a glowing hatch underneath, and an alien at the controls under the dome. */
 export const saucerHull = (c: Clay): void => {
@@ -46,38 +62,40 @@ export const saucerHull = (c: Clay): void => {
       const mid = a + Math.PI / panels;
       const tip: Vec = [0.28 * Math.cos(mid), 0, -0.28 * Math.sin(mid)];
       c.turn(HULL_DARK, [[0.32, -0.05], [0.56, -0.03, 0.04], [0.52, 0.13, 0.04], [0.4, 0.13, 0.02], [0.38, 0.04]], at(5.4, 1.17, mid), tip);
-      c.turn(coat(0xffe9a0, 0.3, 0, 0.9), [[0.4, 0.07], [0, 0.09]], at(5.4, 1.17, mid), tip);
+      c.turn(of('glass', 0xffe9a0, 0.3, 0, 0.9), [[0.4, 0.07], [0, 0.09]], at(5.4, 1.17, mid), tip);
     }
     if (c.fine) for (const r of [4.9, 5.7, 7.2, 7.9]) for (const d of [-0.11, 0.11]) c.turn(HULL_SEAM, [[0.06, -0.02], [0.045, 0.045, 0.02], [0, 0.055]], at(r, r > 6.4 ? 1.0 - (r - 6.4) * 0.284 : 1.36 - (r - 4.3) * 0.193, a + d / r * 2), [0, 0, 0], 6);
   }
   // A collar round the dome, the control desk, and the pilot looking out.
   c.turn(HULL_DARK, [[3.35, 1.25], [3.85, 1.28, 0.05], [3.8, 1.62, 0.09], [3.5, 1.66, 0.05], [3.4, 1.5]], [0, 0, 0], [0, 0, 0], around);
-  c.turn(coat(0x3a4250, 0.7), [[3.4, 1.35], [0, 1.36]], [0, 0, 0], [0, 0, 0], around);
+  c.turn(of('rubber', 0x3a4250, 0.7), [[3.4, 1.35], [0, 1.36]], [0, 0, 0], [0, 0, 0], around);
   c.turn(HULL_DARK, [[0.9, 1.3], [1.0, 1.7, 0.1], [1.5, 1.8, 0.05], [1.45, 1.95, 0.05], [0, 1.95]], [0, 0, 1.45], [0, 0, 0]);
-  for (const [i, color] of [0xff5a5a, 0xffd23f, 0x4fd3ff, 0xb46bff, 0x7dff6a].entries()) c.ball(coat(color, 0.3, 0, 0.9), [(i - 2) * 0.42, 1.98, 1.75 - Math.abs(i - 2) * 0.12], [0.13, 0.09, 0.13]);
+  for (const [i, color] of [0xff5a5a, 0xffd23f, 0x4fd3ff, 0xb46bff, 0x7dff6a].entries()) c.ball(of('glass', color, 0.3, 0, 0.9), [(i - 2) * 0.42, 1.98, 1.75 - Math.abs(i - 2) * 0.12], [0.13, 0.09, 0.13]);
   const pilot = new Clay(c.detail, 1);
   alienHead(pilot);
   const { shape } = pilot.build();
-  c.add(shape, coat(0xffffff, 0.45), [0, 2.35, 0.1], [2.5, 2.5, 2.5]);
-  c.turn(coat(0xb4bcc6, 0.3, 0.7), [[0, 1.3], [0.62, 1.32, 0.1], [0.5, 1.75, 0.15], [0.2, 1.86]], [0, 0, 0.1]);
+  c.add(shape, of('damp', 0xffffff, 0.45), [0, 2.35, 0.1], [2.5, 2.5, 2.5]);
+  c.turn(of('metal', 0xb4bcc6, 0.3, 0.7), [[0, 1.3], [0.62, 1.32, 0.1], [0.5, 1.75, 0.15], [0.2, 1.86]], [0, 0, 0.1]);
 };
 /** The dome over the pilot: see-through glass, brighter toward its edge. */
-export const domeShape = (fine: boolean): THREE.BufferGeometry => new THREE.SphereGeometry(1, fine ? 48 : 24, fine ? 20 : 10, 0, Math.PI * 2, 0, Math.PI / 2);
+export const domeShape = (fine: boolean): THREE.BufferGeometry =>
+  new Clay(fine ? 'full' : 'lighter').add(new THREE.SphereGeometry(1, fine ? 48 : 24, fine ? 20 : 10, 0, Math.PI * 2, 0, Math.PI / 2), of('glass', 0x9ff0ff, 0.04, 0.15)).build().shape;
+export const domeGlass = once(() => cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false })));
 
 // --- The pirates ---
 
-const WOOD = coat(0x7a4a26, 0.75);
-const WOOD_LIGHT = coat(0x96613a, 0.8);
-const DARK_WOOD = coat(0x4f2e17, 0.8);
-const GOLD = coat(0xe8b44a, 0.28, 0.65);
-const SAIL = coat(0xf3ead2, 0.9);
-const SAIL_SEAM = coat(0xd6c8a4, 0.9);
-const BLACK = coat(0x1b1b1f, 0.6);
-const BONE = coat(0xf6f3ea, 0.5);
-const IRON = coat(0x2b2b30, 0.42, 0.65);
-const ROPE = coat(0xc2a878, 0.95);
-const GLASS = coat(0xffd27a, 0.35, 0, 0.65);
-const CLARET = coat(0xa92f2c, 0.6);
+const WOOD = of('timber', 0x7a4a26, 0.75);
+const WOOD_LIGHT = of('timber', 0x96613a, 0.8);
+const DARK_WOOD = of('timber', 0x4f2e17, 0.8);
+const GOLD = of('metal', 0xe8b44a, 0.28, 0.65);
+const SAIL = of('sail', 0xf3ead2, 0.9);
+const SAIL_SEAM = of('sail', 0xd6c8a4, 0.9);
+const BLACK = of('sail', 0x1b1b1f, 0.6);
+const BONE = of('plastic', 0xf6f3ea, 0.5);
+const IRON = of('iron', 0x2b2b30, 0.42, 0.65);
+const ROPE = of('webbing', 0xc2a878, 0.95);
+const GLASS = of('glass', 0xffd27a, 0.35, 0, 0.65);
+const CLARET = of('timber', 0xa92f2c, 0.6);
 
 /** The hull along its length, stern to bow: [z, half as wide, half as high, how far up, how square]. */
 const KEEL: readonly (readonly [number, number, number, number, number])[] = [
@@ -300,12 +318,12 @@ export const shipFlag = (c: Clay): void => {
 
 /** The treasure chest's box: planks, gold bands with rivets, a lock, and a heap of gold and jewels in the top. */
 export const chestBox = (c: Clay): void => {
-  const wood = coat(0x8a5528, 0.7);
-  const dark = coat(0x6b3f1c, 0.8);
-  const gold = coat(0xffc93c, 0.26, 0.7, 0.2);
-  const coin = coat(0xffd94f, 0.22, 0.75, 0.4);
+  const wood = of('timber', 0x8a5528, 0.7);
+  const dark = of('timber', 0x6b3f1c, 0.8);
+  const gold = of('metal', 0xffc93c, 0.26, 0.7, 0.2);
+  const coin = of('metal', 0xffd94f, 0.22, 0.75, 0.4);
   c.box(dark, [0, 0.4, 0], [1.54, 0.74, 0.94], [0, 0, 0], 0.03);
-  for (const [i, y] of [0.13, 0.4, 0.67].entries()) c.box(i % 2 ? wood : coat(0x95602f, 0.7), [0, y, 0], [1.6, 0.255, 1], [0, 0, 0], 0.035);
+  for (const [i, y] of [0.13, 0.4, 0.67].entries()) c.box(i % 2 ? wood : of('timber', 0x95602f, 0.7), [0, y, 0], [1.6, 0.255, 1], [0, 0, 0], 0.035);
   for (const x of [-0.6, 0.6]) {
     c.box(gold, [x, 0.4, 0], [0.14, 0.84, 1.045], [0, 0, 0], 0.025);
     if (c.fine) for (const y of [0.1, 0.32, 0.54, 0.74]) for (const s of SIDES) c.ball(gold, [x, y, s * 0.525], [0.026, 0.026, 0.014]);
@@ -325,7 +343,7 @@ export const chestBox = (c: Clay): void => {
     const [x, z] = [Math.sin(a) * r * 0.62, 0.1 + Math.cos(a) * r * 0.34];
     c.rod(coin, [x, 0.915 - r * r * 0.1, z], 0.085, 0.022, [Math.sin(i * 5) * 0.6, 0, Math.cos(i * 3) * 0.6], 0.006, c.fine ? 16 : 8);
   }
-  for (const [x, y, z, color, r] of [[-0.24, 0.93, 0.28, 0xff3b6b, 0.075], [0.27, 0.94, 0.24, 0x3bb8ff, 0.07], [0.02, 0.97, 0.2, 0x3bd16f, 0.065]] as const) c.add(new THREE.OctahedronGeometry(1, 0), coat(color, 0.08, 0.2, 0.35), [x, y, z], [r, r * 0.8, r], [0.3, x * 5, 0.2]);
+  for (const [x, y, z, color, r] of [[-0.24, 0.93, 0.28, 0xff3b6b, 0.075], [0.27, 0.94, 0.24, 0x3bb8ff, 0.07], [0.02, 0.97, 0.2, 0x3bd16f, 0.065]] as const) c.add(new THREE.OctahedronGeometry(1, 0), of('glass', color, 0.08, 0.2, 0.35), [x, y, z], [r, r * 0.8, r], [0.3, x * 5, 0.2]);
   for (let i = 0; i < (c.fine ? 15 : 7); i++) {
     const t = i / (c.fine ? 14 : 6);
     c.ball(BONE, [0.2 + t * 0.32, 0.93 - t * t * 0.36, 0.38 + Math.sin(t * 2.6) * 0.17], [0.028, 0.028, 0.028]);
@@ -333,12 +351,12 @@ export const chestBox = (c: Clay): void => {
 };
 /** Its lid, hinged at 0 along its back edge: a barrel of staves with gold hoops. */
 export const chestLid = (c: Clay): void => {
-  const gold = coat(0xffc93c, 0.26, 0.7, 0.2);
+  const gold = of('metal', 0xffc93c, 0.26, 0.7, 0.2);
   const staves = c.fine ? 9 : 6;
-  c.rod(coat(0x6b3f1c, 0.8), [0, 0, 0.5], 0.47, 1.52, [0, 0, Math.PI / 2], 0.02);
+  c.rod(of('timber', 0x6b3f1c, 0.8), [0, 0, 0.5], 0.47, 1.52, [0, 0, Math.PI / 2], 0.02);
   for (let i = 0; i < staves; i++) {
     const a = -Math.PI / 2 + ((i + 0.5) / staves) * Math.PI;
-    c.box(i % 2 ? coat(0x8a5528, 0.7) : coat(0x95602f, 0.7), [0, Math.cos(a) * 0.475, 0.5 + Math.sin(a) * 0.475], [1.6, 0.055, (Math.PI * 0.5 * 0.94) / staves], [a, 0, 0], 0.015);
+    c.box(i % 2 ? of('timber', 0x8a5528, 0.7) : of('timber', 0x95602f, 0.7), [0, Math.cos(a) * 0.475, 0.5 + Math.sin(a) * 0.475], [1.6, 0.055, (Math.PI * 0.5 * 0.94) / staves], [a, 0, 0], 0.015);
   }
   for (const x of [-0.6, 0.6]) {
     c.turn(gold, [[0.44, -0.07], [0.525, -0.07, 0.015], [0.525, 0.07, 0.015], [0.44, 0.07]], [x, 0, 0.5], [0, 0, Math.PI / 2]);
@@ -349,7 +367,7 @@ export const chestLid = (c: Clay): void => {
 
 /** A cannonball, 1 in radius: iron cast in two halves, with a seam, a plug and a few dents. */
 export const cannonball = (c: Clay): void => {
-  const iron = coat(0x1d1d22, 0.38, 0.65);
+  const iron = of('iron', 0x1d1d22, 0.38, 0.65);
   c.add(surface(c.fine ? 48 : 20, c.fine ? 32 : 12, (u, v) => {
     const [a, e] = [u * Math.PI * 2, v * Math.PI];
     const [x, y, z] = [Math.sin(a) * Math.sin(e), -Math.cos(e), Math.cos(a) * Math.sin(e)];
@@ -360,8 +378,8 @@ export const cannonball = (c: Clay): void => {
     }
     return [x * r, y * r, z * r];
   }), iron);
-  c.ring(coat(0x34343b, 0.4, 0.6), [0, 0, 0], 0.985, 0.022);
-  c.turn(coat(0x45454d, 0.35, 0.65), [[0, 0.96], [0.19, 0.96], [0.17, 1.02, 0.02], [0, 1.03]]);
+  c.ring(of('iron', 0x34343b, 0.4, 0.6), [0, 0, 0], 0.985, 0.022);
+  c.turn(of('iron', 0x45454d, 0.35, 0.65), [[0, 0.96], [0.19, 0.96], [0.17, 1.02, 0.02], [0, 1.03]]);
 };
 
 // --- The disco storm ---
@@ -402,17 +420,22 @@ export function mirrorTiles(fine: boolean): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  return g;
+  const silver = new THREE.Color(0xd8dde6);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: position.length / 3 }, () => silver.toArray()).flat(), 3));
+  return finished(g, 'chrome', 0.12, 1);
 }
+/** What the tiles are drawn with, tinted by their glow, and what holds them up. Both are seen from right across the map, so the fog leaves them alone. */
+export const mirrorLook = once(() => cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x332244, fog: false })));
+export const mirrorSteel = once(() => cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, fog: false })));
 
 /** What holds the mirror ball up: the dark ball under its tiles, a steel cap with a motor, and a chain of real links. */
 export const mirrorCore = (c: Clay): void => {
-  c.ball(coat(0x15151c, 0.6), [0, 0, 0], [5.86, 5.86, 5.86]);
+  c.ball(of('plastic', 0x15151c, 0.6), [0, 0, 0], [5.86, 5.86, 5.86]);
 };
 export const mirrorChain = (c: Clay): void => {
-  const steel = coat(0x9a9aa2, 0.3, 0.7);
+  const steel = of('metal', 0x9a9aa2, 0.3, 0.7);
   c.turn(steel, [[1.9, 5.6], [2.0, 5.75, 0.05], [1.3, 6.1, 0.1], [0.85, 6.2, 0.05], [0.85, 7.0, 0.1], [0.4, 7.15, 0.05], [0, 7.15]]);
-  if (c.fine) for (let i = 0; i < 10; i++) c.ball(coat(0x6d6d76, 0.4, 0.6), [Math.sin(i * 0.628) * 1.65, 6.0, Math.cos(i * 0.628) * 1.65], [0.12, 0.09, 0.12]);
+  if (c.fine) for (let i = 0; i < 10; i++) c.ball(of('metal', 0x6d6d76, 0.4, 0.6), [Math.sin(i * 0.628) * 1.65, 6.0, Math.cos(i * 0.628) * 1.65], [0.12, 0.09, 0.12]);
   const links = c.fine ? 14 : 10;
   const long = 13 / links;
   for (let i = 0; i < links; i++) {
@@ -431,6 +454,14 @@ export const ARM_THICK: readonly [number, number] = [3.5, 1.6];
 /** The most suckers one tentacle has. */
 export const MOST_SUCKERS = TENTACLE.full.suckers;
 const CAP = 7;
+/** How many squares of wet skin there are round a tentacle, and along it. */
+const SKIN = { round: 3, long: 6 };
+/** It's a new shape every frame, so its skin goes by where each corner is along it and round it (`laid`), and never slides about. */
+const wetSkin = once(() => {
+  const look = new THREE.MeshStandardMaterial({ vertexColors: true });
+  look.defines = { ...look.defines, LAID: '' };
+  return cladMaterial(look);
+});
 
 export interface TentacleModel {
   mesh: THREE.Mesh;
@@ -454,6 +485,7 @@ export function createTentacle(version: 'full' | 'lighter'): TentacleModel {
   const color = new Float32Array(count * 3);
   /** How far out each corner is, as a share of how thick it is there: its folds and bumps. */
   const bumps = new Float32Array(count);
+  const laid = new Float32Array(count * 2);
   const [sin, cos] = [new Float32Array(wide), new Float32Array(wide)];
   const [top, spots, under, tint] = [new THREE.Color(0x9b4fd1), new THREE.Color(0x6a2c9e), new THREE.Color(0xe39ad6), new THREE.Color()];
   for (let i = 0; i < wide; i++) {
@@ -464,6 +496,7 @@ export function createTentacle(version: 'full' | 'lighter'): TentacleModel {
   for (let j = 0; j <= rows; j++) for (let i = 0; i < wide; i++) {
     const k = j * wide + i;
     const s = Math.min(1, j / rings);
+    laid.set([(j / rings) * SKIN.long, (i / around) * SKIN.round], k * 2);
     const belly = Math.max(0, cos[i]!);
     // Folds across its back, flatter underneath where the suckers are.
     bumps[k] = 1 + (j < rings ? 0.022 * Math.sin(s * 150) * (1 - belly) : 0) - 0.06 * belly ** 3 + 0.02 * Math.sin(s * 31 + sin[i]! * 4);
@@ -482,8 +515,9 @@ export function createTentacle(version: 'full' | 'lighter'): TentacleModel {
   g.setAttribute('position', position);
   g.setAttribute('normal', normal);
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  g.setAttribute('laid', new THREE.BufferAttribute(laid, 2));
   g.setIndex(index);
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38 }));
+  const mesh = new THREE.Mesh(finished(g, 'slick', 0.38), wetSkin());
   // It's bent every frame, and there are only four, so it's never skipped.
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -540,12 +574,21 @@ export function createTentacle(version: 'full' | 'lighter'): TentacleModel {
 
 /** A sucker, 1 across from its middle and facing +y: a soft raised rim round a dish. */
 export const sucker = (c: Clay): void => {
-  const pink = coat(0xf8b8e4, 0.45);
+  const pink = of('slick', 0xf8b8e4, 0.45);
   c.turn(pink, [[0.72, -0.3], [0.98, 0.05, 0.12], [0.86, 0.34, 0.16], [0.6, 0.26, 0.12], [0.34, 0.02, 0.1], [0, -0.02]], [0, 0, 0], [0, 0, 0], c.fine ? 16 : 9);
-  c.turn(coat(0xc9649f, 0.6), [[0.26, 0], [0.3, 0.03, 0.02], [0, 0.02]], [0, 0, 0], [0, 0, 0], c.fine ? 12 : 7);
+  c.turn(of('slick', 0xc9649f, 0.6), [[0.26, 0], [0.3, 0.03, 0.02], [0, 0.02]], [0, 0, 0], [0, 0, 0], c.fine ? 12 : 7);
 };
 
 // --- The tsunami ---
+
+/** The wave and the flood behind it: see-through water with ripples in it, however far it's stretched. */
+const waterLook = (more: THREE.MeshStandardMaterialParameters) => once(() => {
+  const look = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, ...more });
+  look.defines = { ...look.defines, STRETCHED: '' };
+  return cladMaterial(look);
+});
+export const waveLook = waterLook({ opacity: 0.93, side: THREE.DoubleSide });
+export const floodLook = waterLook({ opacity: 0.7, depthWrite: false });
 
 /** The wave from the side, 1 tall, from the sea behind it (-) over its crest and down its hollow face to its foot. */
 const WAVE: readonly (readonly [number, number])[] = [
@@ -573,12 +616,12 @@ export function waveShape(width: number, fine: boolean): THREE.BufferGeometry {
     tint.toArray(color, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  return g;
+  return finished(g, 'water', 0.34);
 }
 /** The foam along its crest, `width` across: a lumpy roll of white water with drops thrown off it. It's stretched with the wave. */
 export function foamShape(width: number, fine: boolean): THREE.BufferGeometry {
   const c = new Clay(fine ? 'full' : 'lighter');
-  const white = coat(0xffffff, 0.8);
+  const white = of('foam', 0xffffff, 0.8);
   const [along, around] = fine ? [260, 9] : [110, 6];
   c.add(surface(around, along, (u, v) => {
     const x = (v - 0.5) * width;
@@ -609,7 +652,7 @@ export function floodShape(width: number, fine: boolean): THREE.BufferGeometry {
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.computeVertexNormals();
-  return g;
+  return finished(g, 'water', 0.3);
 }
 
 // --- Odds and ends ---
@@ -619,7 +662,7 @@ let star: THREE.BufferGeometry | null = null;
 export function starShape(): THREE.BufferGeometry {
   if (star) return star;
   const c = new Clay('full');
-  c.plate(coat(0xffffff), Array.from({ length: 10 }, (_, i) => {
+  c.plate(of('plastic', 0xffd23f, 0.3, 0.2, 0.75), Array.from({ length: 10 }, (_, i) => {
     const [a, r] = [(i / 10) * Math.PI * 2, i % 2 ? 0.52 : 1.05];
     return [Math.sin(a) * r, Math.cos(a) * r] as const;
   }), 0.5, [0, 0, 0], [0, 0, 0], 0.12, 0.14);
@@ -627,6 +670,6 @@ export function starShape(): THREE.BufferGeometry {
 }
 /** The arrow over an empty vehicle, its tip at 0: rounded, with a raised edge. */
 export const arrowShape = (c: Clay): void => {
-  const yellow = coat(0xffffff, 0.45);
+  const yellow = of('plastic', ARROW_COLOR, 0.5, 0, 0.9);
   c.plate(yellow, [[0, 0], [0.36, 0.42], [0.35, 0.5], [0.13, 0.5], [0.13, 0.92], [-0.13, 0.92], [-0.13, 0.5], [-0.35, 0.5], [-0.36, 0.42]], 0.2, [0, 0, 0], [0, 0, 0], 0.06, 0.05);
 };

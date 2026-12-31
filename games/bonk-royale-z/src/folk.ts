@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tufts } from './pelt.ts';
 import type { Tuft } from './pelt.ts';
-import { coat } from './sculpt.ts';
+import { of } from './sculpt.ts';
 import type { Clay, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -11,17 +11,17 @@ import type { Vec } from './shapes.ts';
  * of is where you look: the face and the hands.
  */
 
-const PUPIL = coat(0x0b0b0d, 0.12);
-const GLINT = coat(0xffffff, 0.1, 0, 0.9);
+const PUPIL = of('plastic', 0x0b0b0d, 0.12);
+const GLINT = of('plastic', 0xffffff, 0.1, 0, 0.9);
 
 // --- An alien, on the joints createAlien moves ---
 
-const GREEN = coat(0x6fdc4a, 0.42);
-const DEEP = coat(0x4fae33, 0.5);
-const SUIT = coat(0xb4bcc6, 0.28, 0.75);
-const SEAM = coat(0x7d8792, 0.35, 0.7);
-const GEAR = coat(0x2c3138, 0.4, 0.6);
-const GLOW = coat(0x7dff6a, 0.3, 0, 1.6);
+const GREEN = of('damp', 0x6fdc4a, 0.42);
+const DEEP = of('damp', 0x4fae33, 0.5);
+const SUIT = of('metal', 0xb4bcc6, 0.28, 0.75);
+const SEAM = of('metal', 0x7d8792, 0.35, 0.7);
+const GEAR = of('metal', 0x2c3138, 0.4, 0.6);
+const GLOW = of('glass', 0x7dff6a, 0.3, 0, 1.6);
 
 export const alienLeg = (side: number) => (c: Clay): void => {
   c.body(GREEN, [[-0.37, 0.042, 0.045], [-0.2, 0.05, 0.052], [-0.17, 0.058, 0.06], [0, 0.062, 0.066], [0.05, 0.03, 0.03]], { detail: 0.8 });
@@ -44,7 +44,7 @@ export const alienBody = (c: Clay): void => {
   c.turn(GEAR, [[0.15, 0.475], [0.17, 0.48, 0.008], [0.17, 0.52, 0.008], [0.15, 0.525]], [0, 0, 0], [0, 0, 0], c.fine ? 28 : 12);
   c.box(GLOW, [0, 0.5, 0.166], [0.05, 0.034, 0.016]);
   c.box(GEAR, [0, 0.66, 0.127], [0.125, 0.075, 0.022], [0.05, 0, 0], 0.01);
-  for (const [x, color] of [[-0.036, 0xff5a5a], [0, 0xffd23f], [0.036, 0x4fd3ff]] as const) c.ball(coat(color, 0.3, 0, 0.9), [x, 0.66, 0.14], [0.012, 0.012, 0.007]);
+  for (const [x, color] of [[-0.036, 0xff5a5a], [0, 0xffd23f], [0.036, 0x4fd3ff]] as const) c.ball(of('glass', color, 0.3, 0, 0.9), [x, 0.66, 0.14], [0.012, 0.012, 0.007]);
   if (c.fine) {
     for (const s of [-1, 1]) {
       c.sweep(SEAM, [[s * 0.09, 0.79, 0.075], [s * 0.115, 0.68, 0.098], [s * 0.115, 0.55, 0.095]], 0.0055, { sides: 5 });
@@ -69,7 +69,7 @@ export const alienHead = (c: Clay): void => {
       c.ball(DEEP, [s * 0.283, -0.01, -0.01], [0.018, 0.03, 0.028]);
     }
   }
-  c.sweep(coat(0x2b6a1f, 0.6), [[-0.045, -0.172, 0.206], [0, -0.183, 0.217], [0.05, -0.166, 0.205]], 0.0075, { sides: c.fine ? 7 : 4 });
+  c.sweep(of('damp', 0x2b6a1f, 0.6), [[-0.045, -0.172, 0.206], [0, -0.183, 0.217], [0.05, -0.166, 0.205]], 0.0075, { sides: c.fine ? 7 : 4 });
 };
 
 export const alienAntenna = (c: Clay): void => {
@@ -102,16 +102,16 @@ export const alienArms = ([, gy, gz]: Vec) => (c: Clay): void => {
 
 // --- A garden gnome, about 0.95 tall ---
 
-const BLUE = coat(0x2f6fc8, 0.5);
-const NAVY = coat(0x23549b, 0.55);
-const BOOT = coat(0x5a3418, 0.5);
-const DARK_BOOT = coat(0x3a2414, 0.6);
-const BRASS = coat(0xf2d04a, 0.3, 0.5);
-const FLESH = coat(0xf6c7a8, 0.5);
-const ROSY = coat(0xe98a7a, 0.5);
-const HAIR = coat(0xf8f7f2, 0.75);
-const HAT = coat(0xd8322e, 0.55);
-const HAT_DARK = coat(0xa92320, 0.6);
+const BLUE = of('cloth', 0x2f6fc8, 0.5);
+const NAVY = of('cloth', 0x23549b, 0.55);
+const BOOT = of('boot', 0x5a3418, 0.5);
+const DARK_BOOT = of('boot', 0x3a2414, 0.6);
+const BRASS = of('metal', 0xf2d04a, 0.3, 0.5);
+const FLESH = of('skin', 0xf6c7a8, 0.5);
+const ROSY = of('skin', 0xe98a7a, 0.5);
+const HAIR = of('fur', 0xf8f7f2, 0.75);
+const HAT = of('felt', 0xd8322e, 0.55);
+const HAT_DARK = of('felt', 0xa92320, 0.6);
 
 export const gnome = (c: Clay): void => {
   const around = c.fine ? 30 : 12;

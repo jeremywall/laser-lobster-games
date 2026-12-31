@@ -13,12 +13,13 @@ import { isDisguise } from './disguise.ts';
 import type { DisguiseKind } from './disguise.ts';
 import { alienAntenna, alienArms, alienBody, alienHead, alienLeg, gnome } from './folk.ts';
 import { goodMesh, isGood, lootBody, lootLid, mushroomCap, mushroomGills, mushroomStem, padFrame, padMat } from './goods.ts';
+import { cladMaterial } from './cladding.ts';
 import { clayMaterial, cost, lightShadow, shadowOf } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, paint, part, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
-import { cannonball, chestBox, chestLid, domeShape, mirrorChain, mirrorCore, mirrorTiles, saucerHull, shipFlag, shipHull, shipRig, starShape } from './spectacles.ts';
+import { cannonball, chestBox, chestLid, domeGlass, domeShape, mirrorChain, mirrorCore, mirrorLook, mirrorSteel, mirrorTiles, saucerHull, shipFlag, shipHull, shipRig, starShape } from './spectacles.ts';
 import { clayShape, dress, versionsOf } from './versions.ts';
 import { createGun } from './weapons.ts';
 
@@ -43,21 +44,29 @@ export type { GhostModel } from './spooks.ts';
 /** The caps' colors, big ones and small ones, taking turns round the ring: cheerful fairy-tale colors. */
 export const MUSHROOM_COLORS = [0xff4d6d, 0xb06bff, 0x3fa9ff, 0xff8a3d, 0x3fdc8a, 0xffd23f];
 
-const mushroomPaints = new Map<number, THREE.MeshStandardMaterial>();
+/** For the simple caps, and for the ones in high poly, which are made of something (see materials.ts). */
+const mushroomPaints = [new Map<number, THREE.MeshStandardMaterial>(), new Map<number, THREE.MeshStandardMaterial>()] as const;
 /** One glowing paint for each cap color, shared by every mushroom that color, so their glow is set once a frame. */
-function mushroomPaint(color: number): THREE.MeshStandardMaterial {
-  let material = mushroomPaints.get(color);
+function mushroomPaint(color: number, version: Detail): THREE.MeshStandardMaterial {
+  const paints = mushroomPaints[version === 'simple' ? 0 : 1];
+  let material = paints.get(color);
   if (!material) {
     material = new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: new THREE.Color(color), emissiveIntensity: 0.15 });
-    mushroomPaints.set(color, material);
+    if (version !== 'simple') {
+      material.vertexColors = true;
+      cladMaterial(material);
+    }
+    paints.set(color, material);
   }
   return material;
 }
 
 /** How brightly the mushrooms glow: a little by day, and brightly at night (`dark` 0 to 1), with a slow shimmer. */
 export function glowMushrooms(dark: number, time: number): void {
-  let i = 0;
-  for (const material of mushroomPaints.values()) material.emissiveIntensity = 0.15 + dark * (0.9 + 0.25 * Math.sin(time * 2 + i++));
+  for (const paints of mushroomPaints) {
+    let i = 0;
+    for (const material of paints.values()) material.emissiveIntensity = 0.15 + dark * (0.9 + 0.25 * Math.sin(time * 2 + i++));
+  }
 }
 
 let spotShape: THREE.BufferGeometry | null = null;
@@ -102,7 +111,7 @@ export function createMushroom(big: boolean, color: number, radius: number, top:
   cap.add(domeShape);
   const top3D = versionsOf(domeShape, (v) => {
     const it = new THREE.Group();
-    const shell = new THREE.Mesh(v === 'simple' ? new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2) : mushroomCap(v), mushroomPaint(color));
+    const shell = new THREE.Mesh(v === 'simple' ? new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2) : mushroomCap(v), mushroomPaint(color, v));
     shell.castShadow = true;
     it.add(shell, v === 'simple' ? new THREE.Mesh(mushroomSpots(), paint(0xffffff, 0.5, 0, 0.3)) : mushroomGills(v));
     return it;
@@ -393,8 +402,6 @@ export function createStars(version: Detail = 'simple'): THREE.Group {
   const gold = new THREE.MeshBasicMaterial({ color: 0xffe14d });
   const plain = new THREE.OctahedronGeometry(1);
   const pointed = starShape();
-  // Lit, so their raised middles show.
-  const shiny = paint(0xffd23f, 0.3, 0.2, 0.75);
   for (let i = 0; i < 5; i++) {
     const angle = (i / 5) * Math.PI * 2;
     const star = new THREE.Mesh(plain, gold);
@@ -406,7 +413,7 @@ export function createStars(version: Detail = 'simple'): THREE.Group {
   const detail = (v: Detail) => {
     for (const star of group.children as THREE.Mesh[]) {
       star.geometry = v === 'simple' ? plain : pointed;
-      star.material = v === 'simple' ? gold : shiny;
+      star.material = v === 'simple' ? gold : clayMaterial(); // Lit, so their raised middles show.
       if (v === 'simple') star.scale.set(0.06, 0.1, 0.06);
       else star.scale.setScalar(0.085);
     }
@@ -681,7 +688,7 @@ export function createUfo(version: Detail = 'simple'): UfoModel {
     const it = new THREE.Group();
     it.add(new THREE.Mesh(clayShape('ufo', v, saucerHull, 0.8), clayMaterial()));
     // Glass, so you can see who's flying it.
-    const dome = new THREE.Mesh(domeShape(v === 'full'), new THREE.MeshStandardMaterial({ color: 0x9ff0ff, roughness: 0.04, metalness: 0.15, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false }));
+    const dome = new THREE.Mesh(domeShape(v === 'full'), domeGlass());
     dome.position.y = 1.5;
     dome.scale.set(3.5, 2.25, 3.5);
     it.add(dome);
@@ -1504,19 +1511,14 @@ export function createDiscoBall(version: Detail = 'simple'): DiscoBallModel {
   const mirror = new THREE.MeshStandardMaterial({
     color: 0xd8dde6, roughness: 0.12, metalness: 1, flatShading: true, emissive: 0x332244, fog: false,
   });
-  // The same mirrors, but for tiles that are modeled.
-  const tiled = mirror.clone();
-  tiled.flatShading = false;
-  /** Seen from right across the map, so the fog leaves it alone. */
-  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, fog: false });
   const globe = versionsOf(spin, (v) => {
     if (v === 'simple') return new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror);
     const it = new THREE.Group();
-    it.add(new THREE.Mesh(mirrorTiles(v === 'full'), tiled), new THREE.Mesh(clayShape('mirror core', v, mirrorCore), steel));
+    it.add(new THREE.Mesh(mirrorTiles(v === 'full'), mirrorLook()), new THREE.Mesh(clayShape('mirror core', v, mirrorCore), mirrorSteel()));
     return it;
   });
   const chain = versionsOf(group, (v) => {
-    if (v !== 'simple') return new THREE.Mesh(clayShape('mirror chain', v, mirrorChain), steel);
+    if (v !== 'simple') return new THREE.Mesh(clayShape('mirror chain', v, mirrorChain), mirrorSteel());
     const plain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
     plain.scale.set(0.25, 14, 0.25);
     plain.position.y = 6 + 7;
@@ -1553,7 +1555,7 @@ export function createDiscoBall(version: Detail = 'simple'): DiscoBallModel {
         (mesh.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.08 * beat;
       });
       mirror.emissive.setHSL((time * 0.15) % 1, 0.8, 0.04 + 0.08 * beat);
-      tiled.emissive.copy(mirror.emissive);
+      mirrorLook().emissive.copy(mirror.emissive);
     },
   };
 }

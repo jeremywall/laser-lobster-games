@@ -342,9 +342,9 @@ export const mushroomStem = (version: Detail): THREE.Mesh => meshOf('stem', vers
 });
 
 const capShapes: Partial<Record<Detail, THREE.BufferGeometry>> = {};
-/** A mushroom's cap, 1 across and 1 high, with a rolled rim: its color comes from its paint. */
+/** A mushroom's cap, 1 across and 1 high, with a rolled rim: its color and glow come from its paint. */
 export function mushroomCap(version: Detail): THREE.BufferGeometry {
-  return (capShapes[version] ??= new Clay(version, 0.9).turn(coat(0xffffff), [
+  return (capShapes[version] ??= new Clay(version, 0.9).turn(of('skin', 0xffffff, 0.45), [
     [0.9, 0.07, 0.02], [0.955, -0.045, 0.04], [1.0, 0.02, 0.05], [0.985, 0.2, 0.08], [0.9, 0.44, 0.14], [0.72, 0.69, 0.16], [0.46, 0.89, 0.14], [0.2, 0.985, 0.08], [0, 1],
   ], [0, 0, 0], [0, 0, 0], version === 'full' ? 48 : 24).build().shape);
 }
