@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { stuffCode } from './cladding.ts';
+import type { Fineness } from './bumps.ts';
 import { bumpsAt } from './detail.ts';
+import { drawnAt } from './drape.ts';
 import type { Detail } from './detail.ts';
 import { face, surfaceMaterial } from './facing.ts';
 import { bushTop, BUSH_HEAP, hedgeTop, PINE_TIERS, ROUND_TOP } from './foliage.ts';
@@ -165,6 +167,16 @@ function seenThroughFog(material: THREE.MeshStandardMaterial): THREE.MeshStandar
   material.customProgramCacheKey = () => `${key}/hill`;
   return material;
 }
+/**
+ * Change these to tune how foundations look: their color, how dark the gaps are, how far out past the walls they go, how
+ * far each stone or board stands out from that, and how wide and high those are. A hut's boards go all the way down.
+ */
+const FOUNDATION = {
+  cabin: { color: 0x98938a, gaps: 0.45, out: 0.16, stands: 0.04, wide: 0.62, high: 0.3, piece: 'footStone', step: 'cabinStep' },
+  hut: { color: 0xa67c50, gaps: 0.4, out: 0.13, stands: 0.03, wide: 0.42, high: 9, piece: 'footBoard', step: 'hutStep' },
+} as const;
+/** How wide the gaps between them are. */
+const GAP = 0.03;
 const chunkOf = (x: number, z: number) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
 /** Splits things up by the chunk they're in. */
 function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T[][] {
@@ -550,6 +562,13 @@ export interface World {
   bump(x: number, z: number): number;
   /** The most it could be drawn above it round there, for keeping flat things clear of it. */
   bumpMost(x: number, z: number): number;
+  /**
+   * The most it's drawn above it right there, wherever you stand, so something laid along the ground once
+   * stays on top as you come closer. It counts how coarsely a hill's folds are drawn too, not only the rough ground.
+   */
+  over(x: number, z: number): number;
+  /** How finely the ground's drawn now. Anything laid along it with `over` goes by this, so it needs laying again when it changes. */
+  readonly fineness: Fineness | null;
   update(time: number): void;
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
   environment(renderer: THREE.WebGLRenderer): THREE.Texture;
@@ -615,6 +634,8 @@ export function createWorld(arena: Arena, rung: number): World {
   /** The ground on a map with hills: the plain mesh, which is all there is at Low, and the one with fine detail on the big hills. */
   let plainGround: THREE.Mesh | null = null;
   let hillside: Hillside | null = null;
+  /** How far the plain mesh is above the real ground, in the folds its corners are too far apart to follow. */
+  let plainOver = (_x: number, _z: number): number => 0;
   let makeHillside: (() => Hillside) | null = null;
   /**
    * The ground on a map with hills: raised over them, with its corners colored so a big hill reads from
@@ -624,6 +645,8 @@ export function createWorld(arena: Arena, rung: number): World {
   const hilly = (geometry: THREE.BufferGeometry, surface: SurfaceName, base: number, repeat: number, wide: number) => {
     raised(geometry);
     const [position, normal] = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
+    const drawn = drawnAt(geometry);
+    plainOver = (x, z) => Math.max(0, drawn(x, z) - height(x, z));
     const earth = new THREE.Color(HILL_LOOK.earth[arena.kind === 'forest' ? 'forest' : 'island']);
     const under = new THREE.Color(base);
     earth.setRGB(earth.r / under.r, earth.g / under.g, earth.b / under.b);
@@ -786,7 +809,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const stampColor = new THREE.Color();
   const stamps = new Map<string, Stamp>();
   /** Things that cast a shadow of their own: the ones that take a simple thing's place. */
-  const CASTS = /^(crate|fence|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls)$/;
+  const CASTS = /^(crate|fence|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard)$/;
   const stampOf = (name: Prop3D): Stamp => {
     let stamp = stamps.get(name);
     if (!stamp) {
@@ -926,6 +949,7 @@ export function createWorld(arena: Arena, rung: number): World {
           wall.userData.owner = owner;
           return wall;
         })));
+        drawFoundation(b);
         put('cabinWalls', mx, 0, mz);
         put('cabinRoof', mx, 0, mz);
         roofs.setColor(0x4a5a46);
@@ -941,6 +965,7 @@ export function createWorld(arena: Arena, rung: number): World {
         roofs.pyramid(x0 - ROOFS.hut!.overhang, x1 + ROOFS.hut!.overhang, z0 - ROOFS.hut!.overhang, z1 + ROOFS.hut!.overhang, h, h + ROOFS.hut!.rise, 1.2);
         plain.setColor(0x4a3423);
         plain.box(mx - 0.7, mx + 0.7, 0, 2.2, z0 - 0.08, z1 + 0.08);
+        drawFoundation(b);
         put('hutTrim', mx, 0, mz);
         break;
       }
@@ -1028,6 +1053,60 @@ export function createWorld(arena: Arena, rung: number): World {
         standIn(mx, mz, () => logs.push(shaded(unindexed(shape), 0x6e4a2e, 0.12)));
         put('log', mx, 0, mz, alongX ? 0 : Math.PI / 2);
         break;
+      }
+    }
+  }
+
+  /**
+   * What a hut or a cabin stands on: courses of stone under a cabin and boards under a hut, down to a bit under
+   * the ground all the way round (see `Box`), and a step on the ground at each door. On flat ground there's only the step.
+   */
+  function drawFoundation(b: Box) {
+    const { x0, x1, z0, z1 } = b;
+    const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const look = b.look === 'cabin' ? FOUNDATION.cabin : FOUNDATION.hut;
+    /** The ground from up here, where the walls start. */
+    const under = (x: number, z: number) => height(x, z) - lift;
+    for (const s of [-1, 1]) {
+      const [out, wide] = [s > 0 ? z1 + 0.5 : z0 - 0.5, 0.8];
+      put(look.step, mx, Math.min(0, Math.max(under(mx - wide, out), under(mx, out), under(mx + wide, out))), s > 0 ? z1 : z0, s > 0 ? 0 : Math.PI);
+    }
+    if (b.foot === undefined) return;
+    const [w0, w1, d0, d1] = [x0 - look.out, x1 + look.out, z0 - look.out, z1 + look.out];
+    const faces = b.look === 'cabin' ? plain : wood;
+    const tile = 2;
+    let n = b.tint;
+    faces.setColor(look.color, look.gaps);
+    faces.top(w0, w1, 0, d0, d1, tile);
+    for (const [cx, cz, ax, az, long, yaw] of [
+      [w0, d1, 1, 0, w1 - w0, 0], [w1, d0, -1, 0, w1 - w0, Math.PI], [w1, d1, 0, -1, d1 - d0, Math.PI / 2], [w0, d0, 0, 1, d1 - d0, -Math.PI / 2],
+    ] as const) {
+      /** A spot `along` this side, `y` up and `out` from its face. */
+      const at = (along: number, y: number, out = 0) => [cx + ax * along + Math.sin(yaw) * out, y, cz + az * along + Math.cos(yaw) * out];
+      const bottom = (along: number) => Math.min(0, under(cx + ax * along, cz + az * along) - FOOT_DEEP);
+      // The whole face first, dark, for the gaps between the stones or boards to show.
+      const pieces = Math.ceil(long / 0.5);
+      faces.setColor(look.color, look.gaps);
+      for (let i = 0; i < pieces; i++) {
+        const [from, to] = [(i / pieces) * long, ((i + 1) / pieces) * long];
+        faces.quad([at(from, bottom(from)), at(to, bottom(to)), at(to, 0), at(from, 0)], (to - from) / tile, -bottom(from) / tile);
+      }
+      const across = Math.round(long / look.wide);
+      for (let row = 0; -row * look.high > b.foot! - lift; row++) {
+        const top = -row * look.high;
+        // Every other course starts with half a stone.
+        const half = row % 2 ? 0.5 : 0;
+        for (let i = 0; i < across + half * 2; i++) {
+          const [from, to] = [Math.max(0, ((i - half) / across) * long) + GAP / 2, Math.min(long, ((i + 1 - half) / across) * long) - GAP / 2];
+          const [low, next] = [Math.max(top - look.high + GAP, bottom(from)), Math.max(top - look.high + GAP, bottom(to))];
+          const shade = 0.84 + (((n++) * 0.618034) % 1) * 0.3;
+          if (Math.min(low, next) >= top) continue;
+          const up = [Math.min(low, top), Math.min(next, top)] as const;
+          const middle = at((from + to) / 2, (top + Math.min(...up)) / 2, look.stands);
+          faces.setColor(look.color, shade);
+          standIn(mx, mz, () => faces.quad([at(from, up[0], look.stands), at(to, up[1], look.stands), at(to, top, look.stands), at(from, top, look.stands)], (to - from) / tile, (top - up[0]) / tile));
+          put(look.piece, middle[0]!, middle[1]!, middle[2]!, yaw, look.color, shade, [to - from, top - Math.min(...up), 1]);
+        }
       }
     }
   }
@@ -1686,6 +1765,11 @@ export function createWorld(arena: Arena, rung: number): World {
     },
     bump: (x, z) => hillside?.bump(x, z) ?? 0,
     bumpMost: (x, z) => hillside?.most(x, z) ?? 0,
+    // Never both: the bumps have sunk away before the ground's drawn as coarsely as the plain mesh.
+    over: (x, z) => Math.max(plainOver(x, z), hillside?.mostNear(x, z) ?? 0),
+    get fineness() {
+      return bumpsAt(now);
+    },
     follow(x, z, y = 0, camera) {
       squares?.follow(now, x, y, z);
       hillside?.follow(x, y, z, camera);
