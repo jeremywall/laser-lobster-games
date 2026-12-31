@@ -37,9 +37,9 @@ export interface Recipe {
   draw(spot: Spot, u: number, v: number, noise: Noise): void;
   /** Whether it has a grain, which runs the longest way along each bit of a model. */
   grain?: boolean;
-  /** How metal its bare metal is. What isn't metal at all has none. */
+  /** How metal its bare metal is, if it's metal all through. */
   metal?: number;
-  /** Whether its bare metal shows as steel under a coat of paint, not in the coat's own color. */
+  /** Whether its bare metal is steel, showing through a coat of paint. The rest of it is as metal as its coat says. */
   painted?: boolean;
   /** A soft shine round its edges, as fuzzy cloth has, 0 to 1. Only at High. */
   sheen?: number;
@@ -69,19 +69,19 @@ function weave(u: number, v: number, n: number): number {
 const scratches = (n: Noise, seed: number) => step(0.8, 0.95, n.soft(5, 170, seed)) * step(0.42, 0.7, n.soft(6, 9, seed + 1));
 
 const RECIPES = {
-  /** Smooth, with faint pores and a few freckles. */
+  /** Smooth and a little soft, with faint pores, pinker in places, and a few freckles. */
   skin: {
-    wide: 0.16, deep: 0.006, sheen: 0.18,
+    wide: 0.16, deep: 0.0022, sheen: 0.18,
     draw(s, _u, _v, n) {
-      const pores = n.cells(46);
+      const pores = n.soft(120, 120, 3);
       const blotch = n.soft(7) - 0.5;
-      const freckle = step(0.75, 0.9, n.soft(34, 34, 5)) * step(0.45, 0.75, n.soft(5, 5, 6));
-      s.high = 0.6 + 0.25 * (n.soft(12) - 0.5) - 0.22 * step(0.6, 1, pores);
-      shade(s, 1 + 0.06 * blotch);
+      const freckle = step(0.78, 0.92, n.soft(34, 34, 5)) * step(0.45, 0.75, n.soft(5, 5, 6));
+      s.high = 0.5 + 0.35 * (n.soft(9, 9, 2) - 0.5) + 0.22 * (pores - 0.5);
+      shade(s, 1 + 0.05 * blotch);
       s.red *= 1 + 0.05 * blotch;
-      s.green *= 1 - 0.13 * freckle;
+      s.green *= 1 - 0.14 * freckle;
       s.blue *= 1 - 0.2 * freckle;
-      s.rough = 1 + 0.35 * (n.soft(9, 9, 2) - 0.5) + 0.12 * pores;
+      s.rough = 0.92 + 0.35 * (n.soft(11, 11, 4) - 0.5) + 0.12 * pores;
     },
   },
   /** Woven cotton, a little crumpled: shirts, trousers and sleeves. */
@@ -90,8 +90,8 @@ const RECIPES = {
     draw(s, u, v, n) {
       const thread = weave(u, v, 46);
       const crumple = 0.65 * n.soft(5, 7) + 0.35 * n.soft(13, 11, 2);
-      s.high = 0.7 * crumple + 0.17 * thread + 0.05 * n.soft(46, 46, 3);
-      shade(s, 0.89 + 0.14 * thread + 0.12 * (n.soft(4, 6, 4) - 0.5) + 0.14 * (n.soft(46, 6, 5) - 0.5));
+      s.high = 0.7 * crumple + 0.11 * thread + 0.05 * n.soft(46, 46, 3);
+      shade(s, 0.89 + 0.1 * thread + 0.12 * (n.soft(4, 6, 4) - 0.5) + 0.14 * (n.soft(46, 6, 5) - 0.5));
       s.rough = 1.06 + 0.1 * (n.soft(10) - 0.5);
     },
   },
@@ -109,7 +109,7 @@ const RECIPES = {
       const stitch = step(0.09, 0.03, puff) * step(-0.2, 0.25, Math.sin(near * 6 * TAU));
       const thread = weave(u, v, 58);
       s.high = 0.82 * pad + 0.09 * (n.soft(16) - 0.5) * pad + 0.05 * thread + 0.24 * stitch;
-      shade(s, (0.8 + 0.2 * step(0, 0.35, puff)) * (0.95 + 0.09 * thread) + 0.3 * stitch);
+      shade(s, (0.86 + 0.14 * step(0, 0.35, puff)) * (0.95 + 0.09 * thread) + 0.3 * stitch);
       s.rough = 0.98 + 0.14 * (n.soft(8) - 0.5) + 0.12 * (1 - pad);
     },
   },
@@ -119,8 +119,8 @@ const RECIPES = {
     draw(s, u, v, n) {
       const thread = weave(u, v, 30);
       const slub = n.soft(30, 5, 2) + n.soft(5, 30, 3) - 1;
-      s.high = 0.36 * thread + 0.42 * n.soft(5) + 0.14 * slub + 0.06;
-      shade(s, 0.8 + 0.23 * thread + 0.2 * slub + 0.2 * (n.soft(6, 6, 4) - 0.5));
+      s.high = 0.28 * thread + 0.46 * n.soft(5) + 0.14 * slub + 0.06;
+      shade(s, 0.84 + 0.17 * thread + 0.2 * slub + 0.2 * (n.soft(6, 6, 4) - 0.5));
       s.rough = 1.1 + 0.08 * slub;
     },
   },
@@ -160,7 +160,7 @@ const RECIPES = {
   },
   /** Dull black grip, dimpled, and rubbed smooth where it's held. */
   rubber: {
-    wide: 0.09, deep: 0.026, worn: 0.8, wornPale: 1.5, wornRough: 0.55,
+    wide: 0.066, deep: 0.024, worn: 0.8, wornPale: 1.5, wornRough: 0.55,
     draw(s, u, v, n) {
       const [x, y] = [u * 18, v * 18 + (Math.floor(u * 18) % 2) * 0.5];
       const dot = step(0.44, 0.2, Math.hypot((x % 1) - 0.5, (y % 1) - 0.5));
@@ -193,16 +193,29 @@ const RECIPES = {
       s.metal = 1 - 0.55 * grime;
     },
   },
+  /** Dark gunmetal, finely grained, with bright steel showing where its edges are rubbed: the bodies of guns. */
+  gunmetal: {
+    wide: 0.15, deep: 0.004, grain: true, painted: true, worn: 0.85,
+    draw(s, _u, _v, n) {
+      const grit = 0.6 * n.soft(70) + 0.4 * n.soft(120, 120, 2);
+      const scratch = scratches(n, 5);
+      const smudge = n.soft(6, 5, 3);
+      s.high = 0.5 + 0.35 * (grit - 0.5) + 0.12 * (n.soft(7, 40, 6) - 0.5) - 0.25 * scratch;
+      shade(s, 0.92 + 0.22 * (grit - 0.5) + 0.26 * (smudge - 0.5));
+      s.rough = 0.8 + 0.4 * smudge + 0.25 * (grit - 0.5);
+      s.metal = 0.22 * scratch;
+    },
+  },
   /** Painted metal, chipped down to steel in places, and most at its edges: tanks and tubes. */
   paint: {
-    wide: 0.24, deep: 0.008, metal: 1, painted: true, worn: 1, wornPale: 1, wornRough: 0.8,
+    wide: 0.24, deep: 0.008, painted: true, worn: 1,
     draw(s, _u, _v, n) {
-      const chip = step(0.735, 0.76, n.soft(9) * 0.62 + n.soft(30, 30, 2) * 0.38);
+      const chip = step(0.785, 0.805, n.soft(9) * 0.62 + n.soft(30, 30, 2) * 0.38);
       const peel = n.soft(34, 34, 4);
       const scratch = scratches(n, 11);
       s.high = 0.68 + 0.12 * (peel - 0.5) - 0.5 * chip - 0.1 * scratch;
       shade(s, 1 + 0.1 * (n.soft(4, 4, 6) - 0.5) + 0.12 * scratch);
-      s.rough = chip > 0.5 ? 0.6 : 0.78 + 0.34 * n.soft(6, 6, 5) + 0.3 * scratch;
+      s.rough = 0.78 + 0.34 * n.soft(6, 6, 5) + 0.3 * scratch;
       s.metal = chip;
     },
   },
@@ -297,25 +310,40 @@ function hash(x: number, y: number, seed: number): number {
 /** Noise for every pixel of a picture `size` across, worked out once for each kind and kept while the library's being made. */
 class Fields implements Noise {
   private made = new Map<number, Float32Array>();
-  /** Which pixel is being drawn. */
-  at = 0;
+  private keys: number[] = [];
+  private order: Float32Array[] = [];
+  /** Which pixel is being drawn, and how many times it's asked for noise. */
+  private at = 0;
+  private turn = 0;
   private size: number;
   constructor(size: number) {
     this.size = size;
   }
 
+  /** Starts the next pixel. */
+  next(at: number): void {
+    this.at = at;
+    this.turn = 0;
+  }
+
   soft(across: number, along = across, seed = 0): number {
     const key = (across * 512 + along) * 64 + seed;
-    return (this.made.get(key) ?? this.keep(key, this.blotches(across, along, seed)))[this.at]!;
+    const turn = this.turn++;
+    return (this.keys[turn] === key ? this.order[turn]! : this.find(turn, key, () => this.blotches(across, along, seed)))[this.at]!;
   }
 
   cells(across: number, seed = 0): number {
     const key = -(across * 64 + seed + 1);
-    return (this.made.get(key) ?? this.keep(key, this.pebbles(across, seed)))[this.at]!;
+    const turn = this.turn++;
+    return (this.keys[turn] === key ? this.order[turn]! : this.find(turn, key, () => this.pebbles(across, seed)))[this.at]!;
   }
 
-  private keep(key: number, field: Float32Array): Float32Array {
-    this.made.set(key, field);
+  /** Every pixel asks for the same noise in the same order, so after the first one it's always the one it was last time. */
+  private find(turn: number, key: number, make: () => Float32Array): Float32Array {
+    let field = this.made.get(key);
+    if (!field) this.made.set(key, field = make());
+    this.keys[turn] = key;
+    this.order[turn] = field;
     return field;
   }
 
@@ -338,7 +366,7 @@ class Fields implements Noise {
       const t = s - Math.floor(s);
       const k = t * t * (3 - 2 * t);
       for (let x = 0; x < size; x++) {
-        const [l, r, m] = [left[x]!, right[x]!, mix[x]!];
+        const l = left[x]!, r = right[x]!, m = mix[x]!;
         const top = grid[a + l]! + (grid[a + r]! - grid[a + l]!) * m;
         const low = grid[b + l]! + (grid[b + r]! - grid[b + l]!) * m;
         out[y * size + x] = top + (low - top) * k;
@@ -380,60 +408,70 @@ class Fields implements Noise {
 function blurred(from: Float32Array, size: number, reach: number): Float32Array {
   const across = new Float32Array(size * size);
   const out = new Float32Array(size * size);
-  const wide = reach * 2 + 1;
-  const pass = (a: Float32Array, b: Float32Array, next: number, line: number) => {
-    for (let j = 0; j < size; j++) {
-      let sum = 0;
-      for (let i = -reach; i <= reach; i++) sum += a[j * line + ((i + size) % size) * next]!;
-      for (let i = 0; i < size; i++) {
-        b[j * line + i * next] = sum / wide;
-        sum += a[j * line + ((i + reach + 1) % size) * next]! - a[j * line + ((i - reach + size) % size) * next]!;
-      }
+  const share = 1 / (reach * 2 + 1);
+  for (let y = 0; y < size; y++) {
+    const row = y * size;
+    let sum = 0;
+    for (let i = -reach; i <= reach; i++) sum += from[row + ((i + size) % size)]!;
+    for (let x = 0; x < size; x++) {
+      across[row + x] = sum * share;
+      sum += from[row + ((x + reach + 1) % size)]! - from[row + ((x - reach + size) % size)]!;
     }
-  };
-  pass(from, across, 1, size);
-  pass(across, out, size, 1);
+  }
+  // Then down, a whole row at a time.
+  const sums = new Float64Array(size);
+  for (let i = -reach; i <= reach; i++) for (let x = 0; x < size; x++) sums[x]! += across[((i + size) % size) * size + x]!;
+  for (let y = 0; y < size; y++) {
+    const [row, next, last] = [y * size, ((y + reach + 1) % size) * size, ((y - reach + size) % size) * size];
+    for (let x = 0; x < size; x++) {
+      out[row + x] = sums[x]! * share;
+      sums[x]! += across[next + x]! - across[last + x]!;
+    }
+  }
   return out;
 }
 
-const byte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
-
-/** How a surface leans at a pixel, from its height: across and along, as the relief picture keeps them. */
-export function leanAt(height: Float32Array, size: number, deep: number, x: number, y: number): [number, number] {
-  const at = (i: number, j: number) => height[((j + size) % size) * size + ((i + size) % size)]!;
-  const across = (at(x - 1, y) - at(x + 1, y)) * 0.5 * size * deep;
-  const along = (at(x, y - 1) - at(x, y + 1)) * 0.5 * size * deep;
-  const long = Math.hypot(across, along, 1);
-  return [byte(128 + (across / long) * 127), byte(128 + (along / long) * 127)];
-}
+const byte = (n: number) => (n <= 0 ? 0 : n >= 255 ? 255 : (n + 0.5) | 0);
 
 function draw(recipe: Recipe, size: number, noise: Fields): Pictures {
   const count = size * size;
   const [tint, relief, height] = [new Uint8Array(count * 4), new Uint8Array(count * 4), new Float32Array(count)];
+  const colors = new Float32Array(count * 3);
+  let bright = 0;
   const spot: Spot = { high: 0, red: 1, green: 1, blue: 1, rough: 1, metal: 0 };
   for (let i = 0; i < count; i++) {
-    noise.at = i;
+    noise.next(i);
     spot.high = 0;
     spot.red = spot.green = spot.blue = spot.rough = 1;
     spot.metal = 0;
     recipe.draw(spot, (i % size) / size, Math.floor(i / size) / size, noise);
     height[i] = spot.high;
-    tint[i * 4] = byte(spot.red * 128);
-    tint[i * 4 + 1] = byte(spot.green * 128);
-    tint[i * 4 + 2] = byte(spot.blue * 128);
+    colors[i * 3] = spot.red;
+    colors[i * 3 + 1] = spot.green;
+    colors[i * 3 + 2] = spot.blue;
+    bright += (spot.red + spot.green + spot.blue) / 3;
     relief[i * 4 + 2] = byte(spot.rough * 128);
     relief[i * 4 + 3] = byte(spot.metal * 255);
   }
+  // On the whole it's as bright as its coat, so nobody's color changes.
+  const even = (count / bright) * 128;
+  for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) tint[i * 4 + k] = byte(colors[i * 3 + k]! * even);
   // Creases: how far each spot is below what's round it.
   const round = blurred(height, size, Math.max(1, Math.round(size / 40)));
   const strength = Math.min(2.6, 60 * recipe.deep);
+  const slope = 0.5 * size * recipe.deep;
   for (let y = 0; y < size; y++) {
+    const [row, up, down] = [y * size, ((y + size - 1) % size) * size, ((y + 1) % size) * size];
     for (let x = 0; x < size; x++) {
-      const i = y * size + x;
-      tint[i * 4 + 3] = byte(255 * (1 - Math.min(0.75, strength * Math.max(0, round[i]! - height[i]!))));
-      const [across, along] = leanAt(height, size, recipe.deep, x, y);
-      relief[i * 4] = across;
-      relief[i * 4 + 1] = along;
+      const i = row + x;
+      const sunk = strength * Math.max(0, round[i]! - height[i]!);
+      tint[i * 4 + 3] = byte(255 * (1 - Math.min(0.75, sunk)));
+      // The relief: which way it leans, from its height on either side.
+      const across = (height[row + (x === 0 ? size - 1 : x - 1)]! - height[row + (x === size - 1 ? 0 : x + 1)]!) * slope;
+      const along = (height[up + x]! - height[down + x]!) * slope;
+      const long = Math.sqrt(across * across + along * along + 1);
+      relief[i * 4] = byte(128 + (across / long) * 127);
+      relief[i * 4 + 1] = byte(128 + (along / long) * 127);
     }
   }
   return { tint, relief, height };

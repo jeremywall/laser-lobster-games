@@ -64,7 +64,7 @@ const wand = new THREE.TorusGeometry(0.095, 0.016, 10, 24);
 /** Bonk Royale's own weapons, from simple shapes: the simple version. */
 function simpleGun(id: WeaponId, piece: Piece): void {
   const still = piece('still');
-  const dark = of('metal', 0x2c3138, 0.38, 0.6);
+  const dark = of('gunmetal', 0x2c3138, 0.38, 0.6);
   const steel = of('metal', 0xb4bcc6, 0.22, 0.9);
   const grip = of('rubber', 0x1a1c20, 0.85);
   const orange = of('plastic', 0xff8a1f, 0.45);
@@ -73,7 +73,7 @@ function simpleGun(id: WeaponId, piece: Piece): void {
     // round its middle and a cream pad on each end.
     const rubber = of('plastic', 0xff5fa2, 0.35);
     const rib = of('plastic', 0xffd23f, 0.4);
-    const pad = of('leather', 0xfff3dc, 0.55);
+    const pad = of('felt', 0xfff3dc, 0.55);
     const turn = piece('turn');
     turn.add(rod, of('wood', 0xc98a4b, 0.6), [0, 0.28, 0], [0.026, 0.8, 0.026]);
     turn.add(rod, grip, [0, 0, 0], [0.033, 0.22, 0.033]);
@@ -188,8 +188,8 @@ function simpleGun(id: WeaponId, piece: Piece): void {
 
 // --- The detailed ones ---
 
-const DARK = of('metal', 0x2c3138, 0.36, 0.6);
-const DEEP = of('metal', 0x171a1f, 0.5, 0.5);
+const DARK = of('gunmetal', 0x2c3138, 0.36, 0.6);
+const DEEP = of('gunmetal', 0x171a1f, 0.5, 0.5);
 const STEEL = of('metal', 0xb4bcc6, 0.22, 0.9);
 const WORN = of('metal', 0x8b939d, 0.32, 0.85);
 const RUBBER = of('rubber', 0x1a1c20, 0.85);
@@ -263,7 +263,7 @@ function mallet(piece: Piece): void {
   const pink = of('plastic', 0xff5fa2, 0.32);
   const deepPink = of('plastic', 0xe0407f, 0.45);
   const rib = of('plastic', 0xffd23f, 0.38);
-  const cream = of('leather', 0xfff3dc, 0.55);
+  const cream = of('felt', 0xfff3dc, 0.55);
   // The handle: turned wood that swells at the end, wrapped in a spiral of leather where it's held.
   c.turn(wood, [[0, -0.13], [0.03, -0.125, 0.01], [0.024, -0.02, 0.04], [0.023, 0.16, 0.05], [0.027, 0.3, 0.08], [0.024, 0.5, 0.05], [0.026, 0.6], [0, 0.6]]);
   c.turn(rib, [[0, -0.172], [0.026, -0.168, 0.016], [0.044, -0.132, 0.026], [0.03, -0.1, 0.01], [0, -0.1]]);

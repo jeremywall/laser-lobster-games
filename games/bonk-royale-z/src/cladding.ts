@@ -210,7 +210,7 @@ float stuffMetal = vFinish.y;
         float worn = wear.x * smoothstep( 0.5, 0.62, edge * 0.42 + marks.r * 0.5 + ( marks.g - 0.5 ) * 0.12 ) * step( 0.01, edge );
         paler *= mix( 1.0, wear.y, worn );
         stuffRough *= mix( 1.0, wear.z, worn );
-        bare = mix( bare, 1.0, worn );
+        bare = max( bare, worn );
         if ( wear.w > 0.0 ) {
           float mud = wear.w * smoothstep( 0.02, -0.03, vRest.y - marks.b * 0.09 );
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.19, 0.115, 0.06 ), mud );
@@ -223,7 +223,7 @@ float stuffMetal = vFinish.y;
     // Metal that shows through paint is steel, whatever the paint's color.
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.54, 0.57 ), bare * look.z );
     stuffRough = mix( stuffRough, 0.34, bare * look.z );
-    stuffMetal = bare * max( vFinish.y, look.y );
+    stuffMetal = mix( bare * max( vFinish.y, look.y ), mix( vFinish.y, 1.0, bare ), look.z );
     stuffRough = clamp( stuffRough, 0.05, 1.0 );
   }
 #endif`;
