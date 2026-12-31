@@ -100,7 +100,7 @@ const BOX_TILT = 0.8;
  * neither they nor its doorsteps are buried.
  */
 export const FLOOR_ROUND = 0.75;
-/** Its foundation goes this far down into the ground, all the way round. However the ground's drawn, that's never less than this under it. */
+/** Its foundation goes this far down into the ground, all the way round. That's more than the ground's ever drawn below where it is round one, so no gap shows. */
 export const FOOT_DEEP = 0.3;
 /** How far apart the ground's looked at under one, and how far clear of the highest it stands, for what's between. */
 const FLOOR_STEP = 0.25;

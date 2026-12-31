@@ -230,3 +230,32 @@ test('foundations moved nothing: everything stands where it did before there wer
   };
   for (const kind of ['island', 'forest'] as const) for (const seed of [5, 77, 1234] as const) assert.equal(where(maps.find((a) => a.kind === kind && a.seed === seed)!), before[kind][seed], `${kind} ${seed}`);
 });
+
+test('every stone and board is drawn once wherever you stand, even on a building across two squares', () => {
+  for (const kind of ['island', 'forest'] as const) {
+    const a = maps.find((m) => m.kind === kind && m.seed === 5)!;
+    const [low, high] = [createWorld(a, LEVELS.low), createWorld(a, LEVELS.high)];
+    /** How many triangles are drawn of everything merged into chunks. */
+    const merged = (world: typeof low) => {
+      let count = 0;
+      world.group.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.runs) count += Math.min(o.geometry.getAttribute('position').count, o.geometry.drawRange.count) / 3; });
+      return count;
+    };
+    const name = kind === 'island' ? 'footBoard' : 'footStone';
+    const all = merged(low);
+    for (const b of homes(a).filter((o) => o.foot !== undefined)) {
+      high.follow(b.x0, b.z0, b.y);
+      let [pieces, crates] = [0, 0];
+      high.group.traverseVisible((o) => {
+        if (!(o instanceof THREE.InstancedMesh)) return;
+        if (o.name === name) pieces += o.count;
+        if (o.name === 'crate') crates += o.count;
+      });
+      assert.ok(pieces > 0);
+      // Each takes the place of one flat piece, two triangles, and each crate of a box's ten.
+      assert.equal(all - merged(high), pieces * 2 + crates * 10, `${kind}: ${pieces} pieces and ${crates} crates`);
+    }
+    disposeAll(low.group);
+    disposeAll(high.group);
+  }
+});

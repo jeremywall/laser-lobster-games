@@ -1063,7 +1063,7 @@ export function createWorld(arena: Arena, rung: number): World {
    */
   function drawFoundation(b: Box) {
     const { x0, x1, z0, z1 } = b;
-    const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const mx = (x0 + x1) / 2;
     const look = b.look === 'cabin' ? FOUNDATION.cabin : FOUNDATION.hut;
     /** The ground from up here, where the walls start. */
     const under = (x: number, z: number) => height(x, z) - lift;
@@ -1104,7 +1104,8 @@ export function createWorld(arena: Arena, rung: number): World {
           const up = [Math.min(low, top), Math.min(next, top)] as const;
           const middle = at((from + to) / 2, (top + Math.min(...up)) / 2, look.stands);
           faces.setColor(look.color, shade);
-          standIn(mx, mz, () => faces.quad([at(from, up[0], look.stands), at(to, up[1], look.stands), at(to, top, look.stands), at(from, top, look.stands)], (to - from) / tile, (top - up[0]) / tile));
+          // By where the piece is, not the building: one across two squares is in both.
+          standIn(middle[0]!, middle[2]!, () => faces.quad([at(from, up[0], look.stands), at(to, up[1], look.stands), at(to, top, look.stands), at(from, top, look.stands)], (to - from) / tile, (top - up[0]) / tile));
           put(look.piece, middle[0]!, middle[1]!, middle[2]!, yaw, look.color, shade, [to - from, top - Math.min(...up), 1]);
         }
       }
