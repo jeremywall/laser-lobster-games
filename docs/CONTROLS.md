@@ -25,6 +25,7 @@ The games players see first:
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
 - [Dodgeball](#dodgeball)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
+- [Kitty Catwalk](#kitty-catwalk)
 - [Laser Dodge](#laser-dodge)
 - [Paint Party](#paint-party)
 - [Road Rascals](#road-rascals)
@@ -40,7 +41,6 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Grandma's Purse](#grandmas-purse)
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
-- [Kitty Catwalk](#kitty-catwalk)
 - [Lawn Time Ago](#lawn-time-ago)
 - [Paper Pilots](#paper-pilots)
 - [Reverse Zoo](#reverse-zoo)
@@ -204,6 +204,24 @@ From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`.
 | Walk forward and back | ↑ and ↓, or W and S | Left stick up and down, or d-pad ↑ and ↓ | Drag anywhere (a joystick appears under your finger or pointer), up and down |
 | Turn | ← and →, or A and D | Left stick or right stick side to side, or d-pad ← and → | The same joystick, side to side (gentle near the middle) |
 | Make your lantern glow | Space or Enter | ✕ (A) | Glow! button |
+
+## Kitty Catwalk
+
+From `src/controls.ts`, `src/gamepad.ts`, `src/focus.ts`, `src/mystery.ts` and
+`src/contestScreen.ts`. Everything is a button on screen, so touch and the mouse press them directly. Keys and controllers
+move a blue ring from one to the next, which shows once you use them. In Mystery Makeover, after your first pick for a part,
+your next part comes up by itself, and after the last one the ring goes to Done!. In a Style Contest you stay on a part until
+you move on, and Done! is a Next button until everything's on.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Look through the items | Arrows or WASD (held, they repeat) | D-pad or left stick (held, it repeats) | Just look: they're all on screen |
+| Try an item on (you can change it until you're done) | Enter or Space | ✕ (A) | Tap or click its picture |
+| Go to another part | Q and E, or up to the row of parts, then left and right | L1 (LB) and R1 (RB), or up to the row of parts | Tap or click the part |
+| Say you're done (once all your parts have something on) | Down to Done!, then Enter or Space | Down to Done!, then ✕ (A) | Done! button |
+| Style Contest: go to the next empty part | Down to Next, then Enter or Space | Down to Next, then ✕ (A) | Next button |
+| Style Contest: change your cat's fur | Q or E to 🎨, then choose like an item | L1 (LB) or R1 (RB) to 🎨, then choose like an item | Tap or click 🎨, then a picture |
+| Style Contest: vote for a cat (you can change it until the votes are in) | Arrows or WASD to look at each one, then Enter or Space | D-pad or left stick, then ✕ (A) | Tap or click its picture |
 
 ## Laser Dodge
 
@@ -416,24 +434,6 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
-
-## Kitty Catwalk
-
-Test tools only for now. From `src/controls.ts`, `src/gamepad.ts`, `src/focus.ts`, `src/mystery.ts` and
-`src/contestScreen.ts`. Everything is a button on screen, so touch and the mouse press them directly. Keys and controllers
-move a blue ring from one to the next, which shows once you use them. In Mystery Makeover, after your first pick for a part,
-your next part comes up by itself, and after the last one the ring goes to Done!. In a Style Contest you stay on a part until
-you move on, and Done! is a Next button until everything's on.
-
-| Action | Keyboard | Controller | Touch / mouse |
-|---|---|---|---|
-| Look through the items | Arrows or WASD (held, they repeat) | D-pad or left stick (held, it repeats) | Just look: they're all on screen |
-| Try an item on (you can change it until you're done) | Enter or Space | ✕ (A) | Tap or click its picture |
-| Go to another part | Q and E, or up to the row of parts, then left and right | L1 (LB) and R1 (RB), or up to the row of parts | Tap or click the part |
-| Say you're done (once all your parts have something on) | Down to Done!, then Enter or Space | Down to Done!, then ✕ (A) | Done! button |
-| Style Contest: go to the next empty part | Down to Next, then Enter or Space | Down to Next, then ✕ (A) | Next button |
-| Style Contest: change your cat's fur | Q or E to 🎨, then choose like an item | L1 (LB) or R1 (RB) to 🎨, then choose like an item | Tap or click 🎨, then a picture |
-| Style Contest: vote for a cat (you can change it until the votes are in) | Arrows or WASD to look at each one, then Enter or Space | D-pad or left stick, then ✕ (A) | Tap or click its picture |
 
 ## Lawn Time Ago
 
