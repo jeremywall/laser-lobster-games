@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CRATE_SIZE } from './disguise.ts';
 import { bevelBox, Clay, coat, surface } from './sculpt.ts';
 import type { Coat, Sculpture } from './sculpt.ts';
@@ -105,14 +105,16 @@ function onWall(c: Clay, x0: number, z0: number, yaw: number) {
     block(paint: Coat, spot: Vec, size: Vec, [tx, ty, tz]: Vec = [0, 0, 0], bevel?: number) {
       c.block(paint, at(spot), size, [tx, yaw + ty, tz], bevel);
     },
+    /** A plain box, for what's too thin to see its edges. */
+    box(paint: Coat, spot: Vec, size: Vec) {
+      c.add(new THREE.BoxGeometry(...size), paint, at(spot), [1, 1, 1], [0, yaw, 0]);
+    },
     ball(paint: Coat, spot: Vec, size: Vec) {
       c.ball(paint, at(spot), size, [0, yaw, 0]);
     },
     /** A round rod: `lie` 'x' along the wall, 'y' up it or 'z' out from it. */
     rod(paint: Coat, spot: Vec, radius: number, length: number, lie: 'x' | 'y' | 'z' = 'y', sides?: number) {
-      const half = length / 2;
       const g = new THREE.CylinderGeometry(radius, radius, length, sides ?? Math.max(5, Math.round(c.sides(radius) * 0.6)));
-      void half;
       if (lie === 'x') g.rotateZ(Math.PI / 2);
       if (lie === 'z') g.rotateX(Math.PI / 2);
       c.add(g.rotateY(yaw), paint, at(spot));
@@ -131,8 +133,8 @@ function sash(c: Clay, wall: Wall, x: number, y: number, w: number, h: number, f
     wall.block(frame, [x + s * (w / 2 + thick / 2), y, out], [thick, h + thick * 2, 0.12]);
     wall.block(frame, [x, y + s * (h / 2 + thick / 2), out], [w, thick, 0.12]);
   }
-  wall.block(frame, [x, y, 0.035], [0.05, h, 0.07]);
-  wall.block(frame, [x, y, 0.04], [w, 0.06, 0.08]);
+  wall.box(frame, [x, y, 0.035], [0.05, h, 0.07]);
+  wall.box(frame, [x, y, 0.04], [w, 0.06, 0.08]);
   wall.block(sill, [x, y - h / 2 - thick - 0.05, 0.1], [w + 0.44, 0.1, 0.24]);
   if (c.fine) for (const s of [-1, 1]) wall.block(sill, [x + s * (w / 2 + 0.02), y - h / 2 - thick - 0.16, 0.07], [0.09, 0.13, 0.14]);
 }
@@ -477,12 +479,13 @@ const hutTrim = (c: Clay): void => {
   const rope = coat(0xe6d3a4, 0.95);
   const dark = coat(0x4a3423, 0.8);
   const pole = (at: Vec, r: number, long: number, turn: Vec) => {
-    c.rod(bamboo, at, r, long, turn);
-    const knots = Math.round(long / 0.85);
+    const sides = c.fine ? 12 : 6;
+    c.add(new THREE.CylinderGeometry(r, r, long, sides), bamboo, at, [1, 1, 1], turn);
+    const knots = c.fine ? Math.round(long / 0.85) : 0;
     const dir = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(...turn));
     for (let i = 1; i < knots; i++) {
       const s = -long / 2 + (i / knots) * long;
-      c.rod(joint, [at[0] + dir.x * s, at[1] + dir.y * s, at[2] + dir.z * s], r * 1.12, 0.05, turn);
+      c.add(new THREE.CylinderGeometry(r * 1.13, r * 1.13, 0.05, sides), joint, [at[0] + dir.x * s, at[1] + dir.y * s, at[2] + dir.z * s], [1, 1, 1], turn);
     }
   };
   for (const x of [-3, 3]) for (const z of [-3, 3]) {
@@ -521,7 +524,8 @@ const hutTrim = (c: Clay): void => {
     const rows = c.fine ? 6 : 3;
     for (let row = 0; row < rows; row++) {
       const t = row / rows;
-      const wide = half * 2 * (1 - t);
+      // Each row stops short of the corners, where the caps go.
+      const wide = half * 2 * (1 - t) - 0.3;
       const n = Math.max(2, Math.round(wide / (c.fine ? 0.24 : 0.62)));
       const long = c.fine ? 0.75 : 1.1;
       for (let i = 0; i < n; i++) {
@@ -533,6 +537,10 @@ const hutTrim = (c: Clay): void => {
         wall.block(straw[(i * 7 + row * 3 + side) % 3]!, [x, up + Math.sin(slope) * mid + 0.035, out - Math.cos(slope) * mid], [(wide / n) * 1.12, 0.06, long], [lean, Math.sin(i * 3.1) * 0.08, 0], 0.025);
       }
     }
+  }
+  // Straw caps down the four corners.
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    c.sweep(coat(0xb8934e, 0.95), [[x * 3.98, 3.36, z * 3.98], [x * 2, 4.76, z * 2], [x * 0.1, 6.02, z * 0.1]], 0.15, { sides: c.fine ? 8 : 5 });
   }
   c.turn(coat(0xb8934e, 0.95), [[0.34, -0.3], [0.2, 0.02], [0.24, 0.05], [0.24, 0.12], [0.12, 0.2], [0.05, 0.42], [0, 0.44]], [0, 6.02, 0]);
 };
@@ -779,18 +787,23 @@ const rock = (which: number) => (c: Clay): void => {
   for (let i = 0; i < at.count; i++) {
     d.fromBufferAttribute(at, i).normalize();
     // A soft minimum over the cuts, so the edges between them are worn.
-    let sum = 0;
+    let sum = (1 / 1.12) ** 34;
     for (const cut of cuts) {
       const facing = d.dot(cut.n);
-      if (facing > 0.25) sum += (facing / cut.d) ** 26;
+      if (facing > 0) sum += (facing / cut.d) ** 34;
     }
-    let r = Math.min(1.16, sum > 0 ? sum ** (-1 / 26) : 1.16);
+    let r = sum ** (-1 / 34);
     r += 0.012 * Math.sin(d.x * 17 + which) * Math.sin(d.y * 19) + 0.01 * Math.sin(d.z * 31 + d.y * 23);
     d.multiplyScalar(r);
     at.setXYZ(i, d.x, d.y, d.z);
   }
   c.grain = STONE * 1.7;
-  c.add(toCreasedNormals(g, 0.55), coat('dye', 0.95));
+  // Lit smoothly over its worn edges. (The ball it's cut from has no shared corners.)
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  const whole = mergeVertices(g);
+  whole.computeVertexNormals();
+  c.add(whole, coat('dye', 0.95));
 };
 
 /** A rubber duck, 1.4 or so tall, facing +x. Because why not. */

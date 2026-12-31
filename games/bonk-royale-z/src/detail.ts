@@ -23,9 +23,9 @@ export const DETAIL_HOLD = 1.15;
 
 // The map's things go square by square (see squares.ts), by how far off the nearest edge of their square is.
 /** The full versions of a square's things are drawn up to this far away. */
-export const SQUARE_FULL_RANGE = 10;
+export const SQUARE_FULL_RANGE = 5;
 /** The lighter versions are drawn up to this far away, and past it the simple ones, all the way out to the fog. */
-export const SQUARE_LIGHTER_RANGE = 48;
+export const SQUARE_LIGHTER_RANGE = 42;
 
 /** The best version this rung of the quality ladder draws, however close it is. */
 export function bestDetail(rung: number): Detail {

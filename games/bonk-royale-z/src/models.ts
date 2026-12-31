@@ -5,17 +5,18 @@ import { DISCO_BPM } from './disco.ts';
 import { seatOf, wingsAt } from './ride.ts';
 import { isDisguise } from './disguise.ts';
 import type { DisguiseKind } from './disguise.ts';
+import { goodMesh, isGood, lootBody, lootLid, mushroomCap, mushroomGills, mushroomStem, padFrame, padMat } from './goods.ts';
 import { clayMaterial } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, paint, part, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 import { isAmmo } from './shared.ts';
-import type { PickupKind } from './shared.ts';
+import type { PickupKind, WeaponId } from './shared.ts';
 import { createGun } from './weapons.ts';
-import type { GunModel } from './weapons.ts';
 
 /**
- * Pickups, creatures and everything else that's still built from simple shapes. They all face +z.
- * People, their weapons, ghosts and parachutes are high poly, in files of their own.
+ * Creatures and everything else that's still built from simple shapes, and the simple versions of
+ * pickups, loot boxes, bounce pads and magic mushrooms (their high-poly ones are in goods.ts). They
+ * all face +z. People, their weapons, ghosts and parachutes are high poly, in files of their own.
  */
 
 export { paint } from './shapes.ts';
@@ -26,6 +27,22 @@ export { createPerson } from './people.ts';
 export type { PersonModel } from './people.ts';
 export { createGhost, SLIME_GREEN } from './spooks.ts';
 export type { GhostModel } from './spooks.ts';
+
+/**
+ * Draws one version of something at a time. Each is made the first time it's asked for, by `make`,
+ * and goes in `parent`.
+ */
+function versionsOf(parent: THREE.Object3D, make: (version: Detail) => THREE.Object3D): (version: Detail) => void {
+  const versions: Partial<Record<Detail, THREE.Object3D>> = {};
+  let now: Detail | null = null;
+  return (version) => {
+    if (version === now) return;
+    if (now) versions[now]!.visible = false;
+    if (!versions[version]) parent.add((versions[version] = make(version)));
+    versions[version].visible = true;
+    now = version;
+  };
+}
 
 // --- The Forest's magic mushroom ring ---
 
@@ -67,23 +84,41 @@ function mushroomSpots(): THREE.BufferGeometry {
 /**
  * A magic mushroom: a big bouncy one (`big`), as wide as CAP_RADIUS and as high as CAP_TOP, or a
  * small one to eat. A pale, chunky stem under a round, spotty cap in a bright color that glows
- * in the dark. Squash `cap` (its y scale) for a bounce. Just three shapes, so a ring is cheap.
+ * in the dark. Squash `cap` (its y scale) for a bounce. Just three shapes, so a ring is cheap. In
+ * high poly it has gills under its cap and a skirt round its stem.
  */
-export function createMushroom(big: boolean, color: number, radius: number, top: number): { group: THREE.Group; cap: THREE.Group } {
+export function createMushroom(big: boolean, color: number, radius: number, top: number, version: Detail = 'simple'): { group: THREE.Group; cap: THREE.Group; detail(version: Detail): void } {
   const group = new THREE.Group();
   const stemHigh = top * 0.7;
   const stemWide = big ? radius * 0.32 : radius * 0.35;
-  part(group, rod, paint(0xfff3dc, 0.8), [0, stemHigh / 2, 0], [stemWide, stemHigh, stemWide]);
+  const stem = versionsOf(group, (v) => {
+    const it = new THREE.Group();
+    if (v === 'simple') part(it, rod, paint(0xfff3dc, 0.8), [0, stemHigh / 2, 0], [stemWide, stemHigh, stemWide]);
+    else {
+      const mesh = mushroomStem(v);
+      mesh.scale.set(stemWide, stemHigh, stemWide);
+      it.add(mesh);
+    }
+    return it;
+  });
   const cap = pivot(group, 0, stemHigh - 0.02, 0);
   const dome = top - stemHigh + 0.1;
   const domeShape = new THREE.Group();
   domeShape.scale.set(radius, dome, radius);
   cap.add(domeShape);
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mushroomPaint(color));
-  shell.castShadow = true;
-  const spots = new THREE.Mesh(mushroomSpots(), paint(0xffffff, 0.5, 0, 0.3));
-  domeShape.add(shell, spots);
-  return { group, cap };
+  const top3D = versionsOf(domeShape, (v) => {
+    const it = new THREE.Group();
+    const shell = new THREE.Mesh(v === 'simple' ? new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2) : mushroomCap(v), mushroomPaint(color));
+    shell.castShadow = true;
+    it.add(shell, v === 'simple' ? new THREE.Mesh(mushroomSpots(), paint(0xffffff, 0.5, 0, 0.3)) : mushroomGills(v));
+    return it;
+  });
+  const detail = (v: Detail) => {
+    stem(v);
+    top3D(v);
+  };
+  detail(version);
+  return { group, cap, detail };
 }
 
 // --- Pickups ---
@@ -133,15 +168,15 @@ function buildCostume(kind: DisguiseKind, item: THREE.Group) {
   part(item, ball, paint(0xff9f8a, 0.5, 0, 0.15), [0, up - 0.02, out + 0.05], [0.055, 0.065, 0.065]);
 }
 
-/** The weapon in a pickup, so it can be drawn in simpler versions too (see detail.ts). */
-export const gunIn = (pickup: THREE.Group): GunModel | undefined => pickup.userData.gun as GunModel | undefined;
+/**
+ * Draws a pickup in this version (see detail.ts). Weapons turn slowly a little way off, so their
+ * lighter version is plenty.
+ */
+export const detailPickup = (pickup: THREE.Group, version: Detail): void => (pickup.userData.detail as (version: Detail) => void)(version);
 
-/** A pickup floating over the ground. Weapons show the weapon, in this version to begin with; the rest have their own shapes. */
-export function createPickup(kind: PickupKind, version: Detail = 'simple'): THREE.Group {
-  const group = new THREE.Group();
-  const item = pivot(group, 0, 0, 0);
-  item.name = 'item';
-  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : isAmmo(kind) ? 0xff5a5a : kind === 'bubble' ? 0xff9ad2 : isDisguise(kind) ? 0x9be86a : 0xff8a3d;
+/** The simple version of what's in a pickup that isn't a weapon. */
+function simpleGood(kind: PickupKind): THREE.Group {
+  const item = new THREE.Group();
   if (kind === 'gift') {
     // A ghost's gift: a small wrapped present with a bow. It's a surprise, so nothing says what's inside.
     const wrap = paint(0xc77dff, 0.45, 0, 0.25);
@@ -182,9 +217,24 @@ export function createPickup(kind: PickupKind, version: Detail = 'simple'): THRE
     for (const side of [-1, 1]) part(item, cube, paint(0x888888, 0.4, 0.6), [side * (wide / 2 + 0.03), -0.05, 0], [0.05, 0.07, 0.2]);
   } else if (isDisguise(kind)) {
     buildCostume(kind, item);
+  }
+  return item;
+}
+
+/** A pickup floating over the ground, in this version to begin with. Weapons show the weapon; the rest have their own shapes. */
+export function createPickup(kind: PickupKind, version: Detail = 'simple'): THREE.Group {
+  const group = new THREE.Group();
+  const item = pivot(group, 0, 0, 0);
+  item.name = 'item';
+  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : isAmmo(kind) ? 0xff5a5a : kind === 'bubble' ? 0xff9ad2 : isDisguise(kind) ? 0x9be86a : 0xff8a3d;
+  if (isGood(kind)) {
+    const detail = versionsOf(item, (v) => (v === 'simple' ? simpleGood(kind) : goodMesh(kind, v)));
+    detail(version);
+    group.userData.detail = detail;
   } else {
-    const gun = createGun(kind, version);
-    group.userData.gun = gun;
+    const most = (v: Detail): Detail => (v === 'full' ? 'lighter' : v);
+    const gun = createGun(kind as WeaponId, most(version));
+    group.userData.detail = (v: Detail) => gun.detail(most(v));
     gun.group.scale.setScalar(1.5);
     gun.group.rotation.y = Math.PI / 2;
     gun.group.position.x = 0.3;
@@ -212,6 +262,8 @@ export interface LootBoxModel {
   group: THREE.Group;
   /** Its box, without the beam of light: only worth drawing close by. */
   near: THREE.Group;
+  /** Draws it in this version. */
+  detail(version: Detail): void;
   /**
    * Lets its lid rattle now and then, and shakes it harder as someone opens it (`share`, 0 to 1).
    * Its beam fades as you get near (`away`), so it's never in your way. `time` is in seconds.
@@ -224,25 +276,40 @@ export interface LootBoxModel {
  * won't sit still, with a minty light leaking out from under it and a soft beam over it. It stands
  * on the ground, facing +z.
  */
-export function createLootBox(): LootBoxModel {
+export function createLootBox(version: Detail = 'simple'): LootBoxModel {
   const group = new THREE.Group();
   const near = pivot(group, 0, 0, 0);
   const cream = paint(LOOT_CREAM, 0.6);
-  part(near, cube, paint(LOOT_TEAL, 0.5, 0, 0.12), [0, 0.42, 0], [1.3, 0.72, 0.96]);
-  part(near, cube, cream, [0, 0.07, 0], [1.4, 0.14, 1.06]);
-  for (const x of [-0.62, 0.62]) for (const z of [-0.45, 0.45]) part(near, cube, cream, [x, 0.42, z], [0.16, 0.74, 0.16]);
-  // The light leaking out under the lid.
-  part(near, cube, paint(LOOT_GLOW, 0.4, 0, 1.6), [0, 0.82, 0], [1.22, 0.12, 0.88]);
-  for (const side of [-1, 1]) {
-    part(near, ball, paint(0xffffff, 0.25), [side * 0.24, 0.5, 0.49], [0.17, 0.17, 0.07]);
-    part(near, ball, paint(0x16161a, 0.3), [side * 0.21, 0.46 + side * 0.03, 0.54], [0.08, 0.08, 0.04]);
-  }
   const lid = pivot(near, 0, 0.9, 0);
-  const coral = paint(LOOT_CORAL, 0.45, 0, 0.12);
-  part(lid, cube, coral, [0, 0.08, 0], [1.42, 0.18, 1.08]);
-  part(lid, cube, coral, [0, 0.2, 0], [1.1, 0.12, 0.78]);
-  part(lid, cube, cream, [0, 0.085, 0], [0.24, 0.2, 1.1]);
-  part(lid, ball, cream, [0, 0.32, 0], [0.13, 0.13, 0.13]);
+  const box = versionsOf(near, (v) => {
+    if (v !== 'simple') return lootBody(v);
+    const it = new THREE.Group();
+    part(it, cube, paint(LOOT_TEAL, 0.5, 0, 0.12), [0, 0.42, 0], [1.3, 0.72, 0.96]);
+    part(it, cube, cream, [0, 0.07, 0], [1.4, 0.14, 1.06]);
+    for (const x of [-0.62, 0.62]) for (const z of [-0.45, 0.45]) part(it, cube, cream, [x, 0.42, z], [0.16, 0.74, 0.16]);
+    // The light leaking out under the lid.
+    part(it, cube, paint(LOOT_GLOW, 0.4, 0, 1.6), [0, 0.82, 0], [1.22, 0.12, 0.88]);
+    for (const side of [-1, 1]) {
+      part(it, ball, paint(0xffffff, 0.25), [side * 0.24, 0.5, 0.49], [0.17, 0.17, 0.07]);
+      part(it, ball, paint(0x16161a, 0.3), [side * 0.21, 0.46 + side * 0.03, 0.54], [0.08, 0.08, 0.04]);
+    }
+    return it;
+  });
+  const cover = versionsOf(lid, (v) => {
+    if (v !== 'simple') return lootLid(v);
+    const it = new THREE.Group();
+    const coral = paint(LOOT_CORAL, 0.45, 0, 0.12);
+    part(it, cube, coral, [0, 0.08, 0], [1.42, 0.18, 1.08]);
+    part(it, cube, coral, [0, 0.2, 0], [1.1, 0.12, 0.78]);
+    part(it, cube, cream, [0, 0.085, 0], [0.24, 0.2, 1.1]);
+    part(it, ball, cream, [0, 0.32, 0], [0.13, 0.13, 0.13]);
+    return it;
+  });
+  const detail = (v: Detail) => {
+    box(v);
+    cover(v);
+  };
+  detail(version);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(1.05, 1.3, 36).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: LOOT_GLOW, transparent: true, opacity: 0.7, depthWrite: false }),
@@ -256,6 +323,7 @@ export function createLootBox(): LootBoxModel {
   return {
     group,
     near,
+    detail,
     pose(time, share, away) {
       beam.opacity = LOOT_BEAM * Math.max(0.2, Math.min(1, (away - 4) / 20));
       // By itself the lid gives a little rattle every couple of seconds. Being opened, it never stops.
@@ -277,21 +345,36 @@ export const PAD_COLOR = 0xff3fc8;
  * A bounce pad: a squat trampoline with a glowing pink mat, a ring round it, and a faint
  * beam of light above it so it's easy to spot from a distance. `radius` is how far it reaches.
  * The 'spring' part squashes when someone bounces (see client.ts), and 'near' holds the parts
- * only worth drawing close up.
+ * only worth drawing close up. `userData.detail` draws it in another version.
  */
-export function createPad(radius: number): THREE.Group {
+export function createPad(radius: number, version: Detail = 'simple'): THREE.Group {
   const group = new THREE.Group();
   const near = pivot(group, 0, 0, 0);
   near.name = 'near';
-  part(near, rod, paint(0x2b3445, 0.5, 0.6), [0, 0.12, 0], [radius + 0.2, 0.24, radius + 0.2]);
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-    part(near, rod, paint(0xffd23f, 0.35, 0.5), [Math.sin(angle) * (radius + 0.25), 0.2, Math.cos(angle) * (radius + 0.25)], [0.1, 0.4, 0.1]);
-  }
+  const frame = versionsOf(near, (v) => {
+    if (v !== 'simple') return padFrame(radius, v);
+    const it = new THREE.Group();
+    part(it, rod, paint(0x2b3445, 0.5, 0.6), [0, 0.12, 0], [radius + 0.2, 0.24, radius + 0.2]);
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      part(it, rod, paint(0xffd23f, 0.35, 0.5), [Math.sin(angle) * (radius + 0.25), 0.2, Math.cos(angle) * (radius + 0.25)], [0.1, 0.4, 0.1]);
+    }
+    return it;
+  });
   const spring = pivot(near, 0, 0.26, 0);
   spring.name = 'spring';
-  part(spring, rod, paint(PAD_COLOR, 0.35, 0, 0.6), [0, 0.06, 0], [radius - 0.1, 0.12, radius - 0.1]);
-  part(spring, rod, paint(0xffffff, 0.3, 0, 0.8), [0, 0.125, 0], [0.45, 0.01, 0.45]);
+  const mat = versionsOf(spring, (v) => {
+    if (v !== 'simple') return padMat(radius, v);
+    const it = new THREE.Group();
+    part(it, rod, paint(PAD_COLOR, 0.35, 0, 0.6), [0, 0.06, 0], [radius - 0.1, 0.12, radius - 0.1]);
+    part(it, rod, paint(0xffffff, 0.3, 0, 0.8), [0, 0.125, 0], [0.45, 0.01, 0.45]);
+    return it;
+  });
+  group.userData.detail = (v: Detail) => {
+    frame(v);
+    mat(v);
+  };
+  group.userData.detail(version);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(radius + 0.45, radius + 0.85, 40).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: PAD_COLOR, transparent: true, opacity: 0.8, depthWrite: false }),

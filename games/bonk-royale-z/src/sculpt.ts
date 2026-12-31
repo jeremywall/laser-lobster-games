@@ -368,9 +368,12 @@ export class Clay {
     ));
     const color = new THREE.Color(typeof paint.color === 'number' ? paint.color : 0xffffff);
     const colors = new Float32Array(count * 3);
+    /** A shape with colors of its own, such as leaves, keeps them, under the coat's. */
+    const own = shape.getAttribute('color');
     const finish = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       color.toArray(colors, i * 3);
+      if (own) for (let k = 0; k < 3; k++) colors[i * 3 + k]! *= own.getComponent(i, k);
       finish[i * 3] = paint.rough;
       finish[i * 3 + 1] = paint.metal;
       finish[i * 3 + 2] = paint.glow;
@@ -406,7 +409,7 @@ export class Clay {
 
   /** A box with its edges cut off, for the map's things. In the lighter version one too thin for that to show is left plain. */
   block(paint: Coat, at: Vec, size: Vec, turn: Vec = [0, 0, 0], bevel?: number, order: THREE.EulerOrder = 'YXZ'): this {
-    const plain = Math.min(...size) < (this.fine ? 0.012 : 0.07);
+    const plain = Math.min(...size) < (this.fine ? 0.021 : 0.2);
     return this.add(plain ? new THREE.BoxGeometry(...size) : bevelBox(size, bevel), paint, at, [1, 1, 1], turn, order);
   }
 

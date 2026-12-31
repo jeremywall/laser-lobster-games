@@ -37,7 +37,7 @@ import { areMates, TEAM_GIFT, teamLook, teamsStanding } from './teams.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
-  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf, createRocket, gunIn,
+  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf, createRocket, detailPickup,
   createShip, createStars, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
@@ -1041,12 +1041,12 @@ function createSquatchActor(scene: THREE.Scene) {
 function createMushroomRing(scene: THREE.Scene) {
   const root = new THREE.Group();
   scene.add(root);
-  const models = new Map<number, { group: THREE.Group; cap: THREE.Group; big: boolean; squash: number; back: number; there: boolean }>();
+  const models = new Map<number, ReturnType<typeof createMushroom> & { big: boolean; squash: number; back: number; there: boolean }>();
   /** A springy pop: overshoots past full size, then settles. */
   const pop = (t: number) => (t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2);
   return {
-    /** Draws them, `grown` how far up the ring is (see grownAt), glowing more in the dark. */
-    show(shrooms: State['shrooms'], grown: number, dark: number, dt: number, time: number) {
+    /** Draws them, `grown` how far up the ring is (see grownAt), glowing more in the dark. `detail` is the version to draw one as, this far from (x, z). */
+    show(shrooms: State['shrooms'], grown: number, dark: number, dt: number, time: number, viewer: { x: number; z: number }, detail: (away: number) => Detail) {
       glowMushrooms(dark, time);
       const seen = new Set<number>();
       for (const [id, kind, x, y, z] of shrooms) {
@@ -1062,6 +1062,7 @@ function createMushroomRing(scene: THREE.Scene) {
           models.set(id, m);
         }
         seen.add(id);
+        m.detail(detail(Math.hypot(x - viewer.x, z - viewer.z)));
         // An eaten one popping back up.
         if (!m.there) m.back = 0;
         m.there = true;
@@ -1921,20 +1922,20 @@ export const game: ClientGame<State, Action> = {
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       if (kind === 'forest') fireflies = createFireflies(scene, arena);
       pickupModels = arena.pickups.map((p) => {
-        const model = createPickup(p.kind, pickupDetail());
+        const model = createPickup(p.kind, goodsDetail());
         model.position.set(p.x, p.y + 1, p.z);
         scene.add(model);
         return model;
       });
       lootModels = arena.loot.map((b) => {
-        const model = createLootBox();
+        const model = createLootBox(goodsDetail());
         model.group.position.set(b.x, b.y, b.z);
         model.group.rotation.y = b.yaw;
         scene.add(model.group);
         return model;
       });
       padModels = arena.pads.map((p) => {
-        const model = createPad(PAD_RADIUS);
+        const model = createPad(PAD_RADIUS, goodsDetail());
         model.position.set(p.x, p.y ?? 0, p.z);
         scene.add(model);
         return { model, bouncedAt: -Infinity };
@@ -3096,7 +3097,7 @@ export const game: ClientGame<State, Action> = {
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
       detailHands();
-      for (const model of [...pickupModels, ...dropModels.values()]) gunIn(model)?.detail(pickupDetail());
+      for (const model of [...pickupModels, ...dropModels.values()]) detailPickup(model, goodsDetail());
       renderer.shadowMap.enabled = on('shadows');
       effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
       if (on('finish') && !pipeline) {
@@ -3272,7 +3273,7 @@ export const game: ClientGame<State, Action> = {
       // The magic mushroom ring, growing and shrinking on the server's clock.
       const sprouted = state.mushrooms;
       if (sprouted !== null) shroomRing ??= createMushroomRing(scene);
-      shroomRing?.show(state.shrooms, sprouted === null ? 0 : grownAt((playback(now) - sprouted) / 1000), dark, dt, time);
+      shroomRing?.show(state.shrooms, sprouted === null ? 0 : grownAt((playback(now) - sprouted) / 1000), dark, dt, time, watchingSpot ?? shown, goodsDetail);
 
       // And the garden gnomes that have come alive, gliding between updates like the aliens.
       gnomeSpots = new Map();
@@ -3577,10 +3578,12 @@ export const game: ClientGame<State, Action> = {
       // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
       const viewer = watchingSpot ?? shown;
       for (const { model, bouncedAt } of padModels) {
-        const near = Math.hypot(model.position.x - viewer.x, model.position.y - viewer.y, model.position.z - viewer.z) < PAD_DETAIL;
+        const away = Math.hypot(model.position.x - viewer.x, model.position.y - viewer.y, model.position.z - viewer.z);
+        const near = away < PAD_DETAIL;
         const detail = model.getObjectByName('near')!;
         detail.visible = near;
         if (!near) continue;
+        model.userData.detail(goodsDetail(away));
         const since = time - bouncedAt;
         const wobble = since < PAD_WOBBLE ? Math.cos(since * 22) * Math.exp(-since * 6) : 0;
         model.getObjectByName('spring')!.scale.y = 1 - 0.7 * wobble;
@@ -3597,14 +3600,16 @@ export const game: ClientGame<State, Action> = {
       for (const p of state.players) {
         if (p.using && USE_KINDS[p.using[0]] === 'loot') opening.set(p.using[1], Math.max(opening.get(p.using[1]) ?? 0, p.using[2]));
       }
-      lootModels.forEach(({ group, near: detail, pose }, i) => {
+      lootModels.forEach(({ group, near: box, detail, pose }, i) => {
         const shut = !state.lootOpened.includes(i);
         group.visible = shut;
         if (!shut) return;
         const away = Math.hypot(group.position.x - viewer.x, group.position.y - viewer.y, group.position.z - viewer.z);
         humming = Math.min(humming, away);
-        detail.visible = away < LOOT_DETAIL;
-        if (away < LOOT_DETAIL) pose(time + i * 1.7, opening.get(i) ?? 0, away);
+        box.visible = away < LOOT_DETAIL;
+        if (away >= LOOT_DETAIL) return;
+        detail(goodsDetail(away));
+        pose(time + i * 1.7, opening.get(i) ?? 0, away);
       });
       sounds.hum(self && !self.gliding && (state.phase === 'play' || state.phase === 'ready') ? humming : null, useClock.at(now) ?? 0);
 
@@ -3617,8 +3622,10 @@ export const game: ClientGame<State, Action> = {
         if (!model.visible) return;
         const item = model.getObjectByName('item')!;
         // From up on the giant pigeon only its ring is drawn: the rest is too small to see.
-        item.visible = Math.hypot(model.position.x - near.x, model.position.y - near.y, model.position.z - near.z) < PICKUP_DETAIL;
+        const away = Math.hypot(model.position.x - near.x, model.position.y - near.y, model.position.z - near.z);
+        item.visible = away < PICKUP_DETAIL;
         if (!item.visible) return;
+        detailPickup(model, goodsDetail(away));
         item.position.y = Math.sin(time * 2 + i) * 0.12;
         item.rotation.y = time * 1.4 + i;
       });
@@ -3632,11 +3639,12 @@ export const game: ClientGame<State, Action> = {
         const [x, y, z] = db && da ? [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)] : [lx, ly, lz];
         let model = dropModels.get(id);
         if (!model) {
-          model = createPickup(PICKUPS[kind] ?? 'health', pickupDetail());
+          model = createPickup(PICKUPS[kind] ?? 'health', goodsDetail());
           scene.add(model);
           dropModels.set(id, model);
         }
         model.position.set(x, y + 1, z);
+        detailPickup(model, goodsDetail(Math.hypot(x - near.x, y - near.y, z - near.z)));
         model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
       }
       for (const [id, model] of dropModels) {
@@ -3789,9 +3797,14 @@ export const game: ClientGame<State, Action> = {
     function viewZoom(): number {
       return Math.max(1, Math.tan((baseFov * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360));
     }
-    /** Weapons lying about turn slowly a little way off, so the lighter version is plenty. */
-    function pickupDetail(): Detail {
-      return bestDetail(rung) === 'simple' ? 'simple' : 'lighter';
+    /**
+     * The version to draw a pickup, a loot box or a bounce pad as, this far off. They're only drawn
+     * fairly close by, and their lighter version is a single draw where the simple one is a handful,
+     * so the simple ones are only for Low.
+     */
+    function goodsDetail(away = Infinity): Detail {
+      const version = detailAt(rung, away);
+      return version === 'simple' && bestDetail(rung) !== 'simple' ? 'lighter' : version;
     }
 
     /** Where something in the world is on the screen, for what's drawn on top of it (see mates.ts). */

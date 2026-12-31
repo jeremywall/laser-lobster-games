@@ -49,7 +49,7 @@ export function createSquares(world: THREE.Object3D) {
   const hidden = (square: number) => square >= 0 && versions[square] !== 'simple';
 
   function draw(square: number, version: Detail) {
-    for (const c of copies.get(square)?.values() ?? []) {
+    for (const [name, c] of copies.get(square) ?? []) {
       if (version === 'simple') {
         if (c.mesh) c.mesh.visible = false;
         continue;
@@ -60,6 +60,7 @@ export function createSquares(world: THREE.Object3D) {
         const mesh = (c.mesh = new THREE.InstancedMesh(shape.full, material, 0));
         mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(c.matrices), 16);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.colors), 3);
+        mesh.name = name;
         mesh.count = count;
         mesh.castShadow = casts;
         mesh.receiveShadow = true;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from './arena.ts';
-import { Clay, coat, surface } from './sculpt.ts';
+import { surface } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
 /**
@@ -76,7 +76,7 @@ function scatterLeaf(leaves: Leaves, random: () => number, at: THREE.Vector3, ou
   const across = new THREE.Vector3(random() - 0.5, random() - 0.8, random() - 0.5).cross(out).normalize();
   const ahead = across.clone().applyAxisAngle(out, random() * Math.PI * 2).addScaledVector(out, stand).normalize();
   const side = ahead.clone().cross(out).normalize().multiplyScalar(long * (0.24 + random() * 0.08));
-  const tip = at.clone().addScaledVector(ahead, long).addScaledVector(UP, -long * 0.12);
+  const tip = at.clone().addScaledVector(ahead, long).addScaledVector(UP, -long * 0.07);
   const n = out.clone().add(new THREE.Vector3(random() - 0.5, random() - 0.2, random() - 0.5).multiplyScalar(0.55)).normalize();
   leaves.leaf(at, tip, side, out.clone().multiplyScalar(long * 0.1), n, shade);
 }
@@ -88,12 +88,12 @@ function leafy(tufts: readonly Tuft[], count: number, long: number, inside: numb
   const [low, high] = [Math.min(...tufts.map(([r, , y]) => y - r)), Math.max(...tufts.map(([r, , y]) => y + r))];
   const area = tufts.reduce((sum, [r]) => sum + r * r, 0);
   for (const [r, x, y, z] of tufts) {
-    leaves.solid(new THREE.IcosahedronGeometry(r * 0.93, inside).translate(x, y, z), 0.42);
+    leaves.solid(new THREE.IcosahedronGeometry(r * 0.91, inside).translate(x, y, z), 0.42);
     for (let i = Math.round((count * r * r) / area); i > 0; i--) {
       const v = random() * 2 - 1;
       const a = random() * Math.PI * 2;
       const out = new THREE.Vector3(Math.sqrt(1 - v * v) * Math.sin(a), v, Math.sqrt(1 - v * v) * Math.cos(a));
-      const at = out.clone().multiplyScalar(r * (0.92 + random() * 0.05)).add(new THREE.Vector3(x, y, z));
+      const at = out.clone().multiplyScalar(r * (0.93 + random() * 0.08)).add(new THREE.Vector3(x, y, z));
       // Leaves inside another ball would never be seen.
       if (tufts.some(([r2, x2, y2, z2]) => (x2 !== x || y2 !== y || z2 !== z) && Math.hypot(at.x - x2, at.y - y2, at.z - z2) < r2 * 0.9)) continue;
       const height = (at.y - low) / (high - low);
@@ -103,8 +103,8 @@ function leafy(tufts: readonly Tuft[], count: number, long: number, inside: numb
   return leaves.build();
 }
 
-export const roundTop = (fine: boolean) => (fine ? leafy(ROUND_TOP, 2300, 0.46, 2, 21) : leafy(ROUND_TOP, 640, 0.8, 1, 22));
-export const bushTop = (fine: boolean) => (fine ? leafy(BUSH_HEAP, 900, 0.17, 2, 23) : leafy(BUSH_HEAP, 300, 0.27, 1, 24));
+export const roundTop = (fine: boolean) => (fine ? leafy(ROUND_TOP, 2700, 0.48, 2, 21) : leafy(ROUND_TOP, 700, 0.84, 1, 22));
+export const bushTop = (fine: boolean) => (fine ? leafy(BUSH_HEAP, 1500, 0.19, 2, 23) : leafy(BUSH_HEAP, 420, 0.3, 1, 24));
 
 /** A clipped hedge, `size` across, standing on the ground: leaves on a box, so it's as solid as it looks. */
 export function hedgeTop([w, h, d]: Vec, fine: boolean): THREE.BufferGeometry {
@@ -131,7 +131,7 @@ export function hedgeTop([w, h, d]: Vec, fine: boolean): THREE.BufferGeometry {
 export function pineTop(fine: boolean): THREE.BufferGeometry {
   const random = seeded(26);
   const leaves = new Leaves();
-  const teeth = fine ? 5 : 2;
+  const teeth = fine ? 3 : 2;
   const rows = fine ? [0, 0.3, 0.58, 0.82] : [0, 0.42, 0.78];
   PINE_TIERS.forEach(([r, h, y], tier) => {
     const foot = y - h / 2;
@@ -152,14 +152,19 @@ export function pineTop(fine: boolean): THREE.BufferGeometry {
           return out.clone().multiplyScalar(far).setY(top + ((long - far) / r) * h + 0.05 - 0.13 * Math.sin(t * Math.PI) + 0.02 * tier);
         };
         const n = out.clone().multiplyScalar(0.75).setY(0.8).normalize();
-        const wide = (fine ? 0.24 : 0.42) * (0.75 + r * 0.12);
+        const wide = (fine ? 0.27 : 0.45) * (0.75 + r * 0.12);
         const shade = 0.66 + random() * 0.26 + tier * 0.04;
         for (let k = 0; k < teeth; k++) {
           const [from, to] = [spine(k / teeth), spine((k + 1) / teeth)];
           const w = wide * (1 - (k / teeth) ** 2 * 0.75);
           const tooth = from.clone().lerp(to, 0.85);
           const lit = (t: number) => shade * (0.6 + 0.6 * t);
-          for (const s of [-1, 1]) leaves.tri(from, to, tooth.clone().addScaledVector(side, s * w).setY(tooth.y - w * 0.3), n, [lit(k / teeth), lit((k + 1) / teeth), lit((k + 1) / teeth) * 1.05]);
+          for (const s of [-1, 1]) {
+            const point = tooth.clone().addScaledVector(side, s * w).setY(tooth.y - w * 0.3);
+            const notch = from.clone().addScaledVector(side, s * w * (k === 0 ? 0.35 : 0.6)).setY(from.y - w * 0.15);
+            leaves.tri(from, to, point, n, [lit(k / teeth), lit((k + 1) / teeth), lit((k + 1) / teeth) * 1.05]);
+            leaves.tri(from, point, notch, n, [lit(k / teeth), lit((k + 1) / teeth) * 1.05, lit(k / teeth)]);
+          }
         }
       }
     }
@@ -287,9 +292,4 @@ export function palmTrunk(fine: boolean): THREE.BufferGeometry {
     return nut;
   });
   return mergeGeometries([barked(stem, around, 6.15), ...nuts]);
-}
-
-/** A little toy tree top for a pickup, `size` tall, painted with `paint`. */
-export function toyTop(c: Clay, shape: THREE.BufferGeometry, color: number, at: Vec, size: number): void {
-  c.add(shape, coat(color, 0.85, 0, 0.12), at, [size, size, size]);
 }
