@@ -185,18 +185,24 @@ export function convert(recording: Recording, recipe: Recipe): Clip {
     const [landed, left] = [frame(lands)[c + 1]!, frame(lands + down)[c + 1]!];
     const center = (landed + left) / 2;
     centers += center / 2;
-    // On the ground it's pinned: straight back at the speed of the ground, never off to the side.
-    let x = 0;
-    for (let i = 0; i <= down; i++) x += frame(lands + i)[c]! / (down + 1);
+    // On the ground it's pinned: straight back at the speed of the ground, never off to the side, and never twisting.
+    let [x, splay] = [0, 0];
+    for (let i = 0; i <= down; i++) {
+      x += frame(lands + i)[c]! / (down + 1);
+      splay += frame(lands + i)[c + 6]! / (down + 1);
+    }
     for (let i = 0; i < length; i++) {
       const f = frame(lands + i);
       // How far along its reach it is: 1 where it lands, -1 where it leaves.
       f[c + 1] = (f[c + 1]! - center) / ((landed - left) / 2);
       f[c + 2] = Math.max(0, f[c + 2]!);
-      if (i <= down) f.splice(c, 3, x, 1 - (2 * i) / down, 0);
+      if (i <= down) {
+        f.splice(c, 3, x, 1 - (2 * i) / down, 0);
+        f.splice(c + 6, 2, splay, 0);
+      }
       // The first and last moments in the air ease off that line.
       const near = Math.min(i - down, length - i);
-      if (i > down && near < 3) f[c] = x + (f[c]! - x) * (near / 3);
+      if (i > down && near < 3) for (const [n, to] of [[0, x], [6, splay], [7, 0]] as const) f[c + n] = to + (f[c + n]! - to) * (near / 3);
     }
   }
   return { frames: length, seconds: count / RECORDED_RATE, middle: centers, data: packed(frames) };

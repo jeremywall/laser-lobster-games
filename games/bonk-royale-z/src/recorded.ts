@@ -229,7 +229,7 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
     const c = LEGS + side * PER_LEG;
     const p = (gait.phase + (side ? 0.5 : 0)) % 1;
     const on = p < down;
-    landed.push(on || moving === 0);
+    landed.push(on || moving < 0.02);
     // On the ground it goes straight back as fast as they go forward. In the air it goes the way the clip does.
     const along = reach * (on ? 1 - (2 * p) / down : moving > 0 ? frame[c + 1]! / moving : 0);
     const off = on ? 0 : Math.max(0, frame[c + 2]!) * LIFT;
@@ -242,6 +242,9 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
     const splay = frame[c + 6]! + stood[c + 6]!;
     const socket = turned(pelvis, [AT.hip[side]![0], 0, 0]);
     const eased = Math.max(1 - moving, on ? 1 : 1 - smooth(Math.min(p - down, 1 - p) / SINKING));
+    // A shoe on a slope reaches less far across the map.
+    const [sideways, forward] = [Math.sin(round + splay), Math.cos(round + splay)];
+    const flat = 1 + (1 / Math.hypot(1, left * sideways + ahead * forward) - 1) * lies;
     let shoe: Quat;
     let spot: Vec3;
     let short: number;
@@ -250,7 +253,7 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
       shoe = times(way, shoeTurn(tip + push, splay, frame[c + 7]! + stood[c + 7]!));
       // It rolls from the heel to the toe, whichever end is lower.
       const end = tip + push < 0 ? HEEL : TOE;
-      const [ex, ez] = [x + Math.sin(round + splay) * end, z + Math.cos(round + splay) * end];
+      const [ex, ez] = [x + sideways * end * flat, z + forward * end * flat];
       if (lies > 0 && (left || ahead)) shoe = times(times(aboutZ(Math.atan(left) * lies), aboutX(-Math.atan(ahead) * lies)), shoe);
       const sole = turned(shoe, [0, -SOLE, end]);
       spot = [ex - sole[0], ex * left + ez * ahead + off - sole[1], ez - sole[2]];

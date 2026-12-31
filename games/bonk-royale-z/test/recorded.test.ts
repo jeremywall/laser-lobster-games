@@ -99,7 +99,7 @@ test('a foot on the ground hardly moves over it, jogging and sprinting, on the f
         // It rolls from the heel to the toe, so it's whichever end is on the ground that stays put.
         slid[side]! += Math.min(...[0, 1].map((e) => long(minus(ends[side]![e]!, was!.ends[side]![e]!))));
         // In all the time it's down, while they go about one unit.
-        assert.ok(slid[side]! < 0.05, `slid ${slid[side]} at ${speed} on ${slope}`);
+        assert.ok(slid[side]! < 0.03, `slid ${slid[side]} at ${speed} on ${slope}`);
       }
       was = { ends, down: [...pose.down] };
     });
@@ -136,7 +136,7 @@ test('knees, elbows and ankles never bend the wrong way, at any speed, on any hi
         const out = minus(knee, middle);
         assert.ok(out[0] * front[0] + out[1] * front[1] + out[2] * front[2] > -0.03);
         const tip = toLine(pose.ankle[side])[0];
-        assert.ok(tip > -1.25 && tip < 1.35, `ankle ${tip} at ${speed} on ${slope}`);
+        assert.ok(tip > -1.3 && tip < 1.3, `ankle ${tip} at ${speed} on ${slope}`);
         assert.ok(shoe.every(Number.isFinite));
       }
     }, heading);

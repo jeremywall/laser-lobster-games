@@ -1,5 +1,6 @@
 /**
- * How a player walks and runs: the steps their legs take, and the bob, sway and twist of their
+ * How a player walks and runs. Running forward and standing are recordings of real people, played by recorded.ts: this keeps where they
+ * are in their stride, and how long it is. Going backwards and sideways are worked out here: the steps their legs take, and the bob, sway and twist of their
  * body, worked out from how fast and which way they're going.
  *
  * Each browser keeps a `Gait` for every player it draws (bots too), steps it every frame with how
