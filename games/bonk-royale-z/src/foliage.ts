@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from './arena.ts';
-import { flexOn, frondShare, growTree, headingOn, longOf, outlineAt, PALM_HEART, pineShare, spotOn, thickOn } from './fractal.ts';
+import { CROWN_MIDDLE, flexOn, frondShare, growTree, headingOn, longOf, outlineAt, PALM_HEART, pineShare, spotOn, thickOn } from './fractal.ts';
 import type { Limb, TreeKind } from './fractal.ts';
-import { surface } from './sculpt.ts';
+import { surface, withShadow } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
 /**
@@ -276,8 +276,7 @@ function palmStem(fine: boolean): THREE.BufferGeometry {
 export interface TreeParts { wood: THREE.BufferGeometry; green: THREE.BufferGeometry }
 
 /** One tree of this kind. The same seed is always the same tree, and its lighter version (not `fine`) has the same limbs without the smallest. */
-export function treeParts(kind: TreeKind, seed: number, fine: boolean): TreeParts {
-  const limbs = growTree(kind, seed);
+export function treeParts(kind: TreeKind, seed: number, fine: boolean, limbs = growTree(kind, seed)): TreeParts {
   const random = seeded(seed + (fine ? 1 : 2));
   const [wood, green] = [new Growth(), new Growth()];
   if (kind === 'round') leafyParts(limbs, random, fine, wood, green);
@@ -293,14 +292,14 @@ function leafyParts(limbs: readonly Limb[], random: () => number, fine: boolean,
   const last = fine ? 4 : 3;
   const sides = fine ? [0, 6, 4, 3, 3] : [0, 4, 3, 3];
   const bends = fine ? [0, 4, 3, 2, 1] : [0, 3, 2, 1];
-  const middle = new THREE.Vector3(0, 4.3, 0);
+  const middle = new THREE.Vector3(0, CROWN_MIDDLE, 0);
   for (const limb of limbs) {
     const { level } = limb;
     if (level === 0 || level > last) continue;
     wood.limb(limb, sides[level]!, bends[level]!, level === last, 1.05 - level * 0.05);
     // Leaves are the last split: they come off the twigs a golden turn apart, as the twigs came off the branches.
-    const count = level === last ? (fine ? 9 : 9) : level === last - 1 && fine ? 3 : 0;
-    const long = fine ? 0.44 : 0.72;
+    const count = level === last ? (fine ? 12 : 11) : level === last - 1 && fine ? 3 : 0;
+    const long = fine ? 0.4 : 0.65;
     const start = random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
       const t = level === last ? 0.12 + (0.88 * (i + 1)) / count : 0.5 + 0.16 * i;
@@ -312,7 +311,7 @@ function leafyParts(limbs: readonly Limb[], random: () => number, fine: boolean,
       let tip = at.clone().addScaledVector(way, size).addScaledVector(UP, -size * 0.12);
       // None pokes out past the crown.
       const out = outlineAt('round', tip);
-      if (out > 1.05) tip = tip.sub(middle).multiplyScalar(1.05 / out).add(middle);
+      if (out > 1) tip = tip.sub(middle).multiplyScalar(1 / out).add(middle);
       const from = at.clone().sub(middle);
       // Lit like the ball the crown is, with some of its own way of lying.
       const n = from.clone().normalize().multiplyScalar(0.9).add(way.clone().multiplyScalar(0.45)).addScaledVector(UP, 0.2).normalize();
@@ -331,6 +330,14 @@ function pineParts(limbs: readonly Limb[], random: () => number, fine: boolean, 
   for (const [i, limb] of limbs.entries()) {
     const { level, top } = limb;
     if (level === 1) wood.limb(limb, 3, fine ? 2 : 1, true, 0.8);
+    if (level === 0) {
+      // The tree's own tip is a bough too, standing up, with a few little ones round it.
+      for (let k = 0; k < 4; k++) {
+        const a = random() * 0.5 + (k / 4) * Math.PI * 2;
+        const [from, way] = [spotOn(limb, 0.955 + (k % 2) * 0.02), new THREE.Vector3(Math.sin(a) * 0.7, 1, Math.cos(a) * 0.7).normalize()];
+        green.leaf(from, from.clone().addScaledVector(way, 0.36), way.clone().cross(UP).setLength(0.09), new THREE.Vector3(), way.clone().setY(0.6).normalize(), 1.05 + random() * 0.2, 0.35);
+      }
+    }
     // In the lighter version every other pair does for two.
     if (level === 0 || (!fine && level === 2 && (i - limb.parent - 1) % 4 > 1)) continue;
     const long = longOf(limb);
@@ -347,7 +354,7 @@ function pineParts(limbs: readonly Limb[], random: () => number, fine: boolean, 
       spray(spotOn(limb, 0.72), headingOn(limb, 0.9), long * 0.3 + 0.08, fine ? 0.075 : 0.13, flexOn(limb, 0.72), lit);
       continue;
     }
-    const wide = (fine ? 0.075 : 0.14) + long * (fine ? 0.1 : 0.2);
+    const wide = (fine ? 0.075 : 0.14) + long * (fine ? 0.14 : 0.32);
     spray(limb.curve[0], headingOn(limb, 0.5), long, wide, flexOn(limb, 0), lit);
     if (!fine || long < 0.3) continue;
     // Each spray is a stem with a pair of smaller ones on it: the rule once more.
@@ -402,15 +409,17 @@ function palmParts(limbs: readonly Limb[], random: () => number, fine: boolean, 
     const out = headingOn(limb, 0.5);
     const across = out.clone().cross(top).normalize();
     const n = top.clone().addScaledVector(out, 0.25).normalize();
-    if (!fine) {
-      green.leaf(curve[0], curve[2], across.clone().multiplyScalar(0.05 + long * 0.1), top.clone().multiplyScalar(0.03), n, lit, flexOn(limb, 0));
-      continue;
-    }
     // Each leaflet is a small frond: a rib of its own with leaflets down both sides, which are the last split.
     const tip = long * 0.42;
-    green.leaf(spotOn(limb, 0.5), curve[2], across.clone().multiplyScalar(0.035 + long * 0.03), top.clone().multiplyScalar(0.012), n, lit * 1.05, flexOn(limb, 0.5));
-    green.leaf(curve[0], spotOn(limb, 0.62), across.clone().multiplyScalar(0.028), top.clone().multiplyScalar(0.006), n, lit * 0.95, flexOn(limb, 0));
-    const pairs = 4;
+    if (fine) {
+      green.leaf(spotOn(limb, 0.5), curve[2], across.clone().multiplyScalar(0.035 + long * 0.03), top.clone().multiplyScalar(0.012), n, lit * 1.05, flexOn(limb, 0.5));
+      green.leaf(curve[0], spotOn(limb, 0.62), across.clone().multiplyScalar(0.028), top.clone().multiplyScalar(0.006), n, lit * 0.95, flexOn(limb, 0));
+    } else {
+      green.leaf(curve[0], curve[2], across.clone().multiplyScalar(0.04 + long * 0.05), top.clone().multiplyScalar(0.03), n, lit, flexOn(limb, 0), 0.6);
+    }
+    // The lighter version has fewer and wider ones, and none on the smallest.
+    const pairs = fine ? 4 : long > 0.36 ? 2 : 0;
+    const broad = fine ? 1 : 1.9;
     for (let k = 0; k < pairs; k++) {
       const t = 0.14 + (k / pairs) * 0.76;
       const from = spotOn(limb, t);
@@ -418,7 +427,7 @@ function palmParts(limbs: readonly Limb[], random: () => number, fine: boolean, 
       for (const s of [-1, 1]) {
         const way = across.clone().multiplyScalar(s * (0.86 - t * 0.4)).addScaledVector(out, 0.55 + t * 0.4).addScaledVector(top, -0.12 - random() * 0.12).normalize();
         const flex = flexOn(limb, t);
-        const wide = out.clone().multiplyScalar(0.03 + long * 0.034);
+        const wide = out.clone().multiplyScalar((0.03 + long * 0.034) * broad);
         const a = green.corner(from.clone().sub(wide), n, lit * 0.78, flex);
         const b = green.corner(from.clone().add(wide), n, lit * 0.86, flex);
         const c = green.corner(from.clone().addScaledVector(way, size), n, lit * 1.12, flex + 0.08);
@@ -428,12 +437,39 @@ function palmParts(limbs: readonly Limb[], random: () => number, fine: boolean, 
   }
 }
 
+/** The least there can be of a tree whose shadow still looks like its own: for the shadows of trees a bit away. */
+function shadeParts(kind: TreeKind, seed: number, limbs: readonly Limb[]): TreeParts {
+  const random = seeded(seed + 3);
+  const [wood, green] = [new Growth(), new Growth()];
+  const n = UP;
+  const stem = limbs[0]!;
+  const post = kind === 'palm' ? { ...stem, curve: [new THREE.Vector3(), new THREE.Vector3(0.2, 3.1, 0), PALM_HEART] as const } : stem;
+  wood.limb(post, 5, kind === 'palm' ? 2 : 1, false);
+  for (const limb of limbs) {
+    const long = longOf(limb);
+    const ahead = headingOn(limb, 0.5);
+    if (kind === 'round') {
+      if (limb.level === 1 || limb.level === 2) wood.limb(limb, 3, 1, limb.level === 2);
+      if (limb.level !== 3) continue;
+      // Two leaves crossed, as big as all of a twig's together.
+      const at = limb.curve[0].clone().lerp(limb.curve[1], 0.6);
+      for (const turn of [0, 1]) {
+        const way = new THREE.Vector3(0.31, 0.17, 0.93).cross(ahead).normalize().applyAxisAngle(ahead, random() * 3 + turn * 1.6);
+        green.leaf(at.clone().addScaledVector(way, -0.5), at.clone().addScaledVector(way, 0.5), way.clone().cross(ahead).setLength(0.36), new THREE.Vector3(), n, 1, flexOn(limb, 1), 0.5);
+      }
+    } else if (limb.level === 1) {
+      const across = ahead.clone().cross(limb.top).normalize();
+      green.leaf(limb.curve[0], limb.curve[2], across.multiplyScalar(long * (kind === 'pine' ? 0.42 : 0.2)), limb.curve[1].clone().sub(limb.curve[0].clone().lerp(limb.curve[2], 0.5)), n, 1, flexOn(limb, 0.5), 0.5);
+    }
+  }
+  return { wood: wood.build(), green: green.build() };
+}
+
 /**
- * A tree as the maps draw it: wood and green in one shape, so it's one draw. Each corner's `tree` says how
+ * A tree's parts as the maps draw them: wood and green in one shape, so it's one draw. Each corner's `tree` says how
  * much it moves in the wind, and whether it's green (1), which takes the copy's color, or wood (0), which doesn't.
  */
-export function treeShape(kind: TreeKind, seed: number, fine: boolean): THREE.BufferGeometry {
-  const { wood, green } = treeParts(kind, seed, fine);
+function joined({ wood, green }: TreeParts): THREE.BufferGeometry {
   const colors = wood.getAttribute('color');
   for (let i = 0; i < colors.count; i++) colors.setXYZ(i, colors.getX(i) * BARK.r, colors.getY(i) * BARK.g, colors.getZ(i) * BARK.b);
   for (const [g, leafy] of [[wood, 0], [green, 1]] as const) {
@@ -442,4 +478,10 @@ export function treeShape(kind: TreeKind, seed: number, fine: boolean): THREE.Bu
     g.deleteAttribute('flex');
   }
   return mergeGeometries([wood, green]);
+}
+/** The full and lighter versions of one tree. Each casts the shadow of something simpler: the full one the lighter one's, and that one one of a few big leaves. */
+export function treeShapes(kind: TreeKind, seed: number): Record<'full' | 'lighter', THREE.BufferGeometry> {
+  const limbs = growTree(kind, seed);
+  const lighter = joined(treeParts(kind, seed, false, limbs));
+  return { full: withShadow(joined(treeParts(kind, seed, true, limbs)), lighter), lighter: withShadow(lighter, joined(shadeParts(kind, seed, limbs))) };
 }

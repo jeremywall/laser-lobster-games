@@ -34,21 +34,27 @@ export const LEAFY = {
   long: 0.67, thick: 0.5,
   /** How far it turns aside, in radians, and how much less the one that carries on does. */
   turn: 0.78, onward: 0.35,
+  /** The trunk's own limbs turn more at its foot than near its top: this many times as far, if they grew from its very foot or its very top. */
+  low: 3.2, high: 0.6,
   /** They start from this far along it to its end. The trunk's start higher, so nothing's in the way under a tree. */
   from: 0.4, fromTrunk: 0.76,
   /** How strongly they reach for the light. */
-  up: 0.1,
+  up: 0.16,
   /** How much lengths and turns vary. */
   wobble: 0.22,
 };
 export const PINE = {
   trunk: { long: 7.95, thick: [0.42, 0.03] as const },
   /** How many rings a stem has, and how many grow from each: round the trunk, and then on either side of a bough. */
-  rings: [12, 6] as const, round: [6, 2] as const,
+  rings: [13, 6] as const, round: [6, 2] as const,
   /** One growing from the very foot of a stem would be this share as long, and it's less the further along it grows. */
-  long: 0.405, thick: 0.3,
+  long: 0.405, thick: 0.3, taper: 0.85,
   /** Where along a stem the first and last rings are. */
-  from: 0.25, to: 0.96,
+  from: 0.27, to: 0.97,
+  /** Nothing hangs lower than about this, so you can see under a pine as well as you could. */
+  clear: 2.3,
+  /** How much closer together the rings get toward the end of a stem: 1 is evenly spaced. */
+  closer: 1.35,
   /** How far boughs hang at the bottom and point up at the top (rise over run), and how far forward the next ones lean. */
   hang: -0.42, rise: 0.4, lean: 0.85,
   wobble: 0.1,
@@ -98,14 +104,17 @@ export const flexOn = ({ flex }: Limb, t: number): number => flex[0] + (flex[1] 
 /** How long it is from end to end. */
 export const longOf = ({ curve }: Limb): number => curve[0].distanceTo(curve[2]);
 
-/** How far out a pine reaches this high up: the four tiers' cone. */
-const pineReach = (y: number) => (y < 1.75 ? 0 : Math.max(0, (8.05 - y) * 0.402));
+/** How high up the middle of a leafy tree's crown is. */
+export const CROWN_MIDDLE = 4.42;
+
+/** How far out a pine reaches this high up: a cone over the simple one's four tiers. */
+const pineReach = (y: number) => (y < 1.2 ? 0 : 1.03 * PINE.trunk.long * pineShare(Math.min(1, y / 8.1)));
 /**
  * How far out something in a tree's crown is, from 0 in its middle to 1 at its outline: a leafy tree's
  * round ball, a little flat on top so there's something to stand on, a pine's cone, and a palm's umbrella.
  */
 export function outlineAt(kind: TreeKind, { x, y, z }: THREE.Vector3): number {
-  if (kind === 'round') return ((Math.hypot(x, z) / 2.62) ** 2.4 + (Math.abs(y - 4.42) / 2.0) ** 2.4) ** (1 / 2.4);
+  if (kind === 'round') return ((Math.hypot(x, z) / 2.62) ** 2.4 + (Math.abs(y - CROWN_MIDDLE) / 2) ** 2.4) ** (1 / 2.4);
   if (kind === 'pine') return Math.max(Math.hypot(x, z) / Math.max(pineReach(y), 1e-3), (y - 1.2) / 6.85);
   return Math.hypot((x - PALM_HEART.x) / 3.6, (y - 6) / (y > 6 ? 1.3 : 2.2), z / 3.6);
 }
@@ -123,13 +132,13 @@ export function aside(ahead: THREE.Vector3): THREE.Vector3 {
 }
 
 function growLeafy(random: () => number): Limb[] {
-  const { trunk, split, long, thick, turn, onward, from, fromTrunk, up, wobble } = LEAFY;
+  const { trunk, split, long, thick, turn, onward, low, high, from, fromTrunk, up, wobble } = LEAFY;
   const vary = () => 1 + (random() * 2 - 1) * wobble;
   const limbs: Limb[] = [{
     level: 0, parent: -1, at: 0, thick: trunk.thick, flex: [0, 0], top: UP,
     curve: [new THREE.Vector3(), new THREE.Vector3(0, trunk.long / 2, 0), new THREE.Vector3(0, trunk.long, 0)],
   }];
-  const middle = new THREE.Vector3(0, 4.42, 0);
+  const middle = new THREE.Vector3(0, CROWN_MIDDLE, 0);
   const fork = (parent: number, level: number) => {
     const stem = limbs[parent]!;
     const count = split[level - 1]!;
@@ -142,10 +151,10 @@ function growLeafy(random: () => number): Limb[] {
       const ahead = headingOn(stem, at);
       // Each one goes off a golden turn round from the one before, so they don't grow over each other.
       const side = aside(ahead).applyAxisAngle(ahead, start + k * GOLDEN + (random() - 0.5) * wobble * 2);
-      const way = ahead.clone().applyAxisAngle(side, turn * (last ? onward : level === 1 ? 1.25 : 1) * vary()).addScaledVector(UP, up).normalize();
+      const way = ahead.clone().applyAxisAngle(side, turn * (last ? onward : level === 1 ? low + (high - low) * at : 1) * vary()).addScaledVector(UP, up).normalize();
       let reach = longOf(stem) * long * (1 - random() * wobble);
       // Near the crown's edge it bends back in, and stops short if that's not enough.
-      for (let tries = 0; tries < 6 && !insideCrown('round', foot.clone().addScaledVector(way, reach * 1.08)); tries++) {
+      for (let tries = 0; tries < 16 && !insideCrown('round', foot.clone().addScaledVector(way, reach * 1.08)); tries++) {
         if (tries < 3) way.lerp(middle.clone().sub(foot).normalize(), 0.16).normalize();
         reach *= 0.88;
       }
@@ -163,10 +172,10 @@ function growLeafy(random: () => number): Limb[] {
 }
 
 /** How long what grows from this far along a pine's stem is, as a share of the stem. */
-export const pineShare = (t: number): number => PINE.long * (1 - t);
+export const pineShare = (t: number): number => PINE.long * (1 - t) ** PINE.taper;
 
 function growPine(random: () => number): Limb[] {
-  const { trunk, rings, round, thick, from, to, hang, rise, lean, wobble } = PINE;
+  const { trunk, rings, round, thick, from, to, clear, closer, hang, rise, lean, wobble } = PINE;
   const vary = () => 1 + (random() * 2 - 1) * wobble;
   const limbs: Limb[] = [{
     level: 0, parent: -1, at: 0, thick: trunk.thick, flex: [0, 0.35], top: UP,
@@ -178,9 +187,9 @@ function growPine(random: () => number): Limb[] {
     const count = rings[level - 1]!;
     const start = random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
-      const middle = (i + (level === 1 ? 0.35 * (random() - 0.5) : 0)) / (count - 1);
+      const middle = Math.max(0, Math.min(1, (i + (level === 1 ? 0.35 * (random() - 0.5) : 0)) / (count - 1)));
       for (let k = 0; k < round[level - 1]!; k++) {
-        const at = Math.min(to, Math.max(from * 0.95, from + (to - from) * middle + (random() - 0.5) * (level === 1 ? 0.03 : 0.06)));
+        const at = Math.min(to, Math.max(from * 0.95, from + (to - from) * (1 - (1 - middle) ** closer) + (random() - 0.5) * (level === 1 ? 0.03 : 0.06)));
         const foot = spotOn(stem, at);
         let way: THREE.Vector3;
         if (level === 1) {
@@ -189,9 +198,10 @@ function growPine(random: () => number): Limb[] {
         } else {
           const ahead = headingOn(stem, at);
           const side = ahead.clone().cross(stem.top).normalize().multiplyScalar(k === 0 ? 1 : -1);
-          way = side.addScaledVector(ahead, lean * vary()).addScaledVector(stem.top, (random() - 0.62) * 0.3).normalize();
+          way = side.addScaledVector(ahead, lean * vary()).addScaledVector(stem.top, (-0.08 - random() * 0.4) * Math.min(1, Math.max(0, foot.y - 1.9))).normalize();
         }
-        const reach = long * pineShare(at) * (level === 1 ? 1 - random() * wobble * 1.2 : 1.35 * vary());
+        const reach = long * pineShare(at) * (level === 1 ? 1 - random() * wobble * 1.2 : 1.5 * vary());
+        if (level === 1) way.setY(Math.max(way.y, (clear - foot.y) / reach)).normalize();
         const end = foot.clone().addScaledVector(way, reach);
         // A bough sags in the middle and turns up at its tip.
         const bend = foot.clone().addScaledVector(way, reach * 0.5).addScaledVector(UP, level === 1 ? -0.09 * reach : 0);

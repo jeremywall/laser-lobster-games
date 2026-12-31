@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { VARIETIES, varietiesFor } from './fractal.ts';
 import type { TreeKind } from './fractal.ts';
-import { treeShape } from './foliage.ts';
+import { treeShapes } from './foliage.ts';
 import { treeFades } from './detail.ts';
 import type { TreeFades } from './detail.ts';
-import { withShadow } from './sculpt.ts';
 import { HIGH_UP } from './squares.ts';
 
 /**
@@ -79,10 +78,10 @@ export function createGrove(world: THREE.Object3D, seed: number, trees: readonly
   for (const [n, kind] of kinds.entries()) {
     for (let v = 0; v < VARIETIES; v++) {
       const grown = seed * 97 + n * 31 + v * 7 + 1;
-      const lighter = treeShape(kind, grown, false);
+      const shapes = treeShapes(kind, grown);
       const count = trees.filter((t) => t.kind === kind && variety.get(t) === v).length + most;
-      // The full ones cast the lighter ones' shadow.
-      for (const [version, shape] of [['full', withShadow(treeShape(kind, grown, true), lighter)], ['lighter', lighter]] as const) {
+      for (const version of ['full', 'lighter'] as const) {
+        const shape = shapes[version];
         const mesh = new THREE.InstancedMesh(shape, looks[version].material, count);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -91,17 +90,17 @@ export function createGrove(world: THREE.Object3D, seed: number, trees: readonly
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = mesh.visible = mesh.matrixAutoUpdate = false;
         mesh.count = 0;
-        const part = shape.userData.shadow as [number, number] | undefined;
+        const part = shape.userData.shadow as [number, number];
         // Every copy casts a shadow, but only the first few are on the screen.
         let seen = 0;
         mesh.onBeforeShadow = () => {
           seen = mesh.count;
           mesh.count = mesh.userData.all as number;
-          if (part) shape.setDrawRange(...part);
+          shape.setDrawRange(...part);
         };
         mesh.onAfterShadow = () => {
           mesh.count = seen;
-          if (part) shape.setDrawRange(0, part[0]);
+          shape.setDrawRange(0, part[0]);
         };
         world.add(mesh);
         copies.set(`${kind}/${version}/${v}`, { mesh, drawn: '' });
