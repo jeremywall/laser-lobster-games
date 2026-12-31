@@ -1422,6 +1422,8 @@ export function createWorld(arena: Arena, rung: number): World {
     }));
   });
   if (crates.empty && !DISGUISES_ON[arena.kind].includes('crate')) crateMaterial.dispose();
+  // The simple trees have their own leaves, so on a map with no bushes nothing's made of these.
+  if (treeLeaves !== leafMaterial && arena.bushes.length === 0 && !DISGUISES_ON[arena.kind].includes('bush')) leafMaterial.dispose();
   const versionAt = (p: Prop): Detail => (squares ? squares.versionAt(p.x, p.z) : 'simple');
   let props: readonly Prop[] = [];
   let propsDrawn = '';

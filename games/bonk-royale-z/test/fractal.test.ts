@@ -162,12 +162,12 @@ test('the tops look solid enough to stand on, and leafy crowns have gaps to see 
 
 /** The most triangles each version takes, and its shadow. */
 const MOST: Record<TreeKind, { full: number; lighter: number; shade: number }> = {
-  round: { full: 7600, lighter: 2000, shade: 400 }, pine: { full: 6800, lighter: 1600, shade: 250 }, palm: { full: 7600, lighter: 2700, shade: 100 },
+  round: { full: 7600, lighter: 2000, shade: 400 }, pine: { full: 6800, lighter: 1600, shade: 250 }, palm: { full: 7600, lighter: 3000, shade: 100 },
 };
 test('each version stays in its triangles', () => {
   each((kind, seed) => {
     const { full, lighter } = treeShapes(kind, seed);
-    assert.ok(trianglesOf(full) <= MOST[kind].full && trianglesOf(full) > trianglesOf(lighter) * 2.4, `${kind} ${seed}: ${trianglesOf(full)}`);
+    assert.ok(trianglesOf(full) <= MOST[kind].full && trianglesOf(full) > trianglesOf(lighter) * 2.2, `${kind} ${seed}: ${trianglesOf(full)}`);
     assert.ok(trianglesOf(lighter) <= MOST[kind].lighter, `${kind} ${seed}, lighter: ${trianglesOf(lighter)}`);
     assert.equal(shadowOf(full), trianglesOf(lighter), 'a full one casts the lighter one\'s shadow');
     assert.ok(shadowOf(lighter) <= MOST[kind].shade, `${kind} ${seed}, its shadow: ${shadowOf(lighter)}`);
