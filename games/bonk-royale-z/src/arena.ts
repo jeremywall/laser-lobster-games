@@ -496,6 +496,8 @@ function placeLoot(a: Arena, random: () => number) {
   for (let i = 0; i < 20000 && a.loot.length < LOOT_COUNT; i++) {
     const x = between(-HALF, HALF);
     const z = between(-HALF, HALF);
+    // Level ground is patchy with hills about, so there the first four go one to each quarter of the map.
+    if (a.hills.length > 0 && a.loot.length < 4 && i < 8000 && (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) !== a.loot.length) continue;
     if (!isInside(a, x, z, 12) || !isClear(a, x - 1, x + 1, z - 1, z + 1, LOOT_ROOM)) continue;
     if (near(a.loot, x, z, LOOT_SPREAD) || near(a.pickups, x, z, 3) || near(a.pads, x, z, PAD_RADIUS + 4) || near(a.gnomes, x, z, 2)) continue;
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => groundAt(a, x + dx!, z + dz!));

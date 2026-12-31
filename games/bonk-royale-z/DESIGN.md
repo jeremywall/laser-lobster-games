@@ -196,7 +196,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   are there for people in disguise to blend in with, go down last of all, with their own random numbers, so adding them moved nothing. They aren't
   solid, to people or to shots, and they keep clear of pickups, pads, loot boxes and gnomes.
 - **Loot boxes:** every map has 12 (`LOOT_COUNT`), from the map's seed but with their own random numbers, so
-  they're in the same places with limited or endless ammo. Each is in the open on flat enough ground, at least 12
+  they're in the same places with limited or endless ammo. On a map with hills there's at least one in each quarter of it. Each is in the open on flat enough ground, at least 12
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
   pickups, bounce pads and gnomes. See "Loot boxes" below.
 - **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
