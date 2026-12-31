@@ -271,3 +271,29 @@ test('on the body: a whole tour of moves without a joint jumping, ending just as
   still.pose({ gait: newGait(), pitch: 0, weapon: 'smg', airborne: false, hurt: 0 });
   places(still).forEach((v, i) => assert.ok(v.distanceTo(was![i]!) < 0.02, `${names[i]} is ${v.distanceTo(was![i]!)} from a normal stance`));
 });
+
+test('sliding, on the flat and on hills, getting down and getting up again never goes into the ground', (t) => {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  for (const slope of [[0, 0], [0, 0.5], [0, -0.5], [0.4, 0]] as const) {
+    const p = createPerson('#ff0000', 0, 'simple');
+    const gait = newGait();
+    let slide = 0;
+    for (let i = 0; i < 120; i++) {
+      now += DT * 1000;
+      stepGait(gait, 0, 13.5 * DT, 0, DT);
+      slide += ((i < 60 ? 1 : 0) - slide) * (1 - Math.exp(-14 * DT));
+      p.pose({ gait, pitch: 0, weapon: 'smg', airborne: false, hurt: 0, sprint: 1, slide, slope, acting: newActing() });
+      p.group.updateMatrixWorld(true);
+      if (i < 5) continue;
+      for (const side of [0, 1]) {
+        const ankle = p.group.getObjectByName(`ankle${side}`)!;
+        for (const end of [-0.085, 0.15]) {
+          const at = ankle.localToWorld(new THREE.Vector3(0, -0.06, end));
+          const over = at.y - at.x * slope[0] - at.z * slope[1];
+          assert.ok(over > -0.05, `${over} on ${slope} at ${i}`);
+        }
+      }
+    }
+  }
+});

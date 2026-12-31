@@ -261,7 +261,7 @@ const BACK_SPOTS: Vec3[] = [[0.12, 1.12, -0.33], [-0.12, 1.12, -0.33], [0.12, 1.
 const SEAT_SPOTS: Vec3[] = [[0.12, 0.84, -0.13], [-0.12, 0.84, -0.13], [0.2, 0.9, 0], [-0.2, 0.9, 0], [0, 0.88, 0.14]];
 
 /** How high the lowest bit of them is over the ground, which rises by `slope` for each unit to their left, and ahead. */
-export function lowestOf(pose: RecordedPose, slope: readonly [number, number] = [0, 0]): number {
+export function lowestOf(pose: Omit<RecordedPose, 'shoulders' | 'arm' | 'down'>, slope: readonly [number, number] = [0, 0]): number {
   const { at, pelvis, chest } = pose;
   let lowest = Infinity;
   const feel = (p: Vec3, round = 0) => { lowest = Math.min(lowest, p[1] - p[0] * slope[0] - p[2] * slope[1] - round); };

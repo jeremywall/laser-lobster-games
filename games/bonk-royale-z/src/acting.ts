@@ -29,12 +29,12 @@ export const LAND_SOFT = 0.4;
 export const LAND_HARD = 0.85;
 /** Landing on the run they sink this much less, so it doesn't look like a stumble. */
 const LAND_RUNNING = 0.55;
-/** A hit knocks their chest about this far over at most, away from it, and hips a third as far. It swings back in about a third of a second. */
-export const FLINCH_MOST = 0.42;
-const FLINCH_KICK = 13;
-const FLINCH_SPRING = 210;
-const FLINCH_DRAG = 17;
-const FLINCH_PUSH = 0.16;
+/** A hit knocks their chest about this far over at most, away from it, and hips a third as far. It swings back in about half a second. */
+export const FLINCH_MOST = 0.5;
+const FLINCH_KICK = 17;
+const FLINCH_SPRING = 150;
+const FLINCH_DRAG = 14;
+const FLINCH_PUSH = 0.28;
 /** This much damage is a hit as hard as it gets. The weakest still shows this much. */
 const FLINCH_FULL = 40;
 const FLINCH_LEAST = 0.3;
@@ -234,7 +234,7 @@ export function airPose(a: Acting, turn: number, upper: number): RecordedPose {
   const tip = THROWN_TIP * a.thrown;
   // They tip about their middle, which stays where it was. The chest stays on the aim.
   const over = fromLine(z * tip + a.knock[1] * 0.4, 0, -x * tip - a.knock[0] * 0.4);
-  const chest = times(times(times(fromLine(a.knock[1] * 0.5, 0, -a.knock[0] * 0.5), over), pose.chest), aboutY(upper));
+  const chest = times(times(times(fromLine(a.knock[1] * 0.3, 0, -a.knock[0] * 0.3), over), pose.chest), aboutY(upper));
   return { ...pose, pelvis: times(times(over, aboutY(turn * AIR_ROUND * (1 - back))), pose.pelvis), chest, shoulders: plus(pose.at, turned(over, minus(pose.shoulders, pose.at))) };
 }
 

@@ -10,7 +10,7 @@ import { hand, nailOf, PALM, skinOf } from './hands.ts';
 import { createHat } from './hats.ts';
 import type { HatModel } from './hats.ts';
 import { malletTilt } from './mallet.ts';
-import { NO_EXTRA, recordedPose } from './recorded.ts';
+import { lowestOf, NO_EXTRA, recordedPose } from './recorded.ts';
 import type { RecordedPose } from './recorded.ts';
 import { reloadPose } from './reload.ts';
 import { Clay, clayMaterial, lightShadow, of, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
@@ -622,6 +622,11 @@ class Stance {
   }
 }
 
+/** A stance as plain numbers, for feeling where its lowest bit is. */
+const plain = ({ at, pelvis, chest, hip, knee, ankle }: Stance): Parameters<typeof lowestOf>[0] => ({
+  at: at.toArray(), pelvis: pelvis.toArray(), chest: chest.toArray(), hip: [hip[0].toArray(), hip[1].toArray()], knee, ankle: [ankle[0].toArray(), ankle[1].toArray()],
+});
+
 /** A player, in their own color. `look` picks their skin, trousers, hair and hat. */
 export function createPerson(color: string, look: number, version: Detail = 'full'): PersonModel {
   const group = new THREE.Group();
@@ -697,9 +702,9 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
 
   /**
    * Puts a recording (`played`) on the bones, `share` of the way, and blends every sort of move into the next (`next` is which
-   * it is). The bones are posed for the other moves already. `nod` and `roll` are how the chest tips with the weapon.
+   * it is). The bones are posed for the other moves already. Sliding, `under` is how the ground leans, to keep them out of it. `nod` and `roll` are how the chest tips with the weapon.
    */
-  const play = (played: RecordedPose | null, share: number, next: number, dt: number, fresh: boolean, nod: number, roll: number) => {
+  const play = (played: RecordedPose | null, share: number, next: number, dt: number, fresh: boolean, nod: number, roll: number, under: readonly [number, number] | null) => {
     if (sort !== next && !fresh) {
       before.copy(stanceNow);
       blend = 1;
@@ -718,7 +723,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       elbowsOut[side]!.copy(poles[side]!);
     }
     pelvis.position.set(...AT.pelvis);
-    if (!played && blend <= 0) return;
+    if (!played && blend <= 0 && !under) return;
     if (played) {
       recorded.at.set(...played.at);
       recorded.pelvis.set(...played.pelvis);
@@ -736,6 +741,11 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       recorded.carry.y -= group.position.y;
       recorded.carry.applyQuaternion(upright).sub(off.set(...AIM_FROM));
       pose.mix(recorded, share);
+    }
+    if (under) {
+      const lift = Math.max(0, -lowestOf(plain(pose), under));
+      pose.at.y += lift;
+      pose.carry.y += lift;
     }
     if (blend > 0) pose.mix(before, blend * blend * (3 - 2 * blend));
     // Back onto the bones, which hang in the group that leans with the weapon.
@@ -830,8 +840,8 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
         // tucked under. The arms keep aiming where they look.
         const mix = (from: number, to: number) => from + (to - from) * slide;
         hip.forEach((leg, side) => {
-          leg.rotation.set(mix(leg.rotation.x, side ? -1.15 : -0.15), mix(leg.rotation.y, 0), mix(leg.rotation.z, side ? 0 : -0.15));
-          knee[side]!.rotation.x = mix(knee[side]!.rotation.x, side ? 0.1 : 1.9);
+          leg.rotation.set(mix(leg.rotation.x, side ? -0.75 : -1), mix(leg.rotation.y, 0), mix(leg.rotation.z, side ? 0 : -0.15));
+          knee[side]!.rotation.x = mix(knee[side]!.rotation.x, side ? 0.1 : 2.2);
           ankle[side]!.rotation.x = mix(ankle[side]!.rotation.x, side ? -0.2 : 0);
         });
         group.position.y = mix(group.position.y, -0.55);
@@ -891,7 +901,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
           played = recordedPose({ gait, time: clock / 1000 + ownTime, upper: turnedBy, extra: { ...extra, sink: extra.sink + dip * walking * 0.08 }, ...(slope && { slope }) });
         }
       }
-      play(played, share, emote ? 3 : airborne ? 1 : aside ? 2 : lying ? 4 : flying ? 5 : 0, dt, fresh, lying ? 0 : chest.rotation.x, lying ? 0 : aim.rotation.z * 0.6);
+      play(played, share, emote ? 3 : airborne ? 1 : aside ? 2 : lying ? 4 : flying ? 5 : 0, dt, fresh, lying ? 0 : chest.rotation.x, lying ? 0 : aim.rotation.z * 0.6, slide > 0.001 && !aside ? slope ?? [0, 0] : null);
       aim.position.set(...AIM_FROM).add(stanceNow.carry);
       // Whatever the back does, the head looks where they look: half of it from the neck. Down on their back, it goes with the chest.
       facing.copy(pelvis.quaternion).multiply(spine.quaternion).multiply(chest.quaternion).invert();

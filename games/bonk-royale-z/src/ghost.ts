@@ -15,7 +15,7 @@ import type { Arena } from './arena.ts';
 import { SPRINT_SPEED } from './sprint.ts';
 
 // Change these to tune ghosts. Times are in seconds, distances in units.
-/** How long after the puff of smoke you come back as a ghost. Until then you watch whoever knocked you out. */
+/** How long after being knocked out you come back as a ghost. Until then you watch whoever knocked you out. */
 export const GHOST_DELAY = 1.5;
 /**
  * How fast a ghost floats across the ground: a bit faster than sprinting, so it slowly gains on a
