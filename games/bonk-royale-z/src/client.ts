@@ -330,8 +330,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   let emote = 0;
   let emoteFrom = 0;
   let noteAt = 0;
-  /** How long they've stood still since they won, in seconds: after a moment they celebrate. */
-  let wonFor = 0;
+  /** Since when they've stood still after winning (page time, s): after a moment they celebrate. */
+  let wonAt = 0;
   /** How long since they were last posed, in seconds. Everyone starts somewhere else, so people far off aren't all posed in the same frame. */
   let unposed = (look % 4) / 60;
   /** When they last swung their mallet (page time, s). */
@@ -376,8 +376,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       carried = !!seat || view.riding || hanging || view.washed !== 0;
       // The winner celebrates, until they do anything else.
       const idle = won && !emote && !carried && !view.sliding && !view.firing && gait.speed < 0.5 && at.y - ground < 0.1 && clockNow - swungAt > SWING_LASTS;
-      wonFor = idle ? wonFor + dt : 0;
-      const cheering = wonFor > CHEER_AFTER;
+      if (!idle) wonAt = clockNow;
+      const cheered = clockNow - wonAt - CHEER_AFTER;
+      const cheering = cheered > 0;
       stepActing(acting, { y: at.y, over: at.y - ground, speed: gait.speed, busy: carried || emote > 0 || cheering || view.sliding, down, help: view.helper ? view.help : 0 }, dt);
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
@@ -406,7 +407,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       stars.rotation.y = clockNow * 3.4;
       if (posing) person.pose({
         gait, acting, pitch: down ? 0 : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: hanging, hurt, dance,
-        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : cheering ? cheerMoves(wonFor - CHEER_AFTER) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt), swung: clockNow - swungAt,
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : cheering ? cheerMoves(cheered) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt), swung: clockNow - swungAt,
         wheel: seat ? seat.steer : null, sit: !!seat || view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
       if (posing) unposed = 0;

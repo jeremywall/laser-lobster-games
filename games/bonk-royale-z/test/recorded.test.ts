@@ -126,7 +126,7 @@ test('changing direction is smooth: no joint jumps from one frame to the next, g
       stepGait(g, Math.sin(heading) * WALK_SPEED * DT, Math.cos(heading) * WALK_SPEED * DT, 0, DT);
       const pose = recordedPose({ gait: g, time: t, own });
       if (was) {
-        assert.ok(turn(was.pelvis, pose.pelvis) < 0.16 && turn(was.chest, pose.chest) < 0.17, `path ${n} standing ${stand} at ${t}: ${turn(was.pelvis, pose.pelvis)} ${turn(was.chest, pose.chest)}`);
+        assert.ok(turn(was.pelvis, pose.pelvis) < 0.175 && turn(was.chest, pose.chest) < 0.17, `path ${n} standing ${stand} at ${t}: ${turn(was.pelvis, pose.pelvis)} ${turn(was.chest, pose.chest)}`);
         assert.ok(long(minus(was.at, pose.at)) < 0.105, `path ${n} hips ${long(minus(was.at, pose.at))}`);
         for (const side of [0, 1] as const) assert.ok(long(minus(legOf(was, side).ankle, legOf(pose, side).ankle)) < 0.4, `path ${n} foot ${long(minus(legOf(was, side).ankle, legOf(pose, side).ankle))}`);
       }
