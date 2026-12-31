@@ -3715,7 +3715,7 @@ export const game: ClientGame<State, Action> = {
 
       // Up high there's further to see.
       world.rise(clamp((camera.position.y - 35) / 30, 0, 1), scene);
-      world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
+      world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z, watchingSpot?.y ?? shown.y);
       world.update(time);
       world.night(dark, sunset, scene);
       effects.setNight(dark);
