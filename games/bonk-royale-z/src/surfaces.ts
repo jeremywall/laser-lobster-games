@@ -220,7 +220,7 @@ const slab = (sheet: Sheet, u0: number, v0: number, u1: number, v1: number, colo
 const RECIPES = {
   /** Small stones in tar, worn smoother here and there, with a tarred crack. */
   asphalt: {
-    pixels: 512, times: 2, deep: 0.0055, mean: 0.611, loose: true, drift: [0.17, 0.16, 0.14], grit: 0.6,
+    pixels: 512, times: 2, deep: 0.0055, mean: 0.611, loose: true, drift: [0.17, 0.16, 0.14], grit: 0.35,
     paint(sheet) {
       sheet.fill((s, _u, _v, n) => {
         // Two sizes of stone, so they don't line up.
@@ -496,7 +496,7 @@ const RECIPES = {
         const fine = 0.6 * n.soft(34, 8, 2) + 0.4 * n.soft(64, 24, 3);
         s.high = 0.75 - 0.6 * furrow + 0.3 * (fine - 0.5);
         gray(s, 0.8 - 0.3 * furrow + 0.3 * (fine - 0.5));
-        s.rough = 0.95;
+        s.rough = 0.86 + 0.12 * furrow + 0.1 * (fine - 0.5);
       });
     },
   },

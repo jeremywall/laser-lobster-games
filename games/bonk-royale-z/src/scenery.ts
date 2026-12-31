@@ -515,8 +515,8 @@ const hutTrim = (c: Clay): void => {
 
 /** A garden shed's trim, 3 by 3 and 2.4 high: corner posts, a braced door, a window and a wavy tin roof. */
 const shedTrim = (c: Clay): void => {
-  const post = coat(0x8a6644, 0.85);
-  const plank = coat(0xb98f66, 0.85);
+  const post = of('timber', 0x8a6644, 0.85);
+  const plank = of('timber', 0xb98f66, 0.85);
   c.grain = WOOD;
   for (const x of [-1.5, 1.5]) for (const z of [-1.5, 1.5]) c.block(post, [x, 1.2, z], [0.17, 2.4, 0.17], [0, 0, 0], 0.025);
   for (let side = 0; side < 4; side++) {

@@ -5,7 +5,7 @@ import { claddingNow, cladMaterial, readStuff, setCladding, stuffCode } from '..
 import { claddingAt, DETAILS } from '../src/detail.ts';
 import { newGait } from '../src/gait.ts';
 import { createArm } from '../src/hands.ts';
-import { libraryBytes, makeLibrary, MATERIAL_NAMES, MATERIALS, PICTURE_SIZE, picturesOf } from '../src/materials.ts';
+import { halved, libraryBytes, makeLibrary, MATERIAL_NAMES, MATERIALS, PICTURE_SIZE, picturesOf } from '../src/materials.ts';
 import type { Material, Pictures } from '../src/materials.ts';
 import { createPerson, createRocket } from '../src/models.ts';
 import { createChute } from '../src/parachute.ts';
@@ -176,7 +176,7 @@ test('each quality level gets its own: none at Low, light at Medium, and everyth
   }
 });
 
-test('the pictures fit: a layer for every material, and room under 100 MB for the other stages', () => {
+test('the pictures fit: a layer for every material, and room for the maps (surfaces.test.ts) and the last stage', () => {
   const { tint, relief } = makeLibrary(16);
   assert.equal(tint.length, 16 * 16 * 4 * MATERIAL_NAMES.length);
   assert.equal(relief.length, tint.length);
@@ -184,6 +184,17 @@ test('the pictures fit: a layer for every material, and room under 100 MB for th
   assert.deepEqual(tint.slice(16 * 16 * 4 * MATERIAL_NAMES.indexOf('wood')).slice(0, 16 * 16 * 4), wood.tint);
   assert.equal(libraryBytes('none'), 0);
   assert.ok(PICTURE_SIZE.light < PICTURE_SIZE.full);
-  assert.ok(libraryBytes('full') < 60e6, `${libraryBytes('full')}`);
-  assert.ok(libraryBytes('light') < 16e6);
+  assert.ok(libraryBytes('full') < 65e6, `${libraryBytes('full')}`);
+  assert.ok(libraryBytes('light') < 17e6);
+});
+
+test('turning High down to Medium halves the pictures it has, layer by layer', () => {
+  const { tint } = makeLibrary(16);
+  const half = halved(tint, 16);
+  assert.equal(half.length, 8 * 8 * 4 * MATERIAL_NAMES.length);
+  // One pixel of the last layer, against the four it came from.
+  const layer = MATERIAL_NAMES.length - 1;
+  const from = (x: number, y: number) => tint[layer * 16 * 16 * 4 + (y * 16 + x) * 4]!;
+  const expected = (from(6, 4) + from(7, 4) + from(6, 5) + from(7, 5)) / 4;
+  assert.ok(Math.abs(half[layer * 8 * 8 * 4 + (2 * 8 + 3) * 4]! - expected) <= 0.5);
 });

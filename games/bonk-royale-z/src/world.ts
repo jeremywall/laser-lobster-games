@@ -1040,7 +1040,7 @@ export function createWorld(arena: Arena, rung: number): World {
   // Seen from every side, so no roof is ever see-through.
   const shingleMaterial = surfaceMaterial('shingles', { rough: 0.9 });
   shingleMaterial.side = THREE.DoubleSide;
-  // Kept even on a map with no crates left on it: a disguise could be one.
+  // Kept even on a map with no crates left on it, if a disguise there could be one.
   const crateMaterial = surfaceMaterial('crate', { rough: 0.85 });
   const meshes: [Faces, THREE.Material][] = [
     [office, surfaceMaterial('office', { rough: 1 })], [shops, surfaceMaterial('shop', { rough: 1 })], [siding, surfaceMaterial('siding', { rough: 1 })],
@@ -1285,6 +1285,7 @@ export function createWorld(arena: Arena, rung: number): World {
       }),
     }));
   });
+  if (crates.empty && !DISGUISES_ON[arena.kind].includes('crate')) crateMaterial.dispose();
   const versionAt = (p: Prop): Detail => (squares ? squares.versionAt(p.x, p.z) : 'simple');
   let props: readonly Prop[] = [];
   let propsDrawn = '';
