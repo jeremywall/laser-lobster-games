@@ -2,7 +2,7 @@
 
 An issue reaches beta with no one touching it; prod waits for you. Add `harness:ready` and Claude
 builds it, checks run, and the pull request merges itself into `main`, which Railway deploys to
-beta. Mark several ready and they queue, each starting once the one before it has merged. Prod
+beta. Ready issues are a pool: after each merge the harness picks the next one by its labels. Prod
 changes only when you merge the "Release to prod" pull request.
 
 This is the picture; [HARNESS.md](HARNESS.md) has the details. [harness-flow.html](harness-flow.html)
@@ -20,7 +20,8 @@ flowchart TB
 
   subgraph actions["GitHub Actions"]
     direction LR
-    harness["harness.yml<br/>next ready issue, by priority<br/>one at a time, 100 can queue<br/>also daily at 09:17 UTC"]
+    next["harness-next.yml<br/>picks the next ready issue<br/>by its labels, if nothing<br/>is being built; also daily"]
+    harness["harness.yml<br/>builds that one issue"]
     claude["claude.yml<br/>makes the asked change"]
     checks["checks.yml<br/>typecheck, test, build"]
     automerge["harness-automerge.yml<br/>merges, closes the issue,<br/>clears its labels"]
@@ -39,7 +40,8 @@ flowchart TB
     tag["release-tag.yml<br/>tags it, writes notes"]
   end
 
-  ready -- starts --> harness
+  ready -- starts --> next
+  next -- starts --> harness
   harness -- "pushes branch, opens PR" --> pr
   mention -- starts --> claude
   claude -- "pushes to the branch" --> pr
@@ -47,7 +49,7 @@ flowchart TB
   checks -- passed --> automerge
   automerge -- merges --> main
   automerge -- runs --> releasepr
-  automerge -. "after the merge, the next queued run starts" .-> harness
+  harness -. "once it has merged, pick again" .-> next
   releasepr -- "opens or updates" --> rpr
   release -- merges --> rpr
   rpr -- moves --> rel
@@ -59,19 +61,19 @@ flowchart TB
   classDef hot fill:#ff7a1a,color:#10223a,stroke:#ff7a1a
   class ready,mention,release person
   class automerge hot
-  linkStyle 5,6,7,8 stroke:#ff7a1a,stroke-width:2px
+  linkStyle 6,7,8,9 stroke:#ff7a1a,stroke-width:2px
 ```
 
 Dark boxes are what you do, square boxes are workflows in `.github/workflows/`, and rounded boxes
-are branches, pull requests and sites. The orange path is auto-merge and the queue.
+are branches, pull requests and sites. The orange path is auto-merge.
 
 ## The life of an issue
 
 1. **File an issue.** Pick a template: Bug, New game, Feature or Harness. It adds a `ticket:`
    label.
-2. **Add `harness:ready`.** The only thing that starts work. `harness.yml` takes the next
-   ready issue (`priority:high` first, `priority:low` last, otherwise oldest first) written by
-   someone with write access and marks it `harness:in-progress`. Claude
+2. **Add `harness:ready`.** The only thing that starts work. If nothing is being built,
+   `harness-next.yml` picks the next ready issue (`priority:high` first, `priority:low` last, otherwise oldest first) written by
+   someone with write access, and `harness.yml` marks it `harness:in-progress`. Claude
    reads only the issue and comments from people with write access, and the harness's own.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for every kind of ticket, unless a
    `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
@@ -84,8 +86,9 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 6. **It merges itself.** `harness-automerge.yml` merges the pull request into `main` once
    checks pass on its latest commit, and closes the issue. Mark it a draft, or label it or its
    issue `no-automerge`, to hold it for you.
-7. **The next one starts.** The run waits for its pull request to merge, up to 20 minutes, then
-   ends. The next queued run takes the next ready issue, by priority then age, from the updated `main`.
+7. **The next one is picked.** The build waits for its pull request to merge, up to 20 minutes, and
+   the "Release to prod" pull request is updated. Then the harness looks at the labels again and
+   builds the ready issue that comes first, from the updated `main`.
 8. **Beta, then prod.** Railway deploys `main` to beta. Merge "Release to prod" when it looks
    good; Railway deploys prod and `release-tag.yml` tags it.
 
@@ -93,7 +96,8 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 
 | Workflow | Starts when | Does |
 | --- | --- | --- |
-| `harness.yml` | `harness:ready` added to an issue; daily at 09:17 UTC; **Run workflow**. Runs queue, up to 100 | Works the next ready issue (by priority label, then oldest) written by someone with write access with Claude Code, opens a pull request and waits for it to merge. One run at a time. |
+| `harness-next.yml` | `harness:ready` added to an issue, or `planning` removed; a build ends; daily at 09:17 UTC; **Run workflow** | If nothing is being built, picks the ready issue that comes first (by priority label, then oldest) written by someone with write access, and starts `harness.yml` on it. |
+| `harness.yml` | `harness-next.yml` picks an issue | Works that issue with Claude Code, opens a pull request, waits for it to merge, then runs `harness-next.yml` again. |
 | `checks.yml` | Any pull request except into `release` | `pnpm typecheck`, `test` (only the packages it changed, and what uses them) and `build`. Its `checks` job must pass before anything merges into `main`. |
 | `harness-automerge.yml` | A `checks.yml` run on a pull request finishes | Merges a passing `claude[bot]` pull request from `harness/issue-<n>` into `main`, unless it or its issue is labeled `no-automerge`; closes the issues it links, clears their labels, runs `release-pr.yml` and deletes the branch. |
 | `claude.yml` | A comment or review on a pull request that mentions `@claude`, from someone with write access | Makes the asked change and pushes it to the same branch. |
@@ -103,12 +107,15 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 
 ## Worth knowing
 
-- **Ready issues queue up.** Every `harness:ready` label queues a run (`queue: max` keeps up to
-  100). Each run waits for its pull request to merge before ending, so the next starts from a
-  `main` that has it and they don't conflict.
-- **Reorder the queue with labels.** `priority:high` moves an issue ahead of the rest and
-  `priority:low` behind them; otherwise it's oldest first. Each run looks at the labels when it
-  starts, even runs already waiting, so relabel any time. The issue being worked now carries on.
+- **Ready issues are a pool, not a line of runs.** Marking ten ready starts one build. When it has
+  merged, the next is picked, so it starts from a `main` that has the last one and they don't
+  conflict.
+- **Labels set the order.** `priority:high` puts an issue ahead of the rest and `priority:low`
+  behind them; otherwise it's oldest first. `planning` keeps it out. The labels are read just
+  before each build, so relabel any time. The issue being built now carries on.
+- **It stops if Claude can't start.** If a session fails within 3 minutes, usually at a usage
+  limit, the harness doesn't try the next issue. It looks again at the daily look, at the next
+  `harness:ready` label, or when you run **Harness next**.
 - **Auto-merge makes its own follow-ups.** It merges with the workflow token, and a merge made
   that way starts no other workflows and doesn't act on "Closes #n". So it closes the linked
   issues with a "Closed by #n" comment, clears their labels, runs `release-pr.yml` and deletes the
@@ -119,12 +126,12 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
   for you.
 - **Pick the model, or hold the merge.** Every issue gets Opus. A `model:sonnet` or
   `model:fable` label picks another. `no-automerge` on an issue holds its pull
-  request for you, for example to compare two models' takes on one feature; the queue moves
-  straight on.
+  request for you, for example to compare two models' takes on one feature; the next
+  issue is picked straight away.
 - **The harness can't change workflows.** The Claude app can't push to `.github/workflows/`, so
   those tickets end `harness:failed`. Do them from a local session.
-- **A stuck pull request holds the queue for 20 minutes at most.** If it fails checks, has a
-  conflict or is a draft, the run stops waiting and the next issue starts. Fix it with
+- **A stuck pull request holds things up for 20 minutes at most.** If it fails checks, has a
+  conflict or is a draft, the build stops waiting and the next issue is picked. Fix it with
   `@claude`, or close it.
 - **It saves progress as it goes.** Until the branch has a pull request, Claude commits and
   pushes each finished part, so a run cut short by the turn cap, the time limit or a usage limit

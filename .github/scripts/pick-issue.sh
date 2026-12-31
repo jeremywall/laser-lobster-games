@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Picks the next issue for a harness run and the model to work it with. See docs/HARNESS.md.
+# Picks which ready issue comes first, and the model to work it with. See docs/HARNESS.md.
 #
-# harness.yml fetches this file from main when each run starts, rather than running the copy in
-# the commit that queued the run. A run can wait in the queue for hours, and this way changes to
-# how the queue is ordered apply to runs already waiting.
+# It's run twice for each build:
+#   next-issue.sh, with PICK_ONLY=1    to choose the issue. Writes number to GITHUB_OUTPUT.
+#   harness.yml, with ISSUE=<number>   when that build starts, to check the issue is still ready.
+#                                      Writes number, branch and model to GITHUB_OUTPUT.
+# Either way it writes nothing if no issue is ready. Without ISSUE it looks at all of them.
 #
-# Needs GH_TOKEN, GH_REPO, GITHUB_OUTPUT and GITHUB_ENV. Writes number, branch and model to
-# GITHUB_OUTPUT, and nothing if no issue is ready. Also says which issue it picked in the run's
-# summary (GITHUB_STEP_SUMMARY), because the run's name can't: it's set before the issue is picked.
+# Needs GH_TOKEN, GH_REPO and GITHUB_OUTPUT, and GITHUB_ENV without PICK_ONLY.
 set -euo pipefail
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 
-# The queue: priority:high issues first, then unlabeled ones, then priority:low ones, each
-# oldest first. Relabeling an issue reorders the queue for the next run. An issue still labeled
-# planning is skipped, even with harness:ready: the plan isn't finished.
+# The order: priority:high issues first, then unlabeled ones, then priority:low ones, each oldest
+# first. It goes by the labels as they are now. An issue still labeled planning is skipped, even
+# with harness:ready: the plan isn't finished.
 #
 # Only issues written by someone with write access are worked. Anyone can open an issue on a
 # public repository, so one written by someone else is set aside.
@@ -21,6 +21,7 @@ number=
 for n in $(gh issue list --state open --label "harness:ready" --limit 100 \
   --json number,labels,createdAt --jq '
     map(select([.labels[].name] | index("planning") | not))
+    | map(select(env.ISSUE == null or env.ISSUE == "" or .number == (env.ISSUE | tonumber)))
     | sort_by(([.labels[].name] | if index("priority:high") then 0
       elif index("priority:low") then 2 else 1 end), .createdAt) | .[].number'); do
   trust=$(gh api "repos/$GH_REPO/issues/$n" --jq .author_association)
@@ -32,11 +33,14 @@ for n in $(gh issue list --state open --label "harness:ready" --limit 100 \
   gh issue comment "$n" --body "The harness only works issues written by someone with write access to this repository."
 done
 if [ -z "$number" ]; then
-  echo "No issues are labeled harness:ready."
-  echo "No issue was ready, so this run did nothing." >> "$summary"
+  message="No issue is ready, so there's nothing to work."
+  if [ -n "${ISSUE:-}" ]; then message="#$ISSUE isn't ready any more, so this build did nothing."; fi
+  echo "$message"
+  if [ -z "${PICK_ONLY:-}" ]; then echo "$message" >> "$summary"; fi
   exit 0
 fi
 echo "number=$number" >> "$GITHUB_OUTPUT"
+if [ -n "${PICK_ONLY:-}" ]; then exit 0; fi
 echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
 
 # Every issue gets Opus unless a model: label picks another: model:sonnet for Sonnet, or

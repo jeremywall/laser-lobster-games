@@ -17,7 +17,8 @@ repository was public.
    `ticket:` label.
 2. **Add the `harness:ready` label.** This is the only thing that starts work. Opening or
    editing an issue does nothing.
-3. **`harness.yml` runs.** It takes the next open issue labeled `harness:ready` (see "The queue"), swaps that
+3. **`harness-next.yml` picks an issue, and `harness.yml` builds it.** Out of the open issues labeled
+   `harness:ready`, it takes the one that comes first (see "The pool"). `harness.yml` swaps that
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
    Only issues written by someone with write access are worked; one written by anyone else is
    set aside with `harness:blocked`. Every issue is worked by Opus (`claude-opus-5-6`), whatever its `ticket:` label. A `model:`
@@ -38,39 +39,48 @@ repository was public.
    merges it into `main`, which puts it on beta. Claude's own session never merges. The merge
    closes the issue and removes its `harness:` label. To stop a pull request from merging, mark
    it as a draft or close it before its checks finish.
-8. **The next issue starts.** The run waits for its pull request to merge before it ends, then
-   the next queued run takes the next ready issue, starting from a `main` that has the
-   change.
+8. **The next issue is picked.** Once the pull request has merged and the "Release to prod" pull
+   request is updated, the harness looks at the labels again and builds whichever ready issue comes
+   first, starting from a `main` that has the change.
 
-## The queue
+## The pool
 
-Every `harness:ready` label starts a run, and runs go one at a time. `queue: max` on the
-`harness` concurrency group keeps up to 100 waiting runs, so marking several issues ready at
-once queues a run for each. Each run takes the next ready issue when it starts, which may not
-be the one whose label started it.
+The open issues labeled `harness:ready` are a pool of work, and their labels say what comes first.
+Nothing waits in a line. One issue is built at a time, and when it's done the harness looks at the
+pool again and starts the one that comes first then:
 
-**Which issue a run worked.** A run's name only says which issue queued it, as in "Harness run
-(queued by #12)", because GitHub sets the name before the run picks an issue. The issue it
-worked is in the summary on the run's page, and that issue has a comment linking to the run.
-Adding any other label makes a run too, named "Nothing to do". It's skipped at once, and
-doesn't wait in the queue or count toward the 100.
+1. `harness-next.yml` looks at the pool and starts `harness.yml` on one issue.
+2. `harness.yml` builds it, opens the pull request and waits for it to merge.
+3. `harness-automerge.yml` merges it into `main`, closes the issue and has `release-pr.yml` update
+   the "Release to prod" pull request.
+4. `harness.yml` starts `harness-next.yml` again, which waits for step 3 to finish and picks the
+   next issue. If none is ready, it stops there.
+
+**What starts it.** `harness-next.yml` looks when an issue gets `harness:ready` or loses
+`planning`, when a build ends, daily at 09:17 UTC, and when you press **Run workflow** on the
+Harness next page. If something is being built, it does nothing, because that build looks again
+when it's done. So marking ten issues ready starts one build, not ten.
 
 **The order.** Issues labeled `priority:high` go first, then ones with no priority label, then
-ones labeled `priority:low`, each oldest first (by when the issue was filed). Each run looks
-afresh when it starts, so to reorder the queue, add or remove a priority label at any time: the
-next run to start goes by the labels as they are then. It never interrupts the issue being worked
-now. To take an issue out of the queue, remove `harness:ready`.
+ones labeled `priority:low`, each oldest first (by when the issue was filed). An issue labeled
+`planning` is skipped, even with `harness:ready`. The labels are read when each build is about to
+start, so change them at any time. That never interrupts the issue being built now. To take an
+issue out of the pool, remove `harness:ready`. The picking lives in
+`.github/scripts/pick-issue.sh`, and the rest of the look in `.github/scripts/next-issue.sh`.
 
-The picking lives in `.github/scripts/pick-issue.sh`, and each run fetches it from `main` when it
-starts. GitHub runs a queued run with the workflow as it was when the run was queued, which can be
-hours earlier, so without this a change to the queue's rules would only reach runs queued after
-it.
+**Run names.** A Harness run is named after the issue it builds, as in "#12 Add a jump button".
+Harness next runs are the looks, and take seconds. Any other label makes one named "Nothing to
+do", which is skipped at once.
 
-A run doesn't end when it opens its pull request. Its last step waits, for up to 20 minutes,
-until the pull request merges or can't merge by itself: closed, a draft, a merge conflict or a
-failed check. Only then does the next run start, so issues don't branch from the same `main`
-and conflict over the same files, such as a game's `package.json`. A pull request that doesn't
-merge doesn't hold up the queue for longer than that.
+**Waiting for the merge.** A build waits, for up to 20 minutes, until its pull request merges or
+can't merge by itself: closed, a draft, a merge conflict or a failed check. Only then is the next
+issue picked, so issues don't branch from the same `main` and conflict over the same files, such
+as a game's `package.json`.
+
+**When it stops.** The next issue is picked even if this one ended blocked, failed or held for you.
+There are two exceptions. If Claude's session fails within 3 minutes, usually at a usage limit, the
+next one would fail the same way, so the harness stops and says so on the issue. And if you cancel a
+build, it stops too. Either way it looks again at the next thing in "What starts it".
 
 If Claude can't do the work without guessing, it changes nothing. The workflow posts its
 questions on the issue and labels it `harness:blocked`. Answer in a comment and add
@@ -173,7 +183,7 @@ the pull request, with a merge commit, only when:
 - neither it nor an issue it closes is labeled `no-automerge`. That label holds a pull request
   for a person to review and merge, for example to compare two models' takes on the same
   feature (two copies of an issue, each with its own `model:` label). The harness run doesn't
-  wait for a held pull request either, so the queue moves straight on.
+  wait for a held pull request either, so the next issue is picked straight away.
 
 It never merges pull requests a person opens, or the "Release to prod" pull request into
 `release`.
@@ -194,8 +204,14 @@ It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way star
 workflows and doesn't close the issues the pull request links. So it also closes those issues
 (with a "Closed by #n" comment), clears their `harness:` labels, as `harness-cleanup.yml` would, and
 closes any parent issue whose sub-issues are now all closed (see "Parent issues"), and
-starts `release-pr.yml` itself. The merge doesn't start a harness run, which the Claude action would
-refuse as started by a workflow; the waiting run in the queue (see "The queue") starts instead.
+starts `release-pr.yml` itself. The build that opened the pull request is waiting for the merge, and
+has the next issue picked (see "The pool").
+
+Builds are therefore started by `github-actions[bot]`, not a person. The Claude action refuses bots
+unless they're listed, so `harness.yml` lists that one in `allowed_bots`. Only this repository's own
+workflows can start `harness.yml` as that bot. Setting `allowed_bots` also turns off the action's
+default auto mode, so `harness.yml` asks for it with `--permission-mode auto`, to keep Claude's
+permissions as they were.
 
 The repository deletes a pull request's branch when a person merges it (**Settings → General →
 Automatically delete head branches**), but not when the workflow's token does. So
@@ -303,29 +319,28 @@ Done once, by the repo owner:
 
 | Setting | Value | File |
 | --- | --- | --- |
-| Runs at a time | 1 (`concurrency: harness`) | `harness.yml` |
-| Waiting runs kept | 100 (`queue: max`) | `harness.yml` |
+| Issues built at a time | 1 | `next-issue.sh`, and `concurrency: harness` in `harness.yml` |
 | Wait for the pull request to merge | 20 min | `harness.yml` |
 | Job timeout | 145 min | `harness.yml` |
 | Claude's session | 90 min, 200 turns | `harness.yml` |
 | Finishing session | 25 min, 80 turns | `harness.yml` |
 | Unpushed work kept on the run's page | 14 days | `harness.yml` |
-| Nightly sweep | 09:17 UTC | `harness.yml` |
+| Daily look for work | 09:17 UTC | `harness-next.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |
 | `@claude` model | `claude-opus-5-6` (the harness default) | `claude.yml` |
 
 ## Limits and known issues
 
-- **One run at a time, up to 100 waiting.** Past 100 waiting runs, GitHub cancels the extra
-  ones. Their issues stay at `harness:ready` and are picked up by later runs: the nightly sweep,
-  or **Run workflow** on the Harness workflow page.
-- **Queued runs still use minutes while they wait for a merge,** about 5 minutes per issue for
-  checks and the merge.
+- **One issue at a time.** The rest stay at `harness:ready`. If nothing is being built and ready
+  issues are left, press **Run workflow** on the Harness next page.
+- **A build still uses minutes while it waits for its merge,** about 5 minutes per issue for checks
+  and the merge.
 - **Minutes.** The repository is public, so Actions on GitHub's standard runners is free. A
   ticket takes roughly 10–30 minutes of run time.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
-  run that hits the limit fails and is labeled `harness:failed`. Opus, the default, uses the
+  run that hits the limit fails and is labeled `harness:failed`, and if it hit it right at the start
+  the harness stops picking issues (see "When it stops"). Opus, the default, uses the
   limits up faster than Sonnet; label small jobs `model:sonnet` to save them.
 - **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
   game is up to the reviewer.
