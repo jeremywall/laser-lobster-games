@@ -112,7 +112,9 @@ export const RUN_CADENCE_TOP = 3.2;
 /** How far a foot goes back under them while it's on the ground, setting off, for each unit a second of speed, and at most. */
 export const RUN_REACH = 0.62;
 export const RUN_REACH_GAIN = 0.043;
-export const RUN_REACH_TOP = 1.25;
+export const RUN_REACH_TOP = 1.02;
+/** Up or down a slope it goes this much less far for each unit the slope rises over one along, as far as the leg can reach. */
+export const RUN_REACH_STEEP = 0.65;
 /** A foot is never on the ground for more than this share of a stride. */
 export const RUN_DOWN_TOP = 0.46;
 
@@ -121,9 +123,10 @@ export function runStride(speed: number): number {
   return speed / (RUN_CADENCE - (RUN_CADENCE - RUN_CADENCE_SLOW) * Math.exp(-speed / RUN_CADENCE_SPEED));
 }
 
-/** The share of a stride each foot is on the ground, running forward at this speed. */
-export function downAt(speed: number): number {
-  return Math.min(RUN_DOWN_TOP, Math.min(RUN_REACH_TOP, RUN_REACH + RUN_REACH_GAIN * speed) / Math.max(1e-6, runStride(speed)));
+/** The share of a stride each foot is on the ground, running forward at this speed, on ground this steep (how far it rises for each unit along). */
+export function downAt(speed: number, steep = 0): number {
+  const reach = Math.min(RUN_REACH_TOP, RUN_REACH + RUN_REACH_GAIN * speed) * (1 - RUN_REACH_STEEP * Math.min(1, Math.abs(steep)));
+  return Math.min(RUN_DOWN_TOP, reach / Math.max(1e-6, runStride(speed)));
 }
 
 /**

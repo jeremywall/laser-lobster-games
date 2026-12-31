@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AT } from '../src/skeleton.ts';
-import { CHANNELS, CONTACT, HEEL, LEG, packed, PER_LEG, SOLE, TOE } from '../src/recorded.ts';
+import { CHANNELS, CONTACT, HEEL, LEG, packed, PER_LEG, shoeTurn, SOLE, TOE } from '../src/recorded.ts';
 import type { Clip } from '../src/recorded.ts';
 import { aboutX, aboutY, cross, dot, fromAxes, long, minus, plus, scaled, squareTo, times, toLine, turned, undo, unit } from '../src/turns.ts';
 import type { Quat, Vec3 } from '../src/turns.ts';
@@ -132,12 +132,16 @@ export function convert(recording: Recording, recipe: Recipe): Clip {
       const socket = plus(hipsAt, turned(pelvisTurn, minus(AT.hip[side]!, AT.pelvis)));
       const at = plus(socket, scaled(leg, size));
       const nose = turned(foot, [0, 0, 1]);
-      const touching: Vec3 = [0, -SOLE, nose[1] > 0 ? HEEL : TOE];
-      const lowest = plus(at, turned(foot, touching));
-      const level = turned(aboutY(Math.atan2(nose[0], nose[2])), [0, 0, touching[2]]);
+      const splay = Math.asin(nose[0]);
+      // Kicked up behind, the toe can point down and past straight back: it's still the same way round.
+      const tip = Math.atan2(-nose[1], nose[2]);
+      const rolled = times(undo(shoeTurn(tip, splay, 0)), foot);
+      const roll = 2 * Math.atan(rolled[2] / rolled[3]);
+      const end = tip < 0 && tip > -Math.PI / 2 ? HEEL : TOE;
+      const lowest = plus(at, turned(foot, [0, -SOLE, end]));
       // Which way the knee's hinge points, to our left.
       const hinge = turned(since(p, hip![side]!), [1, 0, 0]);
-      out.splice(17 + side * PER_LEG, PER_LEG, lowest[0] - level[0], lowest[2] - level[2], lowest[1], hinge[1], hinge[2], ...toLine(foot));
+      out.splice(17 + side * PER_LEG, PER_LEG, lowest[0] - Math.sin(splay) * end, lowest[2] - Math.cos(splay) * end, lowest[1], hinge[1], hinge[2], tip < -Math.PI / 2 ? tip + Math.PI * 2 : tip, splay, roll);
     }
     return out;
   });

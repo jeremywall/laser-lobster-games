@@ -312,7 +312,9 @@ test('bots sometimes dance after a knockout, standing still, and when they win',
   assert.ok(me.dance > 0);
 });
 
-test('after a dance the body goes back to its normal pose, as if it never danced', () => {
+test('after a dance the body goes back to its normal pose, as if it never danced', (t) => {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
   // Walking along, so standing still's breathing (which goes by the clock) doesn't show.
   const gait = { ...newGait(), phase: 0.3, speed: 4.5, vz: 4.5, was: 4.5 };
   const stance = { gait, pitch: 0.2, weapon: 'smg' as const, airborne: false, hurt: 0 };
@@ -332,7 +334,12 @@ test('after a dance the body goes back to its normal pose, as if it never danced
   const dancer = createPerson('#ff0000', 3);
   for (let d = 1; d <= DANCES.length; d++) {
     dancer.pose({ ...stance, emote: danceMoves(d, 0.37 * d) });
-    dancer.pose(stance);
+    // It takes a moment to blend back.
+    for (let i = 0; i < 20; i++) {
+      now += 16;
+      dancer.pose(stance);
+    }
+    plain.pose(stance);
     assert.deepEqual(turns(dancer), turns(plain), `dance ${d}`);
   }
 });

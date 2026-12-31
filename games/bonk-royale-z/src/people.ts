@@ -568,7 +568,9 @@ const BLEND = 0.16;
 /** Not posed for this long, in seconds, they start over without blending. */
 const AWAY = 0.3;
 /** How far the elbows swing with the recorded arms, though the hands stay on the weapon. */
-const ELBOW_SWING = 0.7;
+const ELBOW_SWING = 0.4;
+/** How much further out the elbows are held meanwhile, clear of a chest that leans and turns. */
+const ELBOW_OUT = 1.3;
 /** How long a blink lasts, and the least and most time between two, in seconds. */
 const BLINK = 0.14;
 const BLINK_EVERY: [number, number] = [1.8, 5.5];
@@ -680,8 +682,8 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   const upright = new THREE.Quaternion();
   let sort = -1;
   let blend = 0;
-  /** Nobody stands still in time with anybody else. */
-  const ownTime = Math.random() * 60;
+  /** Nobody stands still in time with their neighbor. */
+  const ownTime = look * 2.3;
 
   /**
    * The recordings play for whoever's standing or running forward (`share` of the way), and every sort of move blends into the
@@ -717,13 +719,12 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
         recorded.hip[side].set(...played.hip[side]);
         recorded.knee[side] = played.knee[side];
         recorded.ankle[side].set(...played.ankle[side]);
+        elbowsOut[side]!.x *= 1 + ELBOW_OUT * share;
         elbowsOut[side]!.z += played.arm[side][2] * ELBOW_SWING * share;
       }
       // Where the shoulders' middle has got to, for the weapon to go with it.
-      turned.copy(recorded.pelvis).slerp(recorded.chest, WAIST);
-      recorded.carry.copy(recorded.at).add(off.set(0, AT.spine[1] - AT.pelvis[1], 0).applyQuaternion(recorded.pelvis))
-        .add(off.set(0, AT.chest[1] - AT.spine[1], 0).applyQuaternion(turned)).add(off.set(0, AIM_FROM[1] - AT.chest[1], 0).applyQuaternion(recorded.chest));
       upright.copy(group.quaternion).invert();
+      recorded.carry.set(...played.shoulders);
       recorded.carry.y -= group.position.y;
       recorded.carry.applyQuaternion(upright).sub(off.set(...AIM_FROM));
       pose.mix(recorded, share);
@@ -785,6 +786,8 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       const dip = groove * Math.abs(Math.sin(beat));
       /** How far the hips turn with the leg that's forward. The legs turn back by as much, so the feet still point the way they go. */
       let hips = -Math.asin(Math.max(-1, Math.min(1, -body.twist * ground)));
+      // The recordings turn these every way; the rest only one.
+      for (const joint of ankle) joint.rotation.set(0, 0, 0);
       hip.forEach((leg, side) => {
         if (airborne) {
           leg.rotation.set(-0.5 + (side ? 1 : -1) * 0.25, 0, 0);
@@ -863,7 +866,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       // front of the gun. Far off and at Low they stand square, as they always did.
       const stance = away || now === 'simple' || weapon === 'mallet' ? 0 : -STANCE;
       const upper = away ? 0 : aim.rotation.y + stance;
-      pelvis.rotation.y = hips;
+      pelvis.rotation.set(0, hips, 0);
       spine.rotation.set(0, (upper - hips) * 0.4, away ? 0 : aim.rotation.z * 0.3);
       chest.rotation.set(away ? 0 : Math.max(-0.2, Math.min(0.2, aim.rotation.x * CHEST_NOD)), (upper - hips) * 0.6, away ? 0 : aim.rotation.z * 0.3);
       // Standing and running forward are recordings of real people. The rest is posed by now, and blends in and out of them.

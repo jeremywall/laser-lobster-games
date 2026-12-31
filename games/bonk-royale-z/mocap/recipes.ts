@@ -20,7 +20,7 @@ export interface Recipe {
 export const RECIPES: Record<string, Recipe> = {
   stand: { recording: '77_02', about: 'standing', from: 61, to: 841 },
   jog: { recording: '35_22', about: 'run/jog', from: 10, to: 98, steps: { right: [10, 38], left: [55, 81] } },
-  sprint: { recording: '104_37', about: 'RunThrough', from: 36, to: 126, steps: { left: [36, 62], right: [82, 106] } },
+  sprint: { recording: '16_46', about: 'run/jog', from: 19, to: 101, steps: { right: [19, 45], left: [61, 85] } },
 };
 
 /** Where a recording is kept, in the BVH version by Bruce Hahne. */
