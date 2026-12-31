@@ -151,6 +151,15 @@ use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk
 Royale X's and Bonk Royale Z's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
 touch them checks in well under a minute.
 
+**Following the tests in a log.** Every finished test's line says how far along the run is, such as
+`[ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)`, the same in a harness run, in
+`checks.yml` and on a computer: plain lines, with no moving progress bar. Failures are marked with ✖
+and listed again in full at the end, with the totals. `pnpm test` in the root folder has one count for the
+whole run. It takes the same `--filter` as `pnpm -r` and then counts only the packages chosen
+(`pnpm test --filter "...[<base>]"`). A `pnpm -r … test` command runs each package's own test
+command, so each package has its own count. The code is in `tools/test-runner`; "Tests" in
+`README.md` says how the counting works.
+
 ## Auto-merge
 
 `harness-automerge.yml` runs whenever a `checks.yml` run on a pull request finishes. It merges
@@ -272,6 +281,7 @@ merging, keeps its label.
 | `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
+| `tools/test-runner` | What `pnpm test` runs: counts the tests, runs them and prints how far along it is |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 
 ## Setup

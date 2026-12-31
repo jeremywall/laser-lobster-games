@@ -16,6 +16,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["apps", "packages", "games"],
+  "include": ["apps", "packages", "games", "tools"],
   "exclude": ["**/node_modules", "**/dist"]
 }
