@@ -3,7 +3,7 @@ import type { Detail } from './detail.ts';
 import { malletTilt } from './mallet.ts';
 import { LOAD_AT } from './reload.ts';
 import type { ReloadPose } from './reload.ts';
-import { Clay, clayMaterial, coat } from './sculpt.ts';
+import { Clay, clayMaterial, coat, lightShadow, withShadow } from './sculpt.ts';
 import type { Coat, Turning } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
@@ -660,6 +660,13 @@ function gunShapes(id: WeaponId, version: Detail): GunShape[] {
     if (version === 'simple') simpleGun(id, piece);
     else DETAILED[id](piece);
     made = [...clays].filter(([, clay]) => !clay.empty).map(([name, clay]) => ({ name, shape: clay.build().shape, at: HOLDS[id].parts[name] ?? none }));
+    if (version === 'full') {
+      const lighter = gunShapes(id, 'lighter');
+      made = made.map((bit) => {
+        const same = lighter.find((o) => o.name === bit.name);
+        return same ? { ...bit, shape: withShadow(bit.shape, same.shape) } : bit;
+      });
+    }
     shapes.set(key, made);
   }
   return made;
@@ -722,7 +729,7 @@ export function createGun(id: WeaponId, version: Detail = 'full'): GunModel {
     if (!next) {
       next = new THREE.Group();
       for (const { name, shape, at } of gunShapes(id, to)) {
-        const mesh = new THREE.Mesh(shape, clayMaterial());
+        const mesh = lightShadow(new THREE.Mesh(shape, clayMaterial()));
         mesh.name = name;
         mesh.position.set(...at);
         if (name === 'bottle') mesh.scale.setScalar(BOTTLE);

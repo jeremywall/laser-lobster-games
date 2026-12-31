@@ -10,7 +10,7 @@ import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
 import { createChute } from './parachute.ts';
 import { createCrowd } from './crowd.ts';
-import { bestDetail, bigDetailAt, crowdDetail, detailAt } from './detail.ts';
+import { bestDetail, bigDetailAt, crowdDetail, detailAt, peopleDetail } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { createArm, PALM } from './hands.ts';
 import { HOLDS } from './weapons.ts';
@@ -463,7 +463,7 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
     /** Draws the live gnomes: waddling with a side to side rock, wiggling as they wake, or stock still once frozen. */
     draw(gnomes: Map<number, Spot & { mode: number }>, dt: number, time: number, detail: CrowdDetail) {
       const all = [...gnomes].slice(0, GNOME_COUNT[1]);
-      const picked = detail(all.map(([, at]) => at), (version) => live.cost(version) * 2, all.map(([id]) => walks.get(id)?.version));
+      const picked = detail(all.map(([, at]) => at), live.cost, all.map(([id]) => walks.get(id)?.version));
       live.start();
       for (const [i, [id, at]] of all.entries()) {
         const walk: NonNullable<ReturnType<typeof walks.get>> = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
@@ -1524,8 +1524,8 @@ function createChickens(scene: THREE.Scene) {
   const bodies = createCrowd(scene, createChickenGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
   const wings = createCrowd(scene, createWingGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
   const eggs = createCrowd(scene, createEggGeometry, new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
-  /** One chicken: its body and its shadow, and two wings. */
-  const henCost = (version: Detail) => bodies.cost(version) * 2 + wings.cost(version) * 2;
+  /** One chicken: its body and two wings. */
+  const henCost = (version: Detail) => bodies.cost(version) + wings.cost(version) * 2;
   const markers = Array.from({ length: EGG_MOST }, () => {
     const marker = createTargetMarker(EGG_BLAST);
     marker.group.visible = false;
@@ -3567,7 +3567,13 @@ export const game: ClientGame<State, Action> = {
       takeAim(foes, aliens, gnomeSpots);
       fireLocally(now, foes, aliens, gnomeSpots);
 
-      // Everyone's bodies.
+      // Everyone's bodies, only the nearest few of them in full.
+      const seen = [...actors].flatMap(([id, actor]) => {
+        const at = id === me ? shown : others.get(id) ?? downed.get(id);
+        return at ? [{ id, was: actor.detail, away: awayFromView(at.x, at.y + 1, at.z) }] : [];
+      });
+      const picked = peopleDetail(rung, seen.map((p) => p.away), seen.map((p) => p.was), viewZoom());
+      const versions = new Map(seen.map((p, i) => [p.id, picked[i]!]));
       for (const [id, actor] of actors) {
         const found = state.players.find((player) => player.id === id);
         const p = found && asSeen(found);
@@ -3589,7 +3595,7 @@ export const game: ClientGame<State, Action> = {
         const ride = isAboard(p) ? vehicles.find((v) => v.id === Math.max(p.driving, p.passenger)) : undefined;
         const sitting = ride && garage?.seat(ride.id, ride.kind, p.driving >= 0 ? 0 : 1);
         const seated = ride && sitting ? { ...sitting, ...leanOf(sitting, angleTo(ride.yaw, at.yaw)), steer: p.driving >= 0 ? ride.steer : null } : null;
-        actor.detail = detailAt(rung, awayFromView(at.x, at.y + 1, at.z), actor.detail, viewZoom());
+        actor.detail = versions.get(id) ?? actor.detail;
         // Your own dance shows the moment you pick it.
         const note = actor.show(
           at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt,
@@ -4035,7 +4041,7 @@ export const game: ClientGame<State, Action> = {
         alienActors.delete(id);
         spareAliens.push(actor);
       }
-      const versions = crowdOf([...aliens.values()], (v) => alienCost(v) * 2, [...aliens.keys()].map((id) => alienActors.get(id)?.version));
+      const versions = crowdOf([...aliens.values()], alienCost, [...aliens.keys()].map((id) => alienActors.get(id)?.version));
       for (const [i, [id, at]] of [...aliens].entries()) {
         let actor = alienActors.get(id);
         if (!actor) {

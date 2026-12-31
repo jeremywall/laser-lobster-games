@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Detail } from './detail.ts';
-import { clayMaterial } from './sculpt.ts';
+import { clayMaterial, lightShadow, shadowOf, trianglesOf } from './sculpt.ts';
 
 /**
  * Lots of the same small thing drawn at once: the gnomes, the chickens and their eggs. Each version
@@ -14,7 +14,7 @@ export interface Crowd {
   put(version: Detail, matrix: THREE.Matrix4, color?: THREE.Color): void;
   /** That was all of them. */
   done(): void;
-  /** How many triangles one takes in this version. */
+  /** How many triangles one takes in this version, with its shadow. */
   cost(version: Detail): number;
 }
 
@@ -30,7 +30,7 @@ export function createCrowd(parent: THREE.Object3D, shape: (version: Detail) => 
   const meshOf = (version: Detail) => {
     let mesh = meshes.get(version);
     if (!mesh) {
-      mesh = new THREE.InstancedMesh(shapeOf(version), version === 'simple' ? look : clayMaterial(), Math.max(1, most));
+      mesh = lightShadow(new THREE.InstancedMesh(shapeOf(version), version === 'simple' ? look : clayMaterial(), Math.max(1, most)));
       if (colored) mesh.setColorAt(0, new THREE.Color());
       mesh.count = 0;
       mesh.castShadow = shadow;
@@ -59,7 +59,7 @@ export function createCrowd(parent: THREE.Object3D, shape: (version: Detail) => 
     },
     cost(version) {
       const g = shapeOf(version);
-      return (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+      return trianglesOf(g) + (shadow ? shadowOf(g) : 0);
     },
   };
 }

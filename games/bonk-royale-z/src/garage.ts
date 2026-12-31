@@ -6,7 +6,7 @@ import type { Piece, Shape } from './bodywork.ts';
 import { BODIES, wheelOf } from './coachwork.ts';
 import type { Detail } from './detail.ts';
 import { painted } from './models.ts';
-import { Clay, clayMaterial, tinted } from './sculpt.ts';
+import { Clay, clayMaterial, lightShadow, sculptureWithShadow, tinted } from './sculpt.ts';
 import type { Sculpture } from './sculpt.ts';
 import { arrowShape } from './spectacles.ts';
 import { VEHICLES } from './vehicles.ts';
@@ -45,20 +45,24 @@ interface Model {
 /** The high-poly bodies, kept for the next map. Everything but the color is shared between one kind's paints. */
 const bodies = new Map<string, Sculpture>();
 const paintedBodies = new Map<string, THREE.BufferGeometry>();
+function bodyOf(kind: VehicleKind, version: Detail): Sculpture {
+  const key = `${kind}/${version}`;
+  let body = bodies.get(key);
+  if (!body) {
+    const c = new Clay(version, 0.65);
+    BODIES[kind](c);
+    body = c.build();
+    if (version === 'full') body = sculptureWithShadow(body, bodyOf(kind, 'lighter'));
+    bodies.set(key, body);
+  }
+  return body;
+}
 /** One kind's body in this version and paint. */
 export function bodyShape(kind: VehicleKind, version: Detail, color: number): THREE.BufferGeometry {
   if (version === 'simple') return merge(piecesOf(kind), color);
-  const [plain, key] = [`${kind}/${version}`, `${kind}/${version}/${color}`];
+  const key = `${kind}/${version}/${color}`;
   let shape = paintedBodies.get(key);
-  if (!shape) {
-    let body = bodies.get(plain);
-    if (!body) {
-      const c = new Clay(version, 0.65);
-      BODIES[kind](c);
-      bodies.set(plain, body = c.build());
-    }
-    paintedBodies.set(key, shape = tinted(body, { paint: color }));
-  }
+  if (!shape) paintedBodies.set(key, shape = tinted(bodyOf(kind, version), { paint: color }));
   return shape;
 }
 /** One of a kind's wheels, `radius` by `wide`, its axle along x. */
@@ -85,7 +89,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
     group.rotation.order = 'YXZ';
     const paint = paintOf(kind, id);
     const body = new THREE.Mesh(shared(`${kind}/${paint}`, () => merge(piecesOf(kind).filter((p) => !p.lamp), paint)), bodyLook);
-    body.castShadow = body.receiveShadow = true;
+    lightShadow(body).castShadow = body.receiveShadow = true;
     const lit = piecesOf(kind).filter((p) => p.lamp);
     // The go-kart and some others have no lamps, so an empty mesh stands in for them.
     const lamps = lit.length > 0 ? new THREE.Mesh(shared(`${kind}/lamps`, () => merge(lit, paint)), lampLook) : new THREE.Mesh();
@@ -93,7 +97,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
     const simpleBody = body.geometry;
     const simpleWheel = (radius: number, wide: number) => shared(`wheel/${radius}/${wide}`, () => wheelShape(kind, 'simple', radius, wide));
     const turns = WHEELS[kind].map(({ x, z, radius, wide, front }) => {
-      const mesh = new THREE.Mesh(simpleWheel(radius, wide), wheelLook);
+      const mesh = lightShadow(new THREE.Mesh(simpleWheel(radius, wide), wheelLook));
       mesh.position.set(x, radius, z);
       mesh.rotation.order = 'YXZ';
       mesh.castShadow = true;

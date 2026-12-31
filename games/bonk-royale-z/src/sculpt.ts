@@ -529,6 +529,49 @@ export class Clay {
   }
 }
 
+// --- Shadows: a full model casts its lighter version's ---
+
+/**
+ * A full shape that casts the shadow of its lighter version, which is a quarter of the triangles and
+ * looks the same on the ground. Both are in the one shape, and only the full one's part of it is
+ * drawn (its `drawRange`). A mesh of it needs `lightShadow`.
+ */
+export function withShadow(full: THREE.BufferGeometry, lighter: THREE.BufferGeometry): THREE.BufferGeometry {
+  const shape = mergeGeometries([full, lighter]);
+  const corners = (g: THREE.BufferGeometry) => (g.index ?? g.getAttribute('position')).count;
+  shape.setDrawRange(0, corners(full));
+  shape.userData.shadow = [corners(full), corners(lighter)];
+  shape.boundingSphere = full.boundingSphere;
+  shape.boundingBox = full.boundingBox;
+  return shape;
+}
+/** As `withShadow`, for a model with named colors. */
+export function sculptureWithShadow(full: Sculpture, lighter: Sculpture): Sculpture {
+  const first = full.shape.getAttribute('position').count;
+  return { shape: withShadow(full.shape, lighter.shape), named: [...full.named, ...lighter.named.map((n) => ({ ...n, from: n.from + first }))] };
+}
+/** Lets a mesh cast the lighter shadow its shape has in it, if it has one. It's fine on any mesh, whatever shapes it's given later. */
+export function lightShadow<T extends THREE.Mesh>(mesh: T): T {
+  mesh.onBeforeShadow = (_, __, ___, ____, geometry) => {
+    const shadow = geometry.userData.shadow as [number, number] | undefined;
+    if (shadow) geometry.setDrawRange(...shadow);
+  };
+  mesh.onAfterShadow = (_, __, ___, ____, geometry) => {
+    const shadow = geometry.userData.shadow as [number, number] | undefined;
+    if (shadow) geometry.setDrawRange(0, shadow[0]);
+  };
+  return mesh;
+}
+
+/** How many triangles of a shape are drawn, and how many its shadow takes. */
+export function trianglesOf(g: THREE.BufferGeometry): number {
+  return Math.min((g.index ?? g.getAttribute('position')).count, g.drawRange.count) / 3;
+}
+export function shadowOf(g: THREE.BufferGeometry): number {
+  const shadow = g.userData.shadow as [number, number] | undefined;
+  return shadow ? shadow[1] / 3 : trianglesOf(g);
+}
+
 /** The same shape with its named colors filled in from a palette. Everything but the colors is shared. */
 export function tinted({ shape, named }: Sculpture, palette: Record<string, THREE.ColorRepresentation>): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -541,6 +584,9 @@ export function tinted({ shape, named }: Sculpture, palette: Record<string, THRE
     for (let i = from; i < from + count; i++) color.toArray(colors, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  // Its shadow's part of the shape too, if it has one.
+  g.setDrawRange(shape.drawRange.start, shape.drawRange.count);
+  Object.assign(g.userData, shape.userData);
   g.boundingSphere = shape.boundingSphere;
   g.boundingBox = shape.boundingBox;
   return g;
@@ -552,8 +598,7 @@ export function cost(model: THREE.Object3D): { triangles: number; draws: number 
   let draws = 0;
   model.traverseVisible((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    const g = o.geometry as THREE.BufferGeometry;
-    triangles += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    triangles += trianglesOf(o.geometry as THREE.BufferGeometry);
     draws++;
   });
   return { triangles, draws };

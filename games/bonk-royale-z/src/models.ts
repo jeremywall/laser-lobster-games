@@ -13,7 +13,7 @@ import { isDisguise } from './disguise.ts';
 import type { DisguiseKind } from './disguise.ts';
 import { alienAntenna, alienArms, alienBody, alienHead, alienLeg, gnome } from './folk.ts';
 import { goodMesh, isGood, lootBody, lootLid, mushroomCap, mushroomGills, mushroomStem, padFrame, padMat } from './goods.ts';
-import { clayMaterial, cost } from './sculpt.ts';
+import { clayMaterial, cost, lightShadow, shadowOf } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, paint, part, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 import { isAmmo } from './shared.ts';
@@ -517,9 +517,14 @@ export function createAlien(version: Detail = 'simple'): AlienModel {
 }
 
 let alienCosts: Record<Detail, number> | null = null;
-/** How many triangles an alien takes in this version, for `crowdDetail`. */
+/** How many triangles an alien takes in this version with its shadow, for `crowdDetail`. */
 export function alienCost(version: Detail): number {
-  alienCosts ??= Object.fromEntries(DETAILS.map((v) => [v, cost(createAlien(v).group).triangles])) as Record<Detail, number>;
+  alienCosts ??= Object.fromEntries(DETAILS.map((v) => {
+    const { group } = createAlien(v);
+    let shadow = 0;
+    group.traverseVisible((o) => { if (o instanceof THREE.Mesh) shadow += shadowOf(o.geometry); });
+    return [v, cost(group).triangles + shadow];
+  })) as Record<Detail, number>;
   return alienCosts[version];
 }
 
@@ -1446,7 +1451,7 @@ export function createChest(version: Detail = 'simple'): THREE.Group {
 
 /** A cannonball: a black iron ball. `userData.detail` draws it in another version. */
 export function createCannonball(version: Detail = 'simple'): THREE.Mesh {
-  const mesh: THREE.Mesh = new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6));
+  const mesh: THREE.Mesh = lightShadow(new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6)));
   const plain = mesh.material;
   mesh.userData.detail = (v: Detail) => {
     mesh.geometry = v === 'simple' ? ball : clayShape('cannonball', v, cannonball);

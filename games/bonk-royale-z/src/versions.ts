@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Detail } from './detail.ts';
-import { Clay, clayMaterial } from './sculpt.ts';
+import { Clay, clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 
 /**
  * Drawing one version of a model at a time (see detail.ts): a thing that's all one piece with
@@ -24,14 +24,16 @@ export function versionsOf(parent: THREE.Object3D, make: (version: Detail) => TH
 }
 
 const made = new Map<string, THREE.BufferGeometry>();
-/** A joined shape by its name, made the first time it's asked for and shared from then on. `smooth` is as for `Clay`. */
+/** A joined shape by its name, made the first time it's asked for and shared from then on. `smooth` is as for `Clay`. The full one casts the lighter one's shadow. */
 export function clayShape(name: string, version: Detail, sculpt: (c: Clay) => void, smooth = 1): THREE.BufferGeometry {
   const key = `${name}/${version}`;
   let shape = made.get(key);
   if (!shape) {
     const c = new Clay(version, smooth);
     sculpt(c);
-    made.set(key, (shape = c.build().shape));
+    shape = c.build().shape;
+    if (version === 'full') shape = withShadow(shape, clayShape(name, 'lighter', sculpt, smooth));
+    made.set(key, shape);
   }
   return shape;
 }
@@ -53,7 +55,7 @@ export function dress(name: string, group: THREE.Object3D, parts: readonly Part[
     if (next === now) return;
     for (const o of made[now]!) o.visible = false;
     made[next] ??= parts.map(([joint, part, sculpt]) => {
-      const mesh = new THREE.Mesh(clayShape(`${name} ${part}`, next, sculpt, smooth), clayMaterial());
+      const mesh = lightShadow(new THREE.Mesh(clayShape(`${name} ${part}`, next, sculpt, smooth), clayMaterial()));
       mesh.castShadow = true;
       joint.add(mesh);
       return mesh;
