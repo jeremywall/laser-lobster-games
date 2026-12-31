@@ -7,7 +7,7 @@
     "dev": "node --watch src/index.ts",
     "dev:lan": "node --watch src/index.ts",
     "start": "node src/index.ts",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node ../../tools/test-runner/src/main.ts"
   },
   "dependencies": {
     "@lobster/basketball": "workspace:*",
@@ -29,6 +29,7 @@
     "@lobster/lawn-time-ago": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
     "@lobster/bonk-royale-x": "workspace:*",
+    "@lobster/bonk-royale-z": "workspace:*",
     "@lobster/diner-rush": "workspace:*",
     "@lobster/dodgeball": "workspace:*",
     "@lobster/paint-party": "workspace:*",

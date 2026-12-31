@@ -1,6 +1,6 @@
 {
   "name": "laser-lobster-games",
-  "version": "1.40.0",
+  "version": "1.41.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.30.1",
@@ -11,7 +11,7 @@
     "dev": "pnpm -r --parallel dev",
     "dev:lan": "pnpm -r --parallel dev:lan",
     "build": "pnpm --filter @lobster/web build",
-    "test": "pnpm -r test",
+    "test": "node tools/test-runner/src/main.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

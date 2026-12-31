@@ -17,9 +17,30 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 
 | Command | What it does |
 |---|---|
-| `pnpm test` | Lobby and game rules tests |
+| `pnpm test` | Lobby and game rules tests (see "Tests" below) |
 | `pnpm typecheck` | Type checks everything |
 | `pnpm build` | Builds the website into `apps/web/dist` |
+
+### Tests
+
+`pnpm test` counts every test first, which takes a few seconds, then runs them side by side. Each
+finished test's line says how far along the whole run is:
+
+```
+[ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)
+[ 813 of 3200] ✖ paper-pilots: landing on the floor gets you printed (31 ms)
+```
+
+- **Failures** are marked with ✖ as they happen and listed again in full at the end, with the
+  totals and how long it took. Skipped and to-do tests are marked with a dash.
+- **One package:** run `pnpm test` in its folder, or `pnpm test --filter @lobster/bonk-golf` from
+  the root. `--filter` works as it does in `pnpm -r` and can be repeated.
+- **The count is of tests, not time.** Bonk Royale's take far longer than most.
+- **If the count is off,** the run says so at the end, with the files it was wrong about, and
+  doesn't fail for it. The counter loads each test file with a stand-in for `node:test` that counts
+  `test()` calls and runs none of them, so it can't see tests added while another test runs (`t.test()`).
+
+Tests are in each package's `test/*.test.ts` and use `node:test`.
 
 ## What's where
 
@@ -30,7 +51,9 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
+| `tools/test-runner` | What `pnpm test` runs |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
+| `docs/HARNESS-SEQUENCE.md` | The same as a sequence diagram, from label to beta to prod |
 | `docs/CONTROLS.md` | Every game's keyboard, controller and touch controls, side by side |
 
 ## Who makes the games
@@ -120,7 +143,7 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 - **In games:** the top bar (above the game, so it never covers a game's own buttons) gets a 🎙️
   mic button, which turns red and glows, reading "🎙️ Mic on", while your mic is live (on a phone
   just the red 🎙️), and in push-to-talk mode a 🗣️ hold-to-talk button beside it. M and T work
-  there too, unless the game puts something on them (only Bonk Royale and Bonk Royale X do, with T; a test checks the manifests'
+  there too, unless the game puts something on them (only Bonk Royale, Bonk Royale X and Bonk Royale Z do, with T; a test checks the manifests'
   `controls`). Who's talking shows by name: a game can show it by its own
   name tags or scoreboard with `ctx.voice.onSpeaking` (`packages/game-sdk`; Bubble Zap does), and
   for any game that doesn't, the top bar lists who's talking ("🗣️ Sam"). Tapping a name there

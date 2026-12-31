@@ -1,8 +1,6 @@
 # Merges harness pull requests into main once checks pass. See docs/HARNESS.md.
 #
-# The repository is private on the free plan, which has no branch protection, so GitHub's own
-# auto-merge can't wait for checks. This workflow waits instead: it runs when a Checks run on a
-# pull request finishes, and merges only when
+# It runs when a Checks run on a pull request finishes, and merges only when
 #   - the checks passed,
 #   - the pull request is open, not a draft, from this repository's harness/issue-<n> branch
 #     into main, and was opened by claude[bot],
@@ -14,7 +12,8 @@
 # issues the pull request links ("Closes #n"). So this one also closes those issues, clears
 # their harness: labels as harness-cleanup.yml would, closes any parent issue whose sub-issues are
 # now all closed (.github/scripts/close-parents.sh, as harness-parents.yml would), and starts
-# release-pr.yml.
+# release-pr.yml. The build that opened the pull request then has the next issue picked
+# (harness-next.yml).
 
 name: Harness auto-merge
 

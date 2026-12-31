@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:lan": "vite --host",
     "build": "vite build",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node ../../tools/test-runner/src/main.ts"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "5.3.1",
@@ -20,6 +20,7 @@
     "@lobster/bonk-hide-seek": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
     "@lobster/bonk-royale-x": "workspace:*",
+    "@lobster/bonk-royale-z": "workspace:*",
     "@lobster/boo-patrol": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/diner-rush": "workspace:*",
