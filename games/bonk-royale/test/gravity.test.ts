@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAP_KINDS } from '../src/arena.ts';
+import { groundAt, MAP_KINDS } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import {
@@ -287,7 +287,7 @@ test('bots hop about and use bounce pads more in low gravity', () => {
       for (const b of bots) b.think(match);
       tick(match);
       if (match.playTime < 26) continue;
-      airborne += match.players.filter((p) => p.alive && p.y > 1).length;
+      airborne += match.players.filter((p) => p.alive && p.y - groundAt(match.arena!, p.x, p.z) > 1).length;
       bounces += match.view().bounces.length;
     }
     return airborne + bounces * 20;

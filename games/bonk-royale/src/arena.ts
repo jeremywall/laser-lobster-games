@@ -80,7 +80,7 @@ export const HILL_STEEP: [number, number] = [0.1, 0.19];
 const HILL_APART = 0.7;
 /** Island hills stay this far inside the grass, so the beach stays flat. */
 const HILL_BEACH = 8;
-/** Forest hills stay this far inside the map's edge, so the low wall round it stays on flat ground. */
+/** Forest hills, and the City's and the Suburbs' rises, stay this far inside the map's edge, so the low wall round it stays on flat ground. */
 const HILL_EDGE = 12;
 /**
  * Change these to tune the gentle rises in the City and the Suburbs: how many each map tries for,
@@ -409,7 +409,11 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
 
   /** Adds a box centered on (x, z) if there's room, keeping `gap` from everything else. */
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
-    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
+    // Every box has all of these from the start, even if they're left undefined: looking things up in a list of
+    // boxes that aren't all alike is half as fast, and everyone moving about does that all the time.
+    const b: Box = {
+      x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, y: 0, look, tint: tint(), roof: undefined, floor: undefined, lean: undefined,
+    };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
     if (isGentle(a)) settle(b, h);
     else {
@@ -419,8 +423,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
       b.y = low;
       b.h = low + h;
     }
-    const roof = roofFor(b);
-    if (roof) b.roof = roof;
+    b.roof = roofFor(b);
     a.boxes.push(b);
     return true;
   };
@@ -769,9 +772,11 @@ export function floorAt(a: Arena, x: number, z: number, y: number, crowns = fals
       const top = roofAt(s.roof, x, z);
       if (top > floor && y >= top - ROOF_STEP) floor = top;
     }
-    if (x <= s.x0 || x >= s.x1 || z <= s.z0 || z >= s.z1) continue;
-    const top = s.h + leanAt(s, x, z);
-    if (top > floor && y >= top - 0.3) floor = top;
+    if (s.lean) {
+      if (x <= s.x0 || x >= s.x1 || z <= s.z0 || z >= s.z1) continue;
+      const top = s.h + leanAt(s, x, z);
+      if (top > floor && y >= top - 0.3) floor = top;
+    } else if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
   }
   if (crowns) {
     for (const t of a.trees) {
@@ -818,7 +823,7 @@ export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius
     if (b.x < s.x0 - radius || b.x > s.x1 + radius || b.z < s.z0 - radius || b.z > s.z1 + radius) continue;
     const nearX = clamp(b.x, s.x0, s.x1);
     const nearZ = clamp(b.z, s.z0, s.z1);
-    if (b.y >= s.h + leanAt(s, nearX, nearZ) - 0.3) continue;
+    if (b.y >= (s.lean ? s.h + leanAt(s, nearX, nearZ) : s.h) - 0.3) continue;
     const dx = b.x - nearX;
     const dz = b.z - nearZ;
     const distance = Math.hypot(dx, dz);
@@ -912,8 +917,10 @@ function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy:
   let was = above(from);
   // Starting right in the ground and heading down, it's stopped at once, as on flat ground.
   if (from === 0 && was < 0 && dy < 0) return 0;
+  // Over gentle ground it can't come down on it any faster than this, so it takes as long a step as it's sure of.
+  const fall = isGentle(a) ? RISE_STEEPEST * Math.hypot(dx, dz) - dy : Infinity;
   for (let t = from; t < to;) {
-    const next = Math.min(to, t + GROUND_STEP);
+    const next = fall <= 0 ? to : Math.min(to, t + Math.max(GROUND_STEP, was / fall));
     const now = above(next);
     if (was >= 0 && now < 0) {
       let [lo, hi] = [t, next];
@@ -949,7 +956,7 @@ export function rayHit(
     let to = best;
     const bottom = s.y ?? 0;
     // A leaning box is an upright one to a ray that's been tipped back by as much.
-    const sy = oy - leanAt(s, ox, oz);
+    const sy = s.lean ? oy - leanAt(s, ox, oz) : oy;
     const sdy = s.lean ? dy - s.lean[0] * dx - s.lean[1] * dz : dy;
     for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [sy, sdy, bottom, s.h], [oz, dz, s.z0, s.z1]] as const) {
       if (Math.abs(d) < 1e-9) {

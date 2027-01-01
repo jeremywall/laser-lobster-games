@@ -111,7 +111,7 @@ export function layDashes(a: Arena, land: Land): [number, number, number][][] {
         // Either side of the middle on its own, as the sheet bends along it.
         for (const [near, far] of [[mid - DASH_WIDE, mid], [mid, mid + DASH_WIDE]] as const) {
           pieces.push(long ? [corner(p, far), corner(q, far), corner(q, near), corner(p, near)]
-            : [corner(near, q), corner(far, q), corner(far, p), corner(near, p)]);
+            : [corner(q, near), corner(q, far), corner(p, far), corner(p, near)]);
         }
       }
     }

@@ -151,8 +151,8 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
-- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
-  gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
+- **Hills:** the Island and the Forest have hills; the City and the Suburbs have gentle rises
+  instead (see below). Each map gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
   in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
   Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
   stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
@@ -162,6 +162,18 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
   point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them.
+- **Gentle rises:** the City and the Suburbs go gently up and down, differently every game, so you
+  notice a street climbing or dipping rather than a hill. Each has up to 8 rises (`RISES`; fewer if they
+  don't fit), 60–110 across their radius and 1.5–4 high. The first is always a big one (`RISE_FIRST`),
+  so the highest ground is usually 3–4 up and some street always climbs at least 2. Nowhere is steeper than 0.06, about 3.5
+  degrees (`RISE_STEEPEST`), even where two overlap, and the last 12 units to the edge are flat. They move
+  nothing: everything is where it would be on flat ground, and only heights change.
+  - **Buildings, houses, sheds and fountains** are level, on a stone foundation (`floor` on a `Box`) that goes from the
+    highest ground under them down to the lowest. It's as wide as the walls and just as solid. Under a big building it can be
+    2 high on the low side, and under a house 0.8, with a step or more drawn at the doors.
+  - **Parked cars, fences, hedges and benches** lie along the slope (`lean` on a `Box`), and you bump into, stand on and
+    shoot them where they're drawn. Crates are level, on the lowest ground under them.
+  - **Bounce pads, loot boxes, the rings under pickups, and the warning rings round eggs** are tipped to lie along the ground (`tipAt`).
 - **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
   else. About 115 of them are guns. From where people land, the nearest gun is
@@ -820,7 +832,7 @@ empty one, so they don't get mistaken for the parked cars, and they're little ye
 - **Its health:** shots, the mallet, fire, rockets and hard crashes wear it down. A crash over 9 (`CRASH_SPEED`) takes 1.5 for each unit a second over, and a gentler knock nothing. Under half, it
   trails smoke. At 0 it breaks down for good in a puff of smoke ("Pfffft!"), and everyone in it hops out unhurt.
 - **Being shot in one:** the bodywork stops shots low down, and whoever's in it sticks out over it and can be shot as usual. Your team's shots do nothing to a vehicle a teammate's in.
-- **The world:** they climb hills (slower up, faster down), slide along or bounce off walls, trees and each other (the heavier one gives way less), and stop dead at the water's edge and the map's edge without a scratch. Nobody can get one into the sea.
+- **The world:** they climb hills (slower up, faster down; the City's and the Suburbs' gentle rises hardly change their speed), slide along or bounce off walls, trees and each other (the heavier one gives way less), and stop dead at the water's edge and the map's edge without a scratch. Nobody can get one into the sea.
 - **Stuck or tipped over:** with the gas held and getting nowhere for 2.5 s (`STUCK_SECONDS`), one hops to the nearest clear spot, facing a way it can go. On its side, it springs back up after 1.3 s (`TIP_SECONDS`).
 
 What the rest of the game does to them:
@@ -2242,7 +2254,7 @@ which is dropped last, to the top, which is dropped first:
 | `vehicles.ts` | `TIP_SECONDS` / `TIP_BLAST` / `BLAST_SHOVE` / `DRIVER_SHOVE` | 1.3 s / 2 / 13 / 0.45 |
 | `vehicles.ts` | `STUCK_REACH` / `STUCK_SECONDS` | under 1.2 / for 2.5 s |
 | `vehicles.ts` | `ENTER_REACH` / `ENTER_SECONDS` / `HOP_OFF_SECONDS` / `ENTER_SPEED` / `HONK_EVERY` | 2.9 / 0.25 s / 0.5 s / 4 / 0.35 s |
-| `vehicles.ts` | `HILL_DRAG` / `HILL_SLOWEST` / `HILL_STEEP` / `WOBBLE_EVERY` | 1.1 / 0.6 / 1 in 7 / 7 |
+| `vehicles.ts` | `HILL_DRAG` / `HILL_SLOWEST` / `HILL_STEEP` / `GENTLE_COUNTS` / `WOBBLE_EVERY` | 1.1 / 0.6 / 1 in 7 / 0.35 (how much of a slope counts in the City and Suburbs) / 7 |
 | `vehicles.ts` | `SEATED` / `SEATED_EYE` | 1.25 tall / 1.05 up, from the seat |
 | `camera.ts` | `SEAT_BACK` / `SEAT_UP` | 1.9 / 0.6 further than on foot |
 | `arena.ts` | `VEHICLES_ON` / `VEHICLE_SPREAD` / `VEHICLE_ROOM` / `VEHICLE_AHEAD` | 16 a map / 45 / 1.6 / 14 |
@@ -2266,9 +2278,11 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
-| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; the City and Suburbs have `RISES` |
+| `arena.ts` | `RISES` (how many at most / radius / height) | City and Suburbs 8 / 60–110 / 1.5–4 |
+| `arena.ts` | `RISE_STEEPEST` / `RISE_FIRST` / `RISE_APART` | 0.06 / the first at least 88 wide and 2.9 high / middles at least 0.45 of their radii added together apart |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
-| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
+| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the edge of the other maps |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
@@ -2535,13 +2549,14 @@ which is dropped last, to the top, which is dropped first:
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
   hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
-  0.75 apart, and narrows down where it went in; bots finding their way (`findWay`) leave the
+  0.75 apart, and narrows down where it went in (over gentle rises it takes longer steps, as the ground can't come up to meet it fast); bots finding their way (`findWay`) leave the
   ground out, so a slope isn't a wall to them.
 - **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
   from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
-  standing, bumping and shots as before.
+  standing, bumping and shots as before. In the City and the Suburbs a box can also have a `floor` (the top of its
+  foundation) or a `lean` (how much its bottom and top rise along x and z; `y` and `h` are at its middle).
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -2840,6 +2855,10 @@ which is dropped last, to the top, which is dropped first:
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
+- **Gentle rises:** in the City and the Suburbs the ground is one sheet (`land.ts`), cut into squares up to 4 across
+  along the edges of every road, sidewalk and lawn. Each square is drawn once, as whatever's on top there, so no marking lies
+  just over another and nothing can flicker or poke through, at any quality. The dashes down the roads lie 0.03 above it
+  (`PAINT_ABOVE`), bent where it bends. It's within 0.02 of the ground people walk on (`groundAt`).
 - **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
   The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
@@ -2962,7 +2981,7 @@ which is dropped last, to the top, which is dropped first:
   The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go, but not the City's and the Suburbs' gentle rises.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -3219,6 +3238,10 @@ which is dropped last, to the top, which is dropped first:
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
+- **Gentle rises** (the City and the Suburbs) have tests (how steep and how high, flat edges, nothing moved, foundations, everything on
+  the ground with no gaps, the ground as it's drawn and its painted lines, walking, every vehicle's speed, and bots finishing whole games) and have been
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How high and how wide feels right is untried.
+  The dormant and the live garden gnomes and other small things are level, so one side can be a centimeter or two in the ground.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
