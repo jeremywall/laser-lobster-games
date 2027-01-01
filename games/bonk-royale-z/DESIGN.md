@@ -21,6 +21,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   See "Motion capture". Speeds, hits and timing are the same as before.
 - **Rockets mark the map** (issue #569, version 1.14.0): burnt marks that stay until the match is over, and flying bits. See "Scorch marks". They're only a look too.
 - **Rockets destroy trees and smaller things** (issue #570, version 1.15.0), which does change the game: cover can go. See "What rockets destroy".
+- **Rockets damage buildings** (issue #571, version 1.17.0): cracks, broken windows, rubble and smoke, but they never fall. See "Damaged buildings". That's only a look.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -557,6 +558,26 @@ A rocket breaks the trees and smaller things its blast gets to, and they're gone
 - **Gnomes:** one that's been blown up never wakes in an uprising. One that came alive is shot like before, and once it's frozen again a rocket pops it. Neither counts for the award.
 - **Pieces** fly out of it and land, then shrink away within 3 s. Each small thing makes 5 at Low, 10 at Medium and 16 at High, and a tree or a shed 10, 20 and 32. Each browser throws its own.
 - **Everything's back** at the start of the next match.
+
+### Damaged buildings
+
+Buildings, houses, huts and cabins show what rockets have done to them, but they never fall. The rules are in `cracks.ts`.
+`stills/cracks.jpg` shows each look on each kind, at Low and High.
+
+| Rockets | Look |
+|---|---|
+| 0 or 1 | whole |
+| 2 to 4 (`DAMAGED`) | damaged: cracks, broken windows and missing bits of trim |
+| 5 or more (`WRECKED`) | badly damaged: bigger cracks, scorched walls, rubble round its foot and a thin trail of smoke |
+
+- **What counts:** a rocket that goes off within 1.5 of its walls, roof or foundation (`HIT_NEAR`), whoever fired it. Only rockets: other guns, cannonballs, eggs and events do nothing. After five, more only leave scorch marks.
+- **Where it shows:** round where each rocket hit, going round corners, over the eaves and down the foundation to the ground. So one end of a big office block can be a mess while the rest is fine, and a third or fourth rocket somewhere else cracks that part too.
+- **It's as solid as ever:** its shape for walking, shots, cover and landing on never changes, and bots take no notice. Where something's broken away you see bricks or boards behind it, and broken windows are boarded up, so nothing looks like a way in or something to shoot through.
+- **Missing trim:** an office block loses window frames, ledge blocks, coping stones and drainpipes. The others lose bits of whatever's there: gutters, shutters, logs, thatch. A hut has blinds and no glass, so no windows break.
+- **Rubble** is no higher than 0.34, follows the slope, and is only for show: nobody bumps into it.
+- **Everyone sees the same,** and so does someone who rejoins. It's all whole again next match.
+- **At Low** there are only the cracks and scorching, with 6 pieces of rubble for each building. Medium has 16 and up to 4 trails of smoke at once, the nearest to you, and High 28 and 8.
+- **The lighthouse,** sheds and everything else never look damaged this way. (A shed breaks.)
 
 ### The bubble gun
 
@@ -2500,6 +2521,13 @@ which is dropped last, to the top, which is dropped first:
 | `rubble.ts` | `PIECES_AT` / `PIECES_MOST` / `PIECE_LASTS` / `STUFF` | 5, 10 and 16 pieces from something small, 10, 20 and 32 from a tree or a shed / 360 at once / 1.6–2.7 s / each kind's colors, size and how fast it falls |
 | `rubble.ts` | `FALL_SECONDS` / `LEAN_SECONDS` / `FALL_SHORT` / `FALL_LONG` | a tree of size 1 takes 1.1 s to fall, longer if it's bigger / 0.45 s to start leaning / it stops 0.16 rad short of the ground / 5 units of it, for its size, can catch on a wall |
 | `world.ts` | `STUMP` / `SCORCHED_LEAVES` | a stump is 0.3 high, for its tree's size / the color a scorched tree's leaves go most of the way to |
+| `cracks.ts` | `DAMAGED` / `WRECKED` / `HIT_NEAR` | 2 rockets / 5 / one counts within 1.5 |
+| `cracks.ts` | `CRACK_SIZE` / `CRACK_FULL` / `SAME` | cracks reach 3 from a hit, and 3.8 once it's badly damaged, 0.35 more for each extra rocket in the same place / down to 0.68 of that on a building less than 9 wide / within 1.6 is the same place |
+| `cracks.ts` | `WINDOWS_NEAR` / `WINDOWS_MOST` / `TRIM_GONE` | windows within 2.8 break, then 4.2 / 16 in a building / trim's gone for 0.75 round a hit, then 1.05 (twice that for an office block's) |
+| `cracks.ts` | `RUBBLE_HIGH` / `RUBBLE_OUT` | no piece is higher than 0.34 / up to about 2.5 from the wall |
+| `crackwork.ts` | `RUBBLE_AT` / `SMOKE_AT` / `CRACK_PIXELS` | 6, 16 and 28 pieces a building / 0, 4 and 8 trails at once / each picture is 256 pixels at Low, 512 above |
+| `crackwork.ts` | `SMOKE` / `SMOKE_HOLD` | 16 puffs a trail, 7 s each, rising 9 units, from buildings within 130 / one that's smoking counts as 0.75 as far off |
+| `world.ts` | `LOOSE` / `LOOSE_LEAST` | the trim an office block can lose / at least the 2 nearest pieces to each hit |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
@@ -2851,6 +2879,8 @@ which is dropped last, to the top, which is dropped first:
   - **What's sent:** never a map, only ids, in `smashed`, and the leaning trees with which way each leans, in `singed`. Every state has all of them, so someone who rejoins has the map as it is. An id is two letters. Once there are more than that's
     good for, it's a yes or no for every id instead, six to a letter (`packIds`), so `smashed` is never more than about 250 letters. With 100 things gone a state is 100 to 200 letters longer, on top of about 5,350 with 8 players; with everything in the Forest gone, 254. A leaning tree is three letters.
   - **In the browser** `Rubble.show` runs `ruin` on its own arena with each new state, before anything else looks at it, so your own steps are worked out on the same map as the server's.
+- **Damaged buildings** (`cracks.ts`): `explode` asks `hitBuildings` which buildings a rocket hit, and it keeps where each of the first five went off. Nothing else on the server looks at that, and no box is ever changed. Every state has the buildings that look any different, in
+  `cracked`: two letters for which one, one for how many rockets, and three for where each hit (63 steps from one side of it to the other, each way). So it's 9 letters for a building that's just been damaged and never more than 18. Twenty badly damaged ones are 360, next to about 5,350 for a state with 8 players.
 - **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
   minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
   remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
@@ -3139,6 +3169,20 @@ which is dropped last, to the top, which is dropped first:
   - **The minimap** keeps a picture of the bare ground, and paints only the little patches where things stood again.
   - **How long it takes:** the most one rocket was found to break is 6 things, in a clump in the Forest or a back yard in the Suburbs. In a headless browser that took 1 to 10 ms of the page's own work, all told, over two frames, at Low and at High, even as the
     very first rocket of a match. Slowed down 6 times it was 4 ms at Low and 14 ms at High. None of that's from a real slow device.
+- **Damaged buildings** are drawn by `createCrackwork` (`crackwork.ts`), from what `layCracks` and `layRubble` (`cracks.ts`, plain math, the same in every browser) work out. Nothing of the map is built again.
+  - **Cracks** are painted over the walls, like scorch marks and under them: each place that was hit puts a picture on every face within reach, cut off at the face's edges and the ground, with the same trick to show over frames and logs (`stands`). There are
+    16 pictures on one sheet, painted in code: for stone, boards and roofs, two damaged and two badly damaged each, and four broken windows. Places within 1.6 of each other count as one, a bit bigger, so they don't pile up. Broken windows go right over the real panes, behind their frames (`windowsOf` has to match where they're drawn).
+  - **Missing trim:** an office block's trim is lots of copies, so `World.strip` shrinks the nearest to nothing. A house, a hut or a cabin has just one piece of trim for all its walls, so its material leaves out what's near a hit instead (`bites.ts`). Where that is comes from a small picture with a row for each building, so it's only a few numbers to change.
+  - **Ready before the first rocket:** the pictures, and one mesh each for the cracks, the rubble and the smoke, are made when the map is, and drawn for 3 frames with nothing to see.
+  - **What it takes,** with 20 badly damaged buildings in view, over what the same view takes when they're whole:
+
+    | | Draws | Triangles in the City | Triangles in the Suburbs |
+    |---|---|---|---|
+    | Low | 2 more, on 171 and 182 | 1,834 more, on 275,000 | 3,008 more, on 501,000 |
+    | Medium | 3 more, on 269 and 292 | 4,856 more, on 491,000 | 5,896 more, on 733,000 |
+    | High | 3 more, on 307 and 334 | 7,864 more, on 636,000 | 8,904 more, on 922,000 |
+
+  - **How long a change of look takes:** the page's own work is 0.1 to 1.1 ms on average and 2.9 ms at most. Slowed down 6 times it's 1 to 5 ms on average, and 13 ms at most, for the first one at Low. That's in a headless browser on a server, not a real slow device, and leaves out the graphics card.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
@@ -4084,6 +4128,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   gnomes, marks, what's sent, nothing left to see at Low and High, falling trees and stumps, and bots finishing whole games with a third of everything gone). It was looked at as still frames in a headless browser at Low and High, where the real client also had rockets
   fired all round it in the Suburbs at Low and the Forest at High, and rejoined, without an error. Nobody has played it: whether losing cover makes the Forest too open late in a game, whether two rockets for a big tree feels right, how the falling and the two sounds are, and whether
   it stutters on a real slow device. A falling tree goes through other trees, and through the ground a little on a bumpy slope. Shiny things still reflect trees that are gone (`skyline.ts` is only worked out once).
+- **Damaged buildings** (#571) have tests (`cracks.test.ts`: how many rockets each look takes, other weapons, the solid shape never changing, the same for everyone and after a rejoin, a whole map next match, what's sent, nothing past an edge or under the ground, rubble, trim, and the limits on
+  smoke) and were looked at as still frames in a headless browser: every look on each kind at Low and High, close up, and at night. The real client also took rockets on a house at Low there and rejoined without an error. Nobody has played it, and it hasn't run on a real slow device: how the smoke
+  moves, and whether the first change of look stutters, are untried. Known so far: cracks are hard to make out on a dark cabin in the shade, soot can nearly cover a hut, the top of the low wall round an office block's roof isn't cracked, and from far off (or at Low) no trim is missing.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer

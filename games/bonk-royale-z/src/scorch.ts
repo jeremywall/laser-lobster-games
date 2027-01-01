@@ -25,11 +25,11 @@ export type Scorch = readonly [id: number, x: number, y: number, z: number, what
 /** What flies off something when a rocket hits it. */
 export type Bits = 'dirt' | 'sand' | 'turf' | 'stone' | 'wood' | 'leaves' | 'metal';
 
-type Vec = readonly [number, number, number];
+export type Vec = readonly [number, number, number];
 /** One side of a flat piece: what's on it has x, y and z times these, added up, no more than the last. The first three are 1 long. */
-type Edge = readonly [x: number, y: number, z: number, most: number];
+export type Edge = readonly [x: number, y: number, z: number, most: number];
 /** A flat face, which way is out of it, and the pieces of it there are, each with straight edges. With `height`, it follows that instead of being quite flat. */
-interface Flat { way: 'flat'; at: Vec; out: Vec; pieces: Edge[][]; height?: (x: number, z: number) => number }
+export interface Flat { way: 'flat'; at: Vec; out: Vec; pieces: Edge[][]; height?: (x: number, z: number) => number }
 /** Something round and long: where its middle starts and which way it goes, how far along it marks can be, and how thick it is there. `bend` is how far its middle moves for each unit along it. */
 interface Tube { way: 'tube'; at: Vec; along: Up; from: number; to: number; thick(at: number): number; bend: Vec }
 /** A boulder: how far it reaches along each of its own sides if it was smooth, and the share of that it really does any way out from its middle. */
@@ -79,7 +79,8 @@ const edge = (x: number, y: number, z: number, most: number): Edge => {
   const long = Math.hypot(x, y, z);
   return [x / long, y / long, z / long, most / long];
 };
-const past = (e: Edge, x: number, y: number, z: number) => e[0] * x + e[1] * y + e[2] * z - e[3];
+/** How far past an edge a spot is, or less than 0 if it's within it. */
+export const past = (e: Edge, x: number, y: number, z: number) => e[0] * x + e[1] * y + e[2] * z - e[3];
 
 /** What's hit, for each kind of solid thing, and how far what's drawn on it stands out. */
 const MADE_OF: Record<Look, { bits: readonly Bits[]; stands: number; roof?: { bits: readonly Bits[]; stands: number } }> = {
@@ -510,7 +511,7 @@ export function layScorch(a: Arena, scorch: Scorch, cells: number, land: Land = 
 }
 
 /** Two ways across a surface, square to each other, turned by `turn`: with `out` they go round the way corners do. */
-function acrossOf(out: Vec, turn: number): [Vec, Vec] {
+export function acrossOf(out: Vec, turn: number): [Vec, Vec] {
   const up: Vec = Math.abs(out[1]) < 0.95 ? UPRIGHT : [0, 0, -1];
   const v = unit([0, 1, 2].map((k) => up[k]! - out[k]! * dot(up, out)) as unknown as Vec);
   const u = cross(v, out);

@@ -169,8 +169,10 @@ export function blastThings(a: Arena, { x, y, z }: { x: number; y: number; z: nu
 
 const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VALUES = new Map([...CHARS].map((c, i) => [c, i]));
-const two = (n: number) => CHARS[n >> 6]! + CHARS[n & 63]!;
-const valueAt = (text: string, i: number) => VALUES.get(text[i]!) ?? 0;
+/** A number under 4096 as two letters, and one of the letters of a text back as a number under 64. */
+export const two = (n: number) => CHARS[n >> 6]! + CHARS[n & 63]!;
+export const one = (n: number): string => CHARS[n]!;
+export const valueAt = (text: string, i: number) => VALUES.get(text[i]!) ?? 0;
 
 /**
  * A set of ids as a short text. A few are two letters each. Once there are more, it's a yes or no for every id there is, six to a

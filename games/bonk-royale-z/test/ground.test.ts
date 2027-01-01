@@ -7,6 +7,7 @@ import {
 } from '../src/arena.ts';
 import type { Arena, Box, Hill, Look, MapKind } from '../src/arena.ts';
 import { DISGUISES, propFor, STANDS_AS } from '../src/disguise.ts';
+import { canCrack, layRubble, SUNK } from '../src/cracks.ts';
 import { drawnAt, drawnRest, layDown, layRing, standLoot, standOn, standPad } from '../src/drape.ts';
 import { STANDS } from '../src/ground.ts';
 import type { GroundItem } from '../src/ground.ts';
@@ -50,7 +51,7 @@ const LISTS: Partial<Record<keyof Arena, (thing: never) => GroundItem>> = {
 };
 /** What events and people put on the ground, by where it is in `State`. */
 const PUT_DOWN: Record<string, GroundItem> = {
-  drops: 'pickup', gifts: 'pickup', chest: 'chest', shrooms: 'mushroom', eggs: 'egg', cannonballs: 'marker', tentacles: 'marker', gnomes: 'gnome', vehicles: 'vehicle', night: 'glow', scorches: 'scorch', smashed: 'stump',
+  drops: 'pickup', gifts: 'pickup', chest: 'chest', shrooms: 'mushroom', eggs: 'egg', cannonballs: 'marker', tentacles: 'marker', gnomes: 'gnome', vehicles: 'vehicle', night: 'glow', scorches: 'scorch', smashed: 'stump', cracked: 'rubble',
 };
 /** And everything else there is in it: things that walk or fly, things that happen, and numbers. */
 const NOT_ON_IT = `phase at clock votes map limited players teams downs ups ride zone stormOff gone lootOpened unboxed broken rams crashes breakdowns honks props changes rockets bubbles catches bursts
@@ -136,6 +137,11 @@ function* small(a: Arena): Generator<{ item: GroundItem; x: number; z: number; r
     const pad = createPad(1.7);
     standPad(pad, a, null, o);
     yield { ...of('pad', o.x, o.z), rest: restOf(pad) };
+  }
+  // Round buildings that have been hit by enough rockets, here and there on them.
+  for (const [index, b] of a.boxes.entries()) {
+    if (!canCrack(b) || index % 4) continue;
+    for (const { at: [x, y, z], up, yaw, size } of layRubble(a, index, 'AKgfKAgKffKg9Kf', 8)) yield { ...of('rubble', x, z, yaw), rest: { y: y - size[1] * SUNK, up } };
   }
   const random = seeded(a.seed);
   const chest = createChest();
