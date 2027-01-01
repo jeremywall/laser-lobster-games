@@ -1,7 +1,7 @@
 /**
  * The burnt marks rockets leave behind: which surface each is on, and how it lies along it.
  *
- * It's only for looks: the ground and everything solid stay just as they were. The server picks the surface
+ * It's only for looks. (What rockets destroy is in smash.ts: its marks go with it.) The server picks the surface
  * (`scorchOn`) and sends where the rocket went off and a number for what it marked, and every browser works out the same
  * mark from those and the map (`layScorch`). It's all plain math, so the tests can run it. scorches.ts draws them.
  */
@@ -10,6 +10,7 @@ import type { Arena, Box, Look, Strip, Tree } from './arena.ts';
 import { treeTurn } from './disguise.ts';
 import { axesOf, runFoot, upOf, UPRIGHT, withinOf } from './lean.ts';
 import type { Up } from './lean.ts';
+import { builtOf, isGone, treeNow } from './smash.ts';
 
 // Change these to tune the marks, in units.
 /** A rocket that goes off further than this from everything solid leaves no mark. */
@@ -281,10 +282,11 @@ function trunkOf(t: Tree): Side {
   const [radius, high] = [trunkRadius(t), trunkHeight(t)];
   const yaw = treeTurn(t.x, t.z);
   const lean = t.kind === 'palm' ? 0.08 : 0;
+  const [leanX, leanZ] = t.lean ?? [0, 0];
   return {
     bits: ['wood', 'leaves'], stands: 0.18, size: SCORCH_SIZE.trunk,
     shape: {
-      way: 'tube', at: [t.x, t.y, t.z], along: UPRIGHT, from: 0, to: high, bend: [Math.cos(yaw) * lean, 0, -Math.sin(yaw) * lean],
+      way: 'tube', at: [t.x, t.y, t.z], along: UPRIGHT, from: 0, to: high, bend: [Math.cos(yaw) * lean + leanX, 0, -Math.sin(yaw) * lean + leanZ],
       thick: (at) => (t.kind === 'palm' ? 0.31 - (at / t.size) * 0.009 : 0.42 - (at / t.size) * 0.055) * t.size * 0.95,
     },
     gap: (x, y, z) => Math.max(Math.abs(Math.hypot(x - t.x, z - t.z) - radius), t.y - 1 - y, y - t.y - high),
@@ -306,13 +308,16 @@ const SIDES = 16;
 /** What a mark is on, from its number: 0 is the ground, more than that is a side of a box, and less is a tree. Null if there's no such thing. */
 export function sideOf(a: Arena, [, x, , z, what]: Scorch, rockOf: Land['rockOf'] = PLAIN.rockOf): Side | null {
   if (what === 0) return { shape: { way: 'ground' }, gap: (px, py, pz) => groundGap(a, px, py, pz), bits: groundBits(a, x, z), stands: 0.03, size: SCORCH_SIZE.ground };
+  if (isMarkGone(a, what)) return null;
   if (what < 0) {
-    const tree = a.trees[-what - 1];
+    const tree = treeNow(a, -what - 1);
     return tree ? trunkOf(tree) : null;
   }
-  const box = a.boxes[Math.floor((what - 1) / SIDES)];
+  const box = builtOf(a).boxes[Math.floor((what - 1) / SIDES)];
   return box ? sidesOf(box, rockOf(box))[(what - 1) % SIDES] ?? null : null;
 }
+/** Whether what a mark was on has been destroyed since, and the mark with it. */
+export const isMarkGone = (a: Arena, what: number): boolean => what !== 0 && isGone(a, what < 0 ? builtOf(a).boxes.length - what - 1 : Math.floor((what - 1) / SIDES));
 function groundGap(a: Arena, x: number, y: number, z: number): number {
   if (a.round && Math.hypot(x, z) > SAND_ENDS) return Infinity;
   const [sx, sz] = slopeAt(a, x, z, 0.3);
@@ -327,13 +332,14 @@ function groundGap(a: Arena, x: number, y: number, z: number): number {
 export function scorchOn(a: Arena, x: number, y: number, z: number): number | null {
   let [best, what]: [number, number | null] = [SCORCH_NEAR, null];
   const look = (gap: number, which: number) => { if (gap < best) [best, what] = [gap, which]; };
-  a.boxes.forEach((b, i) => {
+  const { boxes, trees } = builtOf(a);
+  boxes.forEach((b, i) => {
     const r = b.lean ?? b.roof ?? b;
     if (x < r.x0 - SCORCH_NEAR || x > r.x1 + SCORCH_NEAR || z < r.z0 - SCORCH_NEAR || z > r.z1 + SCORCH_NEAR) return;
-    sidesOf(b).forEach((side, k) => look(side.gap(x, y, z), 1 + i * SIDES + k));
+    if (!isGone(a, i)) sidesOf(b).forEach((side, k) => look(side.gap(x, y, z), 1 + i * SIDES + k));
   });
-  a.trees.forEach((t, i) => {
-    if (Math.abs(x - t.x) < 1 + SCORCH_NEAR && Math.abs(z - t.z) < 1 + SCORCH_NEAR) look(trunkOf(t).gap(x, y, z), -1 - i);
+  trees.forEach((t, i) => {
+    if (Math.abs(x - t.x) < 1 + SCORCH_NEAR && Math.abs(z - t.z) < 1 + SCORCH_NEAR && !isGone(a, boxes.length + i)) look(trunkOf(t).gap(x, y, z), -1 - i);
   });
   look(groundGap(a, x, y, z), 0);
   return what;

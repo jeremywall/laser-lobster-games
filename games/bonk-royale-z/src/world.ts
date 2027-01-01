@@ -27,8 +27,9 @@ import { clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
 import { setSkyline } from './skyline.ts';
-import { createSquares, HIGH_UP, squareOf } from './squares.ts';
-import type { Stamp } from './squares.ts';
+import { idOf, rocketsFor } from './smash.ts';
+import { createSquares, HIGH_UP, shrink, squareOf } from './squares.ts';
+import type { Remove, Stamp } from './squares.ts';
 import type { SurfaceName } from './surfaces.ts';
 import * as painted from './textures.ts';
 
@@ -229,6 +230,8 @@ interface Part {
   positions: number[]; normals: number[]; colors: number[]; uvs: number[];
   /** Whose corners they are, in turn: [square, how many corners] (see `owner`). */
   runs: [square: number, corners: number][];
+  /** And which corners are each thing's that a rocket could destroy (see `thing`): [its id, the first of them, how many]. */
+  things: [id: number, from: number, corners: number][];
 }
 
 /** Lifts every face drawn while it's set, for something standing on a hill. */
@@ -248,6 +251,8 @@ function slopeTo(alongX: boolean, from: number, to: number, low: number, high: n
 }
 /** The square (see squares.ts) whose high-poly things take the place of what's drawn while it's set, or -1 for what's always drawn. */
 let owner = -1;
+/** What a rocket could destroy that's being drawn: its id (see smash.ts), or -1 for what never goes. */
+let thing = -1;
 
 /** Collects flat faces into one mesh for each chunk, each face with its own color. */
 class Faces {
@@ -262,7 +267,7 @@ class Faces {
   private partAt(x: number, z: number): Part {
     const key = chunkOf(x, z);
     let part = this.parts.get(key);
-    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [], runs: [] }));
+    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [], runs: [], things: [] }));
     return part;
   }
 
@@ -271,6 +276,10 @@ class Faces {
     const last = part.runs.at(-1);
     if (last?.[0] === owner) last[1] += corners;
     else part.runs.push([owner, corners]);
+    if (thing < 0) return;
+    const [from, before] = [part.positions.length / 3, part.things.at(-1)];
+    if (before?.[0] === thing && before[1] + before[2] === from) before[2] += corners;
+    else part.things.push([thing, from, corners]);
   }
 
   /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats, or `uv` where each corner is on it. */
@@ -415,6 +424,7 @@ class Faces {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.runs = part.runs;
+      mesh.userData.things = part.things;
       return mesh;
     });
   }
@@ -660,6 +670,15 @@ export interface World {
   /** How finely the ground's drawn now. Anything laid along it with `over` goes by this, so it needs laying again when it changes. */
   readonly fineness: Fineness | null;
   update(time: number): void;
+  /** Takes something a rocket destroyed off the map, by its id (see smash.ts), for good. Trees go by `setTree`. It's cheap: nothing's built again. */
+  remove(id: number): void;
+  /**
+   * Tips one of the map's trees, by its place among them, `angle` from upright toward `way` (a yaw), scorched or not; or takes it away with null.
+   * It shows from the next `follow`.
+   */
+  setTree(index: number, pose: { way: number; angle: number } | null): void;
+  /** Where one of them stood when the map was built: its foot, its turn and its size. */
+  treeSpot(index: number): THREE.Matrix4;
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
   environment(renderer: THREE.WebGLRenderer): THREE.Texture;
   /**
@@ -669,6 +688,10 @@ export interface World {
    */
   setRung(rung: number): void;
 }
+
+/** How high a tree's stump is, for its size, and what a rocket leaves its leaves like. */
+export const STUMP = 0.3;
+const SCORCHED_LEAVES = 0x33261a;
 
 /** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
 const FOG_HIGH = 300;
@@ -965,6 +988,28 @@ export function createWorld(arena: Arena, rung: number): World {
     }
     return stamp;
   };
+  /** How to take each thing a rocket could destroy off the map: every piece of it, simple and high-poly, by its id. Nothing's built again: its corners all go to one spot, or its copies shrink to nothing. */
+  const removes = new Map<number, Remove[]>();
+  const onRemove = (id: number, remove: Remove | undefined) => {
+    if (id < 0 || !remove) return;
+    const list = removes.get(id);
+    if (list) list.push(remove);
+    else removes.set(id, [remove]);
+  };
+  /** For some of a merged mesh's corners. */
+  const collapse = (geometry: THREE.BufferGeometry, from: number, corners: number): Remove => () => {
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    const [x, y, z] = [position.getX(from), position.getY(from), position.getZ(from)];
+    for (let i = from; i < from + corners; i++) position.setXYZ(i, x, y, z);
+    position.addUpdateRange(from * 3, corners * 3);
+    position.needsUpdate = true;
+  };
+  /** For one of a mesh's copies, where nothing takes turns with it. */
+  const shrinkCopy = ({ instanceMatrix }: THREE.InstancedMesh, copy: number): Remove => () => {
+    shrink(instanceMatrix.array, copy);
+    instanceMatrix.addUpdateRange(copy * 16, 16);
+    instanceMatrix.needsUpdate = true;
+  };
   /** Stands a high-poly thing on the map, lifted like everything else on a hill. `dye` is its own color, times `shade`. */
   function put(name: Prop3D, x: number, y: number, z: number, yaw = 0, dye = 0xffffff, shade = 1, size: Vec = [1, 1, 1]) {
     if (!squares) return;
@@ -974,7 +1019,7 @@ export function createWorld(arena: Arena, rung: number): World {
     place.updateMatrix();
     if (tip) place.matrix.premultiply(tip);
     // By where it would be on flat ground, like the simple one it takes the place of: leaning can move it into the next square.
-    squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade), squareOf(x, z));
+    onRemove(thing, squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade), squareOf(x, z)));
   }
   /** Draws something simple that a high-poly one takes the place of up close. */
   function standIn(x: number, z: number, draw: () => void) {
@@ -1009,7 +1054,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const smooth: THREE.BufferGeometry[] = [];
   const tires: THREE.BufferGeometry[] = [];
   /** Where each hedge is (or each piece of one on a slope), how long it is, and its shade: they're dressed in leaves along with the trees. */
-  const hedgeSpots: { at: THREE.Matrix4; square: number; long: number; shade: number }[] = [];
+  const hedgeSpots: { at: THREE.Matrix4; square: number; long: number; shade: number; id: number }[] = [];
   const c = new THREE.Color();
   const shaded = (geometry: THREE.BufferGeometry, color: number, vary = 0) => {
     const count = geometry.getAttribute('position').count;
@@ -1021,6 +1066,7 @@ export function createWorld(arena: Arena, rung: number): World {
     }
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.userData.owner = owner;
+    geometry.userData.thing = thing;
     return geometry;
   };
 
@@ -1034,7 +1080,8 @@ export function createWorld(arena: Arena, rung: number): World {
     if (!reach) rockReaches.set(key, (reach = reachOf(finely() ? propShape(key as Prop3D, false) : lumpyRock(box.tint))));
     return { turn: rockTurns.get(box) ?? 0, reach };
   }
-  for (const b of arena.boxes) {
+  for (const [index, b] of arena.boxes.entries()) {
+    thing = rocketsFor(arena, { id: index, kind: 'box', index }) > 0 ? index : -1;
     // It's drawn as if on flat ground, then lifted to where it stands on the ground as it's drawn, and tipped if it leans. What follows the ground is tipped a step at a time (`alongGround`).
     const raise = raiseUnder(arena, b.x0, b.x1, b.z0, b.z1)[0];
     const y = b.run ? raise : (b.y ?? 0) + raise;
@@ -1049,6 +1096,7 @@ export function createWorld(arena: Arena, rung: number): World {
     if (tipped) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.applyMatrix4(tipped)));
     else if (y) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.translate(0, y, 0)));
   }
+  thing = -1;
   /** Draws something long: all at once on level ground, and otherwise each step of it on its own, tipped to follow the ground. */
   function alongGround({ x0, x1, z0, z1, run }: { x0: number; x1: number; z0: number; z1: number; run?: Run | null }, draw: (x0: number, x1: number, z0: number, z1: number) => void) {
     if (!run) return draw(x0, x1, z0, z1);
@@ -1186,7 +1234,7 @@ export function createWorld(arena: Arena, rung: number): World {
           });
           const at = new THREE.Matrix4().makeRotationY(alongX ? 0 : Math.PI / 2).setPosition(px, lift, pz);
           if (tip) at.premultiply(tip);
-          hedgeSpots.push({ at, square: squareOf(px, pz), long: alongX ? px1 - px0 : pz1 - pz0, shade });
+          hedgeSpots.push({ at, square: squareOf(px, pz), long: alongX ? px1 - px0 : pz1 - pz0, shade, id: thing });
         });
         break;
       }
@@ -1457,6 +1505,7 @@ export function createWorld(arena: Arena, rung: number): World {
       if (faces === lamps || faces === glass) mesh.castShadow = false;
       addPart(mesh);
       squares?.swapMerged(mesh.geometry, mesh.userData.runs as Part['runs']);
+      for (const [id, from, corners] of mesh.userData.things as Part['things']) onRemove(id, collapse(mesh.geometry, from, corners));
     }
   }
   const merged: [THREE.BufferGeometry[], THREE.Material][] = [
@@ -1474,7 +1523,13 @@ export function createWorld(arena: Arena, rung: number): World {
       const mesh = new THREE.Mesh(mergeGeometries(group.map(unindexed)), material);
       mesh.castShadow = mesh.receiveShadow = true;
       addPart(mesh);
-      squares?.swapMerged(mesh.geometry, group.map((g) => [(g.userData.owner as number | undefined) ?? -1, (g.index ?? g.getAttribute('position')).count]));
+      const corners = group.map((g) => (g.index ?? g.getAttribute('position')).count);
+      squares?.swapMerged(mesh.geometry, group.map((g, i) => [(g.userData.owner as number | undefined) ?? -1, corners[i]!]));
+      let from = 0;
+      group.forEach((g, i) => {
+        onRemove((g.userData.thing as number | undefined) ?? -1, collapse(mesh.geometry, from, corners[i]!));
+        from += corners[i]!;
+      });
     }
     for (const g of list) g.dispose();
   }
@@ -1522,6 +1577,9 @@ export function createWorld(arena: Arena, rung: number): World {
   /** Every tree, for the high-poly ones, and the simple ones they take the place of. */
   const standing: Standing[] = [];
   const treeChunks: [THREE.InstancedMesh, Standing[]][] = [];
+  /** Each of the map's trees: how it stood when it was built, and where its simple trunk and crown are. */
+  const planted = new Map<number, { tree: Standing; upright: THREE.Matrix4; green: THREE.Color; trunks: THREE.InstancedMesh; crowns: THREE.InstancedMesh; copy: number }>();
+  const treeNumbers = new Map(arena.trees.map((t, i) => [t, i]));
   function plant(kind: TreeKind, trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
     const trees = arena.trees.filter((t) => t.kind === kind);
     const disguise = kind === 'pine' ? 'tree' : kind === 'palm' ? 'palm' : null;
@@ -1546,7 +1604,9 @@ export function createWorld(arena: Arena, rung: number): World {
         trunks.setMatrixAt(k, spot.matrix);
         crowns.setMatrixAt(k, spot.matrix);
         crowns.setColorAt(k, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
-        return { kind, x: t.x, y: foot, z: t.z, size: t.size, matrix: spot.matrix.clone(), color: color.clone() };
+        const tree: Standing = { kind, x: t.x, y: foot, z: t.z, size: t.size, matrix: spot.matrix.clone(), color: color.clone() };
+        planted.set(treeNumbers.get(t)!, { tree, upright: tree.matrix.clone(), green: tree.color.clone(), trunks, crowns, copy: k });
+        return tree;
       });
       if (trunkShadow) trunks.customDepthMaterial = trunkShadow;
       if (treeShadow) crowns.customDepthMaterial = treeShadow;
@@ -1651,10 +1711,10 @@ export function createWorld(arena: Arena, rung: number): World {
   if (squares && hedgeSpots.length > 0) {
     const hedge = grown((fine) => hedgeTop([4, 1.2, 1], fine), leafySurface);
     const pieces = new Map<number, Stamp>();
-    for (const { at, square, long, shade } of hedgeSpots) {
+    for (const { at, square, long, shade, id } of hedgeSpots) {
       let stamp = long === 4 ? hedge : pieces.get(long);
       if (!stamp) pieces.set(long, (stamp = grown((fine) => hedgeTop([long, 1.2, 1], fine), leafySurface)));
-      squares.stand(long === 4 ? 'hedge' : `hedge ${long}`, stamp, at, color.set(0x3f7d3a).multiplyScalar(shade), square);
+      onRemove(id, squares.stand(long === 4 ? 'hedge' : `hedge ${long}`, stamp, at, color.set(0x3f7d3a).multiplyScalar(shade), square));
     }
   }
 
@@ -1689,6 +1749,7 @@ export function createWorld(arena: Arena, rung: number): World {
   for (const [kind, list] of [['bush', arena.bushes], ['trashcan', arena.trashcans]] as const) {
     const costume = costumes.get(kind)!;
     const [piece, fine] = [costume.pieces[0]!, costume.fine[0]];
+    const ids = new Map(list.map((o, i) => [o, idOf(arena, kind, i)]));
     for (const group of byChunk(list, (o) => [o.x, o.z])) {
       const mesh = copiesOf(piece, group.length);
       group.forEach((o, i) => {
@@ -1696,10 +1757,11 @@ export function createWorld(arena: Arena, rung: number): World {
         const size = kind === 'bush' ? 0.88 + ((Math.abs(Math.floor(o.x * 53 + o.z * 29)) * 7) % 26) / 100 : 1;
         stand(mesh, i, propFor(arena, 0, kind, { ...o, y: height(o.x, o.z) }), size, piece.tints);
         // The high-poly one stands in the same spot, in the same color.
-        if (squares && fine) squares.stand(kind, fine.stamp, spot.matrix, piece.tints ? color : WHITE);
+        if (squares && fine) onRemove(ids.get(o)!, squares.stand(kind, fine.stamp, spot.matrix, piece.tints ? color : WHITE));
       });
       addPart(mesh);
-      squares?.swapCopies(mesh);
+      const takeOut = squares?.swapCopies(mesh);
+      group.forEach((o, i) => onRemove(ids.get(o)!, takeOut ? () => takeOut(i) : shrinkCopy(mesh, i)));
     }
   }
 
@@ -1971,9 +2033,34 @@ export function createWorld(arena: Arena, rung: number): World {
     scene.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
   }
 
+  const [turned, hinge, axis, scorched] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Color(SCORCHED_LEAVES)];
   return {
     group: world,
     mood,
+    remove(id) {
+      for (const remove of removes.get(id) ?? []) remove();
+      removes.delete(id);
+    },
+    treeSpot: (index) => planted.get(index)!.upright,
+    setTree(index, pose) {
+      const { tree, upright, green, trunks, crowns, copy } = planted.get(index)!;
+      if (pose) {
+        // It tips about the top of what will be its stump.
+        hinge.set(tree.x, tree.y + STUMP * tree.size, tree.z);
+        tree.matrix.makeRotationAxis(axis.set(Math.cos(pose.way), 0, -Math.sin(pose.way)), pose.angle)
+          .premultiply(turned.makeTranslation(hinge)).multiply(turned.makeTranslation(hinge.negate())).multiply(upright);
+        tree.color.copy(green).lerp(scorched, 0.72);
+      } else shrink(tree.matrix.elements, 0);
+      if (grove) return grove.change(tree, !pose);
+      for (const mesh of [trunks, crowns]) {
+        mesh.setMatrixAt(copy, tree.matrix);
+        mesh.instanceMatrix.addUpdateRange(copy * 16, 16);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      crowns.setColorAt(copy, tree.color);
+      crowns.instanceColor!.addUpdateRange(copy * 3, 3);
+      crowns.instanceColor!.needsUpdate = true;
+    },
     night,
     rise,
     setProps(next) {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { floorAt, groundAt, seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Level } from './quality.ts';
-import { layScorch, mostCorners, mostTriangles } from './scorch.ts';
+import { isMarkGone, layScorch, mostCorners, mostTriangles } from './scorch.ts';
 import type { Bits, Laid, Land, Scorch } from './scorch.ts';
 import type { World } from './world.ts';
 
@@ -153,7 +153,7 @@ const BIT_FADES = 0.4;
 interface Bit { at: THREE.Vector3; speed: THREE.Vector3; turn: THREE.Euler; spin: readonly [number, number]; size: readonly [number, number, number]; falls: number; floor: number; left: number; lasts: number; color: THREE.Color }
 
 /** One mark on the map: which slot of the mesh it's in, and how much of it's left. */
-interface Shown { scorch: Scorch; slot: number; left: number; fading: boolean; triangles: number[]; shows: number[]; tint: readonly [number, number, number] }
+interface Shown { scorch: Scorch; /** How far the tree it's on leaned when it was laid, if it is on one that does. */ lean?: readonly [number, number]; slot: number; left: number; fading: boolean; triangles: number[]; shows: number[]; tint: readonly [number, number, number] }
 
 export interface Scorches {
   /**
@@ -254,10 +254,13 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
       list.needsUpdate = true;
     }
   };
+  /** How far the tree a mark's on leans now, if it does. */
+  const leanOf = ({ scorch: [, , , , what] }: Shown) => (what < 0 ? on!.arena.wreck?.leans.get(-what - 1) : undefined);
   /** Puts a mark's corners in its slot. */
   function lay(mark: Shown): Laid | null {
     const laid = layScorch(on!.arena, mark.scorch, SCORCH_CELLS[level], on!.land);
     mark.triangles = [];
+    mark.lean = leanOf(mark);
     if (!laid) return null;
     const from = mark.slot * corners;
     position.array.set(laid.at, from * 3);
@@ -333,10 +336,19 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
       }
       const again = painted !== world.painted;
       painted = world.painted;
-      if (again) for (const mark of shown) lay(mark);
+      // What's been destroyed takes its marks with it, and one on a tree leans over with it.
+      const before = shown.length;
+      for (const mark of shown.filter(({ scorch: [, , , , what] }) => isMarkGone(arena, what))) drop(mark);
+      let moved = shown.length < before;
+      for (const mark of shown) {
+        const now = leanOf(mark);
+        if (!again && now?.[0] === mark.lean?.[0] && now?.[1] === mark.lean?.[1]) continue;
+        lay(mark);
+        moved = true;
+      }
       const last = next.at(-1)?.[0] ?? 0;
       if (seen && seen.length === next.length && (seen.at(-1)?.[0] ?? 0) === last) {
-        if (again) list();
+        if (moved) list();
         return;
       }
       seen = next;

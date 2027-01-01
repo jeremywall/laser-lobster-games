@@ -32,10 +32,11 @@ export type Cue =
   | 'farBloop' | 'caught' | 'burst' | 'fizzle'
   | 'costume' | 'disguise' | 'undisguise'
   | 'dizzy' | 'mateDown' | 'helpedUp'
+  | 'smash' | 'timber'
   | 'getIn' | 'getOut' | 'rammed' | 'crash' | 'breakdown';
 
 /** Things further away than this are too far to hear. */
-const EARSHOT = 70;
+export const EARSHOT = 70;
 /** Chickens are quiet, so they're only heard closer. */
 export const CHICKEN_EARSHOT = 30;
 /** A mallet swinging at nothing is only a whoosh, so it's only heard close by. */

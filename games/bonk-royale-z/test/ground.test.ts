@@ -50,12 +50,12 @@ const LISTS: Partial<Record<keyof Arena, (thing: never) => GroundItem>> = {
 };
 /** What events and people put on the ground, by where it is in `State`. */
 const PUT_DOWN: Record<string, GroundItem> = {
-  drops: 'pickup', gifts: 'pickup', chest: 'chest', shrooms: 'mushroom', eggs: 'egg', cannonballs: 'marker', tentacles: 'marker', gnomes: 'gnome', vehicles: 'vehicle', night: 'glow', scorches: 'scorch',
+  drops: 'pickup', gifts: 'pickup', chest: 'chest', shrooms: 'mushroom', eggs: 'egg', cannonballs: 'marker', tentacles: 'marker', gnomes: 'gnome', vehicles: 'vehicle', night: 'glow', scorches: 'scorch', smashed: 'stump',
 };
 /** And everything else there is in it: things that walk or fly, things that happen, and numbers. */
 const NOT_ON_IT = `phase at clock votes map limited players teams downs ups ride zone gone lootOpened unboxed broken rams crashes breakdowns honks props changes rockets bubbles catches bursts
   shots hits swings bonks booms outs ufos aliens lasers pops squatch bounces swipes shrugs pigeon flapped gusts gnomeSpots confetti ship looted disco lowGravity mushrooms munches boings shrunk tsunami
-  washes kraken slams chickenRain chickens zoo animals bumps spooks cracks puffs slimes opened dances awards solo test`.split(/\s+/);
+  washes kraken slams chickenRain chickens zoo animals bumps spooks cracks puffs slimes opened dances awards solo test singed`.split(/\s+/);
 
 test('every kind of thing on the ground is on the shared rule', () => {
   for (const { name, a } of maps) {
