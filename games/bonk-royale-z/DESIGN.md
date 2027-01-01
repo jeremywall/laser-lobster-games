@@ -3973,7 +3973,7 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
 - **Rises** in the City and the Suburbs have tests (`rises.test.ts`: how steep and how high, flat edges, nothing moved, what's drawn on top, walking, sliding, every vehicle's speed, the pigeon, the zoo, the gnomes, and bots finishing whole games) and were
-  looked at as still frames in a headless browser, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
+  looked at as still frames in a headless browser, where the real client also ran two minutes of a round on each with bots and events without an error, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
