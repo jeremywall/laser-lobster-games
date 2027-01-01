@@ -318,12 +318,15 @@ export function createLootBox(version: Detail = 'simple'): LootBoxModel {
     new THREE.RingGeometry(1.05, 1.3, 36).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: LOOT_GLOW, transparent: true, opacity: 0.7, depthWrite: false }),
   );
+  ring.name = 'ring';
   ring.position.y = 0.05;
   near.add(ring);
   const beam = new THREE.MeshBasicMaterial({
     color: LOOT_GLOW, transparent: true, opacity: LOOT_BEAM, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   });
-  group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 18, 16, 1, true).translate(0, 9, 0), beam));
+  const light = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 18, 16, 1, true).translate(0, 9, 0), beam);
+  light.name = 'beam';
+  group.add(light);
   return {
     group,
     near,
@@ -1453,6 +1456,7 @@ export function createChest(version: Detail = 'simple'): THREE.Group {
       color: 0xffc93c, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     }),
   );
+  beam.name = 'beam';
   group.add(beam);
   return group;
 }

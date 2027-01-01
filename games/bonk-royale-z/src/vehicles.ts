@@ -1,6 +1,6 @@
 import { floorAt, HALF, padAt, pushOut, roofBelow, SHORE, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { CAP_RADIUS, CAP_TOP } from './mushrooms.ts';
+import { capTopAt, isAtCap } from './mushrooms.ts';
 import { clamp, GRAVITY, HEIGHT, LOW_PAD_TOP, MOST_STEP, RADIUS } from './physics.ts';
 import type { Cap } from './physics.ts';
 import type { Usable } from './use.ts';
@@ -333,7 +333,7 @@ export function stepDrive(
   d.y += d.vy * dt;
   let pad = -1;
   if (pads && d.vy <= 0) {
-    if (caps.some((c) => Math.hypot(d.x - c.x, d.z - c.z) < CAP_RADIUS + spec.radius && d.y <= c.y + CAP_TOP && d.y >= c.y - 0.5)) pad = -2;
+    if (caps.some((c) => isAtCap(capTopAt(a, c, d.x, d.z, spec.radius), d.y))) pad = -2;
     else if (d.y <= floor) pad = padAt(a, d.x, d.z, floor);
   }
   if (d.y <= floor) {

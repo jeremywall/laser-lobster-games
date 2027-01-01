@@ -9,6 +9,8 @@
 import type { DisguiseKind } from './disguise.ts';
 import { bigHeight, bigHill, exact } from './hills.ts';
 import type { BigShape } from './hills.ts';
+import { footOn, leanBox, leanHit, leanOut, leanTop, restOn, upOf, UPRIGHT } from './lean.ts';
+import type { Footing, Lean, Rest, Up } from './lean.ts';
 import type { PickupKind } from './shared.ts';
 import type { VehicleKind } from './vehicles.ts';
 
@@ -132,11 +134,16 @@ export interface Roof {
  * ground under it, or 0 if left out, as on flat maps) and `h` is how high they reach, from y = 0
  * like everything else. A roof sits on top. On a slope a hut or a cabin has a foundation too, just as
  * solid: its walls start above the highest ground round it, and `foot` is as low as the foundation goes.
+ *
+ * On a slope a crate, a rock or a log leans to lie along it, and `lean` is the solid box it really is (see
+ * lean.ts). `y` is then the middle of its foot, `h` is that plus how tall it is, and the rest is where it would
+ * be standing level, which is what keeps other things clear of it.
  */
-export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; foot?: number; look: Look; tint: number; roof?: Roof }
+export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; foot?: number; look: Look; tint: number; roof?: Roof; lean?: Lean }
 
-/** What stands on a foundation. */
+/** What stands on a foundation, and what leans. */
 export const FOUNDED: readonly Look[] = ['hut', 'cabin'];
+export const LEANS: readonly Look[] = ['crate', 'rock', 'log'];
 
 /** The pitched roofs: how high each rises, how far it hangs over the walls, and its shape. */
 export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyramid: boolean }>> = {
@@ -268,6 +275,15 @@ export function slopeAt(a: Pick<Arena, 'hills'>, x: number, z: number, reach = 1
 /** How steep the ground is at (x, z), as rise over run. */
 export const steepAt = (a: Pick<Arena, 'hills'>, x: number, z: number): number => Math.hypot(...slopeAt(a, x, z));
 
+/** How something this wide and deep lies on the ground at (x, z) (see lean.ts). On flat ground it just stands there. */
+export const restAt = (a: Pick<Arena, 'hills'>, x: number, z: number, wide: number, deep: number, footing?: Footing): Rest => (
+  a.hills.length === 0 ? { y: 0, up: UPRIGHT } : restOn((px, pz) => groundAt(a, px, pz), x, z, wide, deep, footing)
+);
+/** How low the foot of a tree's trunk goes at (x, z). It stays upright. */
+export const trunkFoot = (a: Pick<Arena, 'hills'>, x: number, z: number, radius: number): number => (
+  a.hills.length === 0 ? 0 : footOn((px, pz) => groundAt(a, px, pz), x, z, radius * 1.2)
+);
+
 /**
  * The hills for a map, from their own random numbers. They come first, so everything else can stand
  * on them: the big ones, then the rest in what's left.
@@ -380,7 +396,12 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
       const [foot, floor] = groundRound(b.x0, b.x1, b.z0, b.z1);
       if (floor > foot) [b.y, b.foot] = [floor + FLOOR_CLEAR, foot - FOOT_DEEP];
     }
-    b.h = (b.y ?? low) + h;
+    if (hills.length > 0 && LEANS.includes(look)) {
+      const rest = restAt(a, x, z, width, depth);
+      b.y = rest.y;
+      if (rest.up !== UPRIGHT) b.lean = leanBox(x, z, rest, width, depth, h);
+    }
+    b.h = b.y + h;
     const roof = roofFor(b);
     if (roof) b.roof = roof;
     a.boxes.push(b);
@@ -731,6 +752,9 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 
 // --- Bumping into things ---
 
+/** You step up onto a ledge this high by yourself. No leaning top rises more than this in a step (MOST_STEP in physics.ts). */
+const LEDGE = 0.3;
+
 /**
  * The height of the floor: the top of a box if you're above one, otherwise the ground. With
  * `crowns` (people only), a tree's flat top counts too once you're at or above it.
@@ -738,12 +762,18 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 export function floorAt(a: Arena, x: number, z: number, y: number, crowns = false): number {
   let floor = groundAt(a, x, z);
   for (const s of a.boxes) {
+    if (s.lean) {
+      if (x < s.lean.x0 || x > s.lean.x1 || z < s.lean.z0 || z > s.lean.z1) continue;
+      const top = leanTop(s.lean, x, z);
+      if (top > floor && y >= top - LEDGE) floor = top;
+      continue;
+    }
     if (s.roof) {
       // A slope is walked up and down, so it lifts you a little further than a ledge does.
       const top = roofAt(s.roof, x, z);
       if (top > floor && y >= top - ROOF_STEP) floor = top;
     }
-    if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
+    if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - LEDGE) floor = s.h;
   }
   if (crowns) {
     for (const t of a.trees) {
@@ -757,15 +787,27 @@ export function floorAt(a: Arena, x: number, z: number, y: number, crowns = fals
 /** How far up a roof's slope one step can lift you. */
 const ROOF_STEP = 0.6;
 
+/** Which way is up for something lying on whatever is under (x, z) at height `y`: the ground, a roof or a leaning top, or the top of something level. */
+export function upAt(a: Arena, x: number, z: number, y: number): Up {
+  for (const s of a.boxes) {
+    if (s.lean && Math.abs(leanTop(s.lean, x, z) - y) < LEDGE) return s.lean.up;
+    if (s.roof && Math.abs(roofAt(s.roof, x, z) - y) < LEDGE) {
+      const [nx, nz] = s.roof.slopes.reduce((low, c) => (c[2] - c[0] * x - c[1] * z < low[2] - low[0] * x - low[1] * z ? c : low));
+      return upOf(-nx, -nz);
+    }
+  }
+  return y - groundAt(a, x, z) < LEDGE ? upOf(...slopeAt(a, x, z)) : UPRIGHT;
+}
+
 /**
- * If you were standing on a roof and its surface now drops away under (x, z) by no more than a
+ * If you were standing on a roof or a leaning top and its surface now drops away under (x, z) by no more than a
  * step, the height to follow it down to. Otherwise -1.
  */
 export function roofBelow(a: Arena, x: number, z: number, y: number): number {
   let best = -1;
   for (const s of a.boxes) {
-    if (!s.roof) continue;
-    const top = roofAt(s.roof, x, z);
+    if (!s.roof && !s.lean) continue;
+    const top = s.lean ? leanTop(s.lean, x, z) : roofAt(s.roof!, x, z);
     if (top >= 0 && top <= y && top >= y - ROOF_STEP && top > best) best = top;
   }
   return best;
@@ -783,10 +825,24 @@ export function slopeBelow(a: Arena, x: number, z: number, y: number): number {
   return ground;
 }
 
+/** Anything that gets pushed out of something leaning is taken to be about as tall as a person. */
+const BESIDE = 1.8;
+
 /** Moves something out of walls and trees, and back onto the map. Returns true if it got pushed. */
 export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius: number): boolean {
   let pushed = false;
   for (const s of a.boxes) {
+    if (s.lean) {
+      const l = s.lean;
+      if (b.y >= l.top - LEDGE || b.x < l.x0 - radius || b.x > l.x1 + radius || b.z < l.z0 - radius || b.z > l.z1 + radius) continue;
+      // Level with its top where it's nearest, you're up on it, or about to be.
+      if (b.y >= leanTop(l, b.x, b.z, true) - LEDGE) continue;
+      const out = leanOut(l, b.x, b.y, b.z, radius, BESIDE);
+      if (!out) continue;
+      [b.x, b.z] = out;
+      pushed = true;
+      continue;
+    }
     if (b.y >= s.h - 0.3 || b.x < s.x0 - radius || b.x > s.x1 + radius || b.z < s.z0 - radius || b.z > s.z1 + radius) continue;
     const nearX = clamp(b.x, s.x0, s.x1);
     const nearZ = clamp(b.z, s.z0, s.z1);
@@ -958,8 +1014,12 @@ export function rayHit(
   const [ex, ez] = [ox + dx * best, oz + dz * best];
   const [minX, maxX, minZ, maxZ] = [Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez)];
   for (const s of a.boxes) {
-    const reach = s.roof ?? s;
+    const reach = s.lean ?? s.roof ?? s;
     if (reach.x1 < minX || reach.x0 > maxX || reach.z1 < minZ || reach.z0 > maxZ) continue;
+    if (s.lean) {
+      best = Math.min(best, leanHit(s.lean, ox, oy, oz, dx, dy, dz, best));
+      continue;
+    }
     let from = 0;
     let to = best;
     const bottom = s.foot ?? s.y ?? 0;

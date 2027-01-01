@@ -79,9 +79,8 @@ export function createSquares(world: THREE.Object3D) {
   }
 
   return {
-    /** Stands a copy here. `name` says which stamp it is, so a square draws all of one kind at once. */
-    stand(name: string, stamp: Stamp, matrix: THREE.Matrix4, color: THREE.Color) {
-      const square = squareOf(matrix.elements[12]!, matrix.elements[14]!);
+    /** Stands a copy here. `name` says which stamp it is, so a square draws all of one kind at once. `square` is the one it goes in, if that isn't where its middle is. */
+    stand(name: string, stamp: Stamp, matrix: THREE.Matrix4, color: THREE.Color, square = squareOf(matrix.elements[12]!, matrix.elements[14]!)) {
       let kinds = copies.get(square);
       if (!kinds) copies.set(square, (kinds = new Map()));
       let c = kinds.get(name);

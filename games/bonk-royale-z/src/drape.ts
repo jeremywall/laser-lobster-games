@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { groundAt } from './arena.ts';
-import type { Arena } from './arena.ts';
-import type { TargetMarker } from './models.ts';
+import { groundAt, PAD_RADIUS, restAt, upAt } from './arena.ts';
+import type { Arena, LootBox, Pad } from './arena.ts';
+import { axesOf, UPRIGHT } from './lean.ts';
+import type { Footing, Rest, Up } from './lean.ts';
+import type { LootBoxModel, TargetMarker } from './models.ts';
 import type { World } from './world.ts';
 
 /**
- * Laying flat things along the hills. A hill is drawn as a mesh, which in a fold between two of its corners is
+ * Laying flat things along the hills, and standing things on them that lean as they do (see lean.ts). A hill is drawn as a mesh, which in a fold between two of its corners is
  * a little above where the ground really is, so whatever lies on the ground has to clear both.
  */
 
@@ -57,4 +59,77 @@ export function layDown(marker: TargetMarker, arena: Arena, world: Pick<World, '
   const grounded = y - groundAt(arena, x, z) < 0.3;
   if (grounded && arena.hills.length > 0) marker.lay(x, y, z, (px, pz) => groundAt(arena, px, pz) + (world?.over(px, pz) ?? 0));
   else marker.lay(x, y, z);
+}
+
+export const UP = new THREE.Vector3(0, 1, 0);
+/** The turn that tips something upright so it leans this way (see lean.ts). */
+export const leaning = (up: Up): THREE.Quaternion => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...up));
+
+type Ground = Pick<World, 'over'> | null;
+
+/** Turns something that leans this way by `yaw`, about its own way up. */
+export function turnOn(thing: THREE.Object3D, { up }: Pick<Rest, 'up'>, yaw: number): void {
+  thing.rotation.set(0, yaw, 0);
+  if (up !== UPRIGHT) thing.quaternion.premultiply(leaning(up));
+}
+
+/** Stands something `wide` by `deep` on the ground at (x, z), leaning to lie along it. */
+export function standOn(thing: THREE.Object3D, arena: Arena, x: number, z: number, wide: number, deep: number, footing: Footing = {}): Rest {
+  const rest = restAt(arena, x, z, wide, deep, footing);
+  thing.position.set(x, rest.y, z);
+  turnOn(thing, rest, footing.yaw ?? 0);
+  // A beam of light goes straight up whatever it's on, from just far enough down that its foot is in the ground all the way round.
+  const beam = thing.getObjectByName('beam');
+  if (beam) {
+    beam.quaternion.copy(thing.quaternion).invert();
+    beam.position.set(0, -Math.sqrt(1 - rest.up[1] ** 2) * (wide / 2), 0).applyQuaternion(beam.quaternion);
+  }
+  return rest;
+}
+
+/** How far a ring from `inner` to `outer` across the middle of something has to be up from its foot, for the ground to cover none of it. */
+export function clearOf(arena: Arena, world: Ground, { y, up }: Rest, x: number, z: number, inner: number, outer: number): number {
+  if (arena.hills.length === 0) return 0;
+  const [ax, , az] = axesOf(up);
+  let most = 0;
+  for (let i = 0; i < 20; i++) {
+    const [sin, cos] = [Math.sin((i / 10) * Math.PI), Math.cos((i / 10) * Math.PI)];
+    for (const out of [inner, (inner + outer) / 2, outer]) {
+      const [u, w] = [sin * out, cos * out];
+      const [px, pz] = [x + ax[0] * u + az[0] * w, z + ax[2] * u + az[2] * w];
+      most = Math.max(most, (groundAt(arena, px, pz) + (world?.over(px, pz) ?? 0) - y - ax[1] * u - az[1] * w) * up[1]);
+    }
+  }
+  return most;
+}
+
+/** How wide the ring under a pickup is (see createPickup in models.ts), and how far clear of the ground it lies. */
+const PICKUP_RING = [0.55, 0.75] as const;
+const RING_CLEAR = 0.05;
+/** Lays the ring under a pickup along the ground, or along whatever it's up on. The pickup's foot is at (x, y, z). */
+export function layRing(pickup: THREE.Object3D, arena: Arena, world: Ground, x: number, y: number, z: number): void {
+  const ring = pickup.getObjectByName('ring')!;
+  const was = ring.userData.laid as [number, number, number] | undefined;
+  if (was && was[0] === x && was[1] === y && was[2] === z) return;
+  ring.userData.laid = [x, y, z];
+  const wide = PICKUP_RING[1] * 2;
+  const grounded = y - groundAt(arena, x, z) < 0.3;
+  const rest = grounded ? restAt(arena, x, z, wide, wide, { round: true }) : { y, up: upAt(arena, x, z, y) };
+  turnOn(ring, rest, 0);
+  const clear = grounded ? clearOf(arena, world, rest, x, z, ...PICKUP_RING) / rest.up[1] : 0;
+  ring.position.y = rest.y + clear + RING_CLEAR - pickup.position.y;
+}
+
+/** How far the bottom of a loot box reaches, and a bounce pad's frame out past where it throws you from. */
+const LOOT_FOOT = [1.4, 1.06] as const;
+const PAD_FOOT = 0.35;
+/** Stands a loot box on the ground, leaning with its lid, its glow and its ring. */
+export function standLoot({ group, near }: LootBoxModel, arena: Arena, world: Ground, { x, z, yaw }: LootBox): void {
+  const rest = standOn(group, arena, x, z, ...LOOT_FOOT, { yaw });
+  near.getObjectByName('ring')!.position.y += clearOf(arena, world, rest, x, z, 1.05, 1.3);
+}
+/** And a bounce pad. */
+export function standPad(model: THREE.Object3D, arena: Arena, world: Ground, { x, z }: Pad): void {
+  const rest = standOn(model, arena, x, z, (PAD_RADIUS + PAD_FOOT) * 2, (PAD_RADIUS + PAD_FOOT) * 2, { round: true });
+  model.getObjectByName('ring')!.position.y += clearOf(arena, world, rest, x, z, PAD_RADIUS + 0.45, PAD_RADIUS + 0.85);
 }
