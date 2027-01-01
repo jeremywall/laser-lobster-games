@@ -22,6 +22,7 @@ import type { Lean, Run } from './lean.ts';
 import type { Material } from './materials.ts';
 import { has } from './quality.ts';
 import { FENCE_PIECE, mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
+import type { RockLook } from './scorch.ts';
 import { clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
@@ -433,6 +434,23 @@ function lumpy(geometry: THREE.BufferGeometry, amount: number, seed: number): TH
   return geometry;
 }
 
+const lumpyRock = (tint: number) => lumpy(new THREE.DodecahedronGeometry(1, 1), 0.18, tint);
+
+/** How far out the surface of a boulder round (0, 0, 0) is, any way from there. */
+function reachOf(geometry: THREE.BufferGeometry): RockLook['reach'] {
+  const [position, index] = [geometry.getAttribute('position'), geometry.index];
+  const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i);
+  const faces = Array.from({ length: (index ?? position).count / 3 }, (_, i) => [corner(i * 3), corner(i * 3 + 1), corner(i * 3 + 2)] as const);
+  const ray = new THREE.Ray();
+  const hit = new THREE.Vector3();
+  return (way) => {
+    ray.direction.set(...way);
+    let far = 0;
+    for (const [a, b, c] of faces) if (ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.length());
+    return far || 0.95;
+  };
+}
+
 /** Which way the sun is, from anywhere on the map. */
 const TO_SUN = new THREE.Vector3(55, 95, 35);
 
@@ -633,10 +651,12 @@ export interface World {
    * stays on top as you come closer. It counts how coarsely a hill's folds are drawn too, not only the rough ground.
    */
   over(x: number, z: number): number;
-  /** How far the ground is drawn above (or below, less than 0) where it really is up close, wherever you stand: what something painted on it lies on. It changes with `fineness` too. */
+  /** How far the ground is drawn above (or below, less than 0) where it really is up close, wherever you stand: what something painted on it lies on. */
   lies(x: number, z: number): number;
-  /** Which way a rock's turned. That's only for looks, so the map doesn't say. */
-  turnOf(box: Box): number;
+  /** How a rock's drawn up close, for painting on it. */
+  rockOf(box: Box): RockLook;
+  /** Says how finely everything those two go by is drawn. Whatever's painted on it needs laying again when this changes. */
+  readonly painted: string;
   /** How finely the ground's drawn now. Anything laid along it with `over` goes by this, so it needs laying again when it changes. */
   readonly fineness: Fineness | null;
   update(time: number): void;
@@ -1004,7 +1024,16 @@ export function createWorld(arena: Arena, rung: number): World {
     return geometry;
   };
 
+  /** The turn of each rock, and each of its versions' surfaces that's been asked for. */
   const rockTurns = new Map<Box, number>();
+  const rockReaches = new Map<string, RockLook['reach']>();
+  const finely = () => !!squares && has(now, 'models');
+  function rockOf(box: Box): RockLook {
+    const key = finely() ? `rock${box.tint % ROCK_SHAPES}` : `${box.tint}`;
+    let reach = rockReaches.get(key);
+    if (!reach) rockReaches.set(key, (reach = reachOf(finely() ? propShape(key as Prop3D, false) : lumpyRock(box.tint))));
+    return { turn: rockTurns.get(box) ?? 0, reach };
+  }
   for (const b of arena.boxes) {
     // It's drawn as if on flat ground, then lifted to where it stands on the ground as it's drawn, and tipped if it leans. What follows the ground is tipped a step at a time (`alongGround`).
     const raise = raiseUnder(arena, b.x0, b.x1, b.z0, b.z1)[0];
@@ -1196,7 +1225,7 @@ export function createWorld(arena: Arena, rung: number): World {
         break;
       }
       case 'rock': {
-        const shape = lumpy(new THREE.DodecahedronGeometry(1, 1), 0.18, b.tint);
+        const shape = lumpyRock(b.tint);
         const size: Vec = [(x1 - x0) / 1.6, h / 1.2, (z1 - z0) / 1.6];
         shape.scale(...size);
         const turn = random() * Math.PI;
@@ -1964,7 +1993,10 @@ export function createWorld(arena: Arena, rung: number): World {
     // Never both: the bumps have sunk away before the ground's drawn as coarsely as the plain mesh.
     over: (x, z) => Math.max(plainOver(x, z), hillside?.mostNear(x, z) ?? 0),
     lies: (x, z) => (bumpsAt(now) && hillside ? hillside.bumpNear(x, z) : drawnHeight(x, z) - height(x, z)),
-    turnOf: (box) => rockTurns.get(box) ?? 0,
+    rockOf,
+    get painted() {
+      return `${bumpsAt(now)} ${finely()}`;
+    },
     get fineness() {
       return bumpsAt(now);
     },

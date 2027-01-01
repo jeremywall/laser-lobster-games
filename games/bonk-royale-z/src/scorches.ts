@@ -24,6 +24,8 @@ export const SCORCH_FADING = 4;
 export const SCORCH_CELLS: Record<Level, number> = { low: 6, medium: 8, high: 8 };
 /** How many pixels across one picture of a mark is, at each level. */
 export const SCORCH_PIXELS: Record<Level, number> = { low: 64, medium: 128, high: 128 };
+/** The marks are a burnt brown. On these they're grayer, or as pale as the sand: what their red, green and blue are multiplied by. */
+const TINTS: Partial<Record<Bits, readonly [number, number, number]>> = { stone: [0.85, 0.95, 1.1], metal: [0.85, 0.95, 1.1], sand: [1.7, 1.55, 1.3] };
 /** How many bits fly off for each rocket, and how many there can be at once. */
 export const BITS_AT: Record<Level, number> = { low: 10, medium: 20, high: 32 };
 export const BITS_MOST = 128;
@@ -118,6 +120,8 @@ export function scorchPicture(pixels: number): Uint8Array {
         light += 0.07 * rim * sun;
         covers = Math.max(covers, 0.6 * rim * smooth(0.98, 0.7, r));
       }
+      // A bit of pale ash, so it shows on dark wood and slates too.
+      if (!dip) light += 0.16 * smooth(0.58, 0.8, noise(x * 21 + 90, y * 21 + 90)) * smooth(0.12, 0.3, r) * smooth(0.95, 0.5, r);
       // From light to what a screen shows.
       const shown = Math.min(1, light) ** (1 / 2.2) * 255;
       data[n] = Math.min(255, shown * 1.05);
@@ -137,7 +141,7 @@ const BITS: Record<Bits, { colors: readonly number[]; shape: readonly [number, n
   sand: { colors: [0xd9c58e, 0xc4ad74, 0xa8925e], shape: [1, 0.7, 0.9], size: 0.11, falls: 16 },
   turf: { colors: [0x5d8f3c, 0x4b7a31, 0x6d523a], shape: [1, 0.45, 0.8], size: 0.13, falls: 15 },
   stone: { colors: [0x8d8a84, 0x6f6d69, 0xa8a49b], shape: [1, 0.75, 0.85], size: 0.13, falls: 18 },
-  wood: { colors: [0x9a6e48, 0x6e4a2e, 0xc19a66], shape: [2.3, 0.3, 0.5], size: 0.12, falls: 14 },
+  wood: { colors: [0x9a6e48, 0x6e4a2e, 0xc19a66], shape: [1.8, 0.28, 0.42], size: 0.1, falls: 14 },
   // Leaves flutter down.
   leaves: { colors: [0x4f9a3f, 0x3f7d3a, 0x6fae48], shape: [1, 0.12, 0.7], size: 0.13, falls: 4.5, light: 0.55 },
   metal: { colors: [0x8a8f96, 0x55595e, 0x2b2d30], shape: [1.3, 0.2, 0.8], size: 0.12, falls: 17 },
@@ -149,14 +153,14 @@ const BIT_FADES = 0.4;
 interface Bit { at: THREE.Vector3; speed: THREE.Vector3; turn: THREE.Euler; spin: readonly [number, number]; size: readonly [number, number, number]; falls: number; floor: number; left: number; lasts: number; color: THREE.Color }
 
 /** One mark on the map: which slot of the mesh it's in, and how much of it's left. */
-interface Shown { scorch: Scorch; slot: number; left: number; fading: boolean; triangles: number[]; shows: number[] }
+interface Shown { scorch: Scorch; slot: number; left: number; fading: boolean; triangles: number[]; shows: number[]; tint: readonly [number, number, number] }
 
 export interface Scorches {
   /**
    * Shows these marks, as the state has them: the newest of them, up to what this level draws. Any that are new since last time
    * have bits flying off. The first time there's nothing to compare with, so someone who comes back sees the marks and no bits.
    */
-  show(list: readonly Scorch[], arena: Arena, world: Pick<World, 'lies' | 'turnOf' | 'fineness'>): void;
+  show(list: readonly Scorch[], arena: Arena, world: Pick<World, 'lies' | 'rockOf' | 'painted'>): void;
   /** Draws them at this quality level. */
   setLevel(level: Level): void;
   /** Moves the bits along, and fades out the oldest marks. */
@@ -240,7 +244,7 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   /** The newest mark there's been, or null before the first state. */
   let newest: number | null = null;
   let seen: readonly Scorch[] | null = null;
-  let fineness: World['fineness'] | undefined;
+  let painted = '';
   let on: { arena: Arena; land: Land } | null = null;
 
   /** Notes that one slot's corners have changed, so only those are sent to the graphics card. */
@@ -266,6 +270,7 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
       nearer.setX(from + i, laid.stands);
     }
     mark.shows = laid.shows;
+    mark.tint = TINTS[laid.side.bits[0]!] ?? [1, 1, 1];
     mark.triangles = laid.triangles.map((n) => from + n);
     touch(mark.slot, position, normal, uv, nearer);
     shade(mark);
@@ -273,7 +278,7 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   }
   function shade(mark: Shown) {
     const from = mark.slot * corners;
-    mark.shows.forEach((much, i) => color.setXYZW(from + i, 1, 1, 1, much * mark.left));
+    mark.shows.forEach((much, i) => color.setXYZW(from + i, ...mark.tint, much * mark.left));
     touch(mark.slot, color);
   }
   /** Lists the triangles there are, the newest mark's last, so it's on top of the ones under it. */
@@ -326,8 +331,8 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
         warm = WARM_FRAMES;
         for (const mark of [...shown]) drop(mark);
       }
-      const again = fineness !== world.fineness;
-      fineness = world.fineness;
+      const again = painted !== world.painted;
+      painted = world.painted;
       if (again) for (const mark of shown) lay(mark);
       const last = next.at(-1)?.[0] ?? 0;
       if (seen && seen.length === next.length && (seen.at(-1)?.[0] ?? 0) === last) {
@@ -338,13 +343,18 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
       const wanted = next.slice(-SCORCHES_AT[level]);
       const from = wanted[0]?.[0] ?? Infinity;
       // The oldest past the limit fade out. If a lot go at once, only the last few of them do, and the rest are gone.
-      for (const mark of shown) if (mark.scorch[0] < from) mark.fading = true;
+      for (const mark of shown) {
+        const fading = mark.scorch[0] < from;
+        // Drawn at a higher level while one's on its way out, it comes back.
+        if (mark.fading && !fading) shade(Object.assign(mark, { left: 1 }));
+        mark.fading = fading;
+      }
       const fading = shown.filter((mark) => mark.fading);
       for (const mark of fading.slice(0, Math.max(0, fading.length - SCORCH_FADING))) drop(mark);
       const have = new Set(shown.map((mark) => mark.scorch[0]));
       for (const scorch of wanted) {
         if (have.has(scorch[0])) continue;
-        const mark: Shown = { scorch, slot: free.pop()!, left: 1, fading: false, triangles: [], shows: [] };
+        const mark: Shown = { scorch, slot: free.pop()!, left: 1, fading: false, triangles: [], shows: [], tint: [1, 1, 1] };
         shown.push(mark);
         const laid = lay(mark);
         if (laid && newest !== null && scorch[0] > newest) burst(scorch, laid);

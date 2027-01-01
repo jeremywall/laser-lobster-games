@@ -13,7 +13,7 @@ import type { Up } from './lean.ts';
 
 // Change these to tune the marks, in units.
 /** A rocket that goes off further than this from everything solid leaves no mark. */
-export const SCORCH_NEAR = 0.8;
+export const SCORCH_NEAR = 0.95;
 /** How many marks the server remembers: as many as High draws. Lower levels draw the newest of them (see `SCORCHES_AT` in scorches.ts). */
 export const SCORCH_MOST = 60;
 /** How far a mark reaches from its middle: on the ground, on walls and other flat things, and round a tree's trunk. */
@@ -31,8 +31,8 @@ type Edge = readonly [x: number, y: number, z: number, most: number];
 interface Flat { way: 'flat'; at: Vec; out: Vec; pieces: Edge[][]; height?: (x: number, z: number) => number }
 /** Something round and long: where its middle starts and which way it goes, how far along it marks can be, and how thick it is there. `bend` is how far its middle moves for each unit along it. */
 interface Tube { way: 'tube'; at: Vec; along: Up; from: number; to: number; thick(at: number): number; bend: Vec }
-/** A boulder: how far it reaches along each of its own sides. */
-interface Ball { way: 'ball'; at: Vec; axes: readonly [Up, Up, Up]; size: Vec }
+/** A boulder: how far it reaches along each of its own sides if it was smooth, and the share of that it really does any way out from its middle. */
+interface Ball { way: 'ball'; at: Vec; axes: readonly [Up, Up, Up]; size: Vec; reach(way: Vec): number }
 type Shape = Flat | Tube | Ball | { way: 'ground' };
 
 /** One side of something, or the ground. */
@@ -50,17 +50,20 @@ export interface Side {
 export interface Land {
   /** How far the ground is drawn above where it really is, up close (see `World.lies`). */
   lies(x: number, z: number): number;
-  /** Which way a rock was turned when it was drawn. */
-  turnOf(box: Box): number;
+  /** How a rock is drawn. */
+  rockOf(box: Box): RockLook;
 }
-const PLAIN: Land = { lies: () => 0, turnOf: () => 0 };
+/** Which way a rock's turned, and how far out its surface is any way from its middle, next to a smooth one's. Both are only for looks, so the map doesn't say. */
+export interface RockLook { turn: number; reach(way: Vec): number }
+const SMOOTH: RockLook = { turn: 0, reach: () => 0.95 };
+const PLAIN: Land = { lies: () => 0, rockOf: () => SMOOTH };
 
 /** Rockets stop right on a surface, or a hair past it. Further behind one than this, a spot isn't in front of it. */
 const BEHIND = 0.3;
 /** How far a mark is over the ground as it's drawn. */
-const LIFT = 0.012;
+const LIFT = 0.03;
 /** How far stones and roots on rough ground can still stand out of one. */
-const ROUGH = 0.1;
+const ROUGH = 0.15;
 /** The Island's sand is drawn this far out, and there's water past it. */
 const SAND_ENDS = SHORE + 3.4;
 
@@ -78,17 +81,17 @@ const edge = (x: number, y: number, z: number, most: number): Edge => {
 const past = (e: Edge, x: number, y: number, z: number) => e[0] * x + e[1] * y + e[2] * z - e[3];
 
 /** What's hit, for each kind of solid thing, and how far what's drawn on it stands out. */
-const MADE_OF: Record<Look, { bits: readonly Bits[]; stands: number; roof?: readonly Bits[] }> = {
+const MADE_OF: Record<Look, { bits: readonly Bits[]; stands: number; roof?: { bits: readonly Bits[]; stands: number } }> = {
   building: { bits: ['stone'], stands: 0.3 },
-  house: { bits: ['wood', 'stone'], stands: 0.25, roof: ['stone', 'wood'] },
+  house: { bits: ['wood', 'stone'], stands: 0.25, roof: { bits: ['stone', 'wood'], stands: 0.15 } },
   shed: { bits: ['wood'], stands: 0.2 },
   crate: { bits: ['wood'], stands: 0.06 },
-  rock: { bits: ['stone'], stands: 0.35 },
+  rock: { bits: ['stone'], stands: 0.12 },
   car: { bits: ['metal'], stands: 0.25 },
   fence: { bits: ['wood'], stands: 0.08 },
   hedge: { bits: ['leaves'], stands: 0.25 },
-  hut: { bits: ['wood'], stands: 0.25, roof: ['wood'] },
-  cabin: { bits: ['wood'], stands: 0.32, roof: ['wood'] },
+  hut: { bits: ['wood'], stands: 0.25, roof: { bits: ['wood'], stands: 0.45 } },
+  cabin: { bits: ['wood'], stands: 0.32, roof: { bits: ['wood'], stands: 0.15 } },
   log: { bits: ['wood'], stands: 0.14 },
   tower: { bits: ['stone'], stands: 0.3 },
   fountain: { bits: ['stone'], stands: 0.15 },
@@ -190,7 +193,7 @@ function runFaces(b: Box, run: NonNullable<Box['run']>, from: number): { shape: 
 }
 
 /** Everything a box can be marked on. They're always in the same order, as a mark says which it's on by its place in the list. */
-export function sidesOf(b: Box, turn = 0): Side[] {
+export function sidesOf(b: Box, rock = SMOOTH): Side[] {
   const { bits, stands, roof } = MADE_OF[b.look];
   const side = (shape: Shape, gap?: Side['gap'], more: Partial<Side> = {}): Side => (
     { shape, gap: gap ?? ((x, y, z) => gapTo(shape as Flat, x, y, z)), bits, stands, size: SCORCH_SIZE.flat, ...more }
@@ -206,13 +209,13 @@ export function sidesOf(b: Box, turn = 0): Side[] {
   switch (b.look) {
     case 'rock': {
       // It's drawn as a boulder a bit bigger than the box it stops shots with, and turned.
-      const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+      const [sin, cos] = [Math.sin(rock.turn), Math.cos(rock.turn)];
       const axes = [spotOf(frame, cos, 0, -sin), frame.axes[1], spotOf(frame, sin, 0, cos)] as const;
-      const size: Vec = [(w * 2 * ROCK_IN) / 1.6, (tall * ROCK_IN) / 1.2, (d * 2 * ROCK_IN) / 1.6];
-      return [side({ way: 'ball', at: spotIn(frame, 0, tall * 0.42, 0), axes, size }, (x, y, z) => {
+      const size: Vec = [(w * 2) / 1.6, tall / 1.2, (d * 2) / 1.6];
+      return [side({ way: 'ball', at: spotIn(frame, 0, tall * 0.42, 0), axes, size, reach: rock.reach }, (x, y, z) => {
         const [u, v, k] = within(x, y, z);
         return Math.max(Math.abs(u) - w, Math.abs(k) - d, v - tall, -v, 0);
-      }, { size: clamp(Math.min(...size) * 1.1, 0.7, SCORCH_SIZE.flat) })];
+      }, { size: clamp(Math.min(...size), 0.7, SCORCH_SIZE.flat) })];
     }
     case 'log': {
       const [r, half] = [tall / 2, Math.max(w, d)];
@@ -251,18 +254,17 @@ export function sidesOf(b: Box, turn = 0): Side[] {
       return facesOf(frame, [-w, w, 0.4, tall, -d, d]).map((face) => side(face));
     case 'shed':
       // Its flat roof is a slab on top of its walls.
-      return [...facesOf(frame, [-w, w, low, tall, -d, d], false), faceOf(frame, [-w - 0.2, w + 0.2, 0, tall + 0.15, -d - 0.2, d + 0.2], 1, true)].map((face) => side(face));
+      return facesOf(frame, [-w, w, low, tall, -d, d]).map((face, k) => (k < 4 ? side(face)
+        : side(faceOf(frame, [-w - 0.2, w + 0.2, 0, tall + 0.18, -d - 0.2, d + 0.2], 1, true), (x, py, z) => gapTo(face, x, py, z))));
     case 'fence':
       return facesOf(frame, [-w, w, 0.15, tall, -d, d]).map((face) => side(face));
     default: {
       // There's water in the top of a fountain, and a roof over some walls.
       const faces = facesOf(frame, [-w, w, low, tall, -d, d], !b.roof && b.look !== 'fountain').map((face) => side(face));
-      return b.roof ? [...faces, ...roofFaces(b.roof).map((face) => side(face, undefined, { bits: roof ?? bits, stands: 0.15 }))] : faces;
+      return b.roof ? [...faces, ...roofFaces(b.roof).map((face) => side(face, undefined, roof))] : faces;
     }
   }
 }
-/** A rock's mark goes this far in from how big it's drawn, so none of it is off the edge of a flat or a chipped side. */
-const ROCK_IN = 0.9;
 const spotOf = (frame: Frame, u: number, v: number, w: number): Up => {
   const spot = spotIn(frame, u, v, w);
   return [spot[0] - frame.at[0], spot[1] - frame.at[1], spot[2] - frame.at[2]];
@@ -302,14 +304,14 @@ function groundBits(a: Arena, x: number, z: number): readonly Bits[] {
 /** A box's sides are numbered from its own number times this. */
 const SIDES = 16;
 /** What a mark is on, from its number: 0 is the ground, more than that is a side of a box, and less is a tree. Null if there's no such thing. */
-export function sideOf(a: Arena, [, x, , z, what]: Scorch, turnOf: Land['turnOf'] = PLAIN.turnOf): Side | null {
+export function sideOf(a: Arena, [, x, , z, what]: Scorch, rockOf: Land['rockOf'] = PLAIN.rockOf): Side | null {
   if (what === 0) return { shape: { way: 'ground' }, gap: (px, py, pz) => groundGap(a, px, py, pz), bits: groundBits(a, x, z), stands: 0.03, size: SCORCH_SIZE.ground };
   if (what < 0) {
     const tree = a.trees[-what - 1];
     return tree ? trunkOf(tree) : null;
   }
   const box = a.boxes[Math.floor((what - 1) / SIDES)];
-  return box ? sidesOf(box, turnOf(box))[(what - 1) % SIDES] ?? null : null;
+  return box ? sidesOf(box, rockOf(box))[(what - 1) % SIDES] ?? null : null;
 }
 function groundGap(a: Arena, x: number, y: number, z: number): number {
   if (a.round && Math.hypot(x, z) > SAND_ENDS) return Infinity;
@@ -363,7 +365,7 @@ export const mostTriangles = (cells: number): number => Math.max(38, cells * cel
  * they're drawn. On anything flat it's cut off at the edges. Round a trunk, a log or a rock it bends.
  */
 export function layScorch(a: Arena, scorch: Scorch, cells: number, land: Land = PLAIN): Laid | null {
-  const side = sideOf(a, scorch, land.turnOf);
+  const side = sideOf(a, scorch, land.rockOf);
   if (!side) return null;
   const [id, x, y, z] = scorch;
   const laid: Laid = { at: [], out: [], on: [], shows: [], triangles: [], facing: UPRIGHT, stands: side.stands, side };
@@ -401,6 +403,18 @@ export function layScorch(a: Arena, scorch: Scorch, cells: number, land: Land = 
       if (most !== 0) laid.stands = ROUGH;
       corner([px, groundAt(a, px, pz) + most + raise, pz], upOf(...slopeAt(a, px, pz, 0.5)), s, t, shows);
     });
+    // Along the top of a ridge a straight line between two corners cuts through it, so those go up until it doesn't.
+    const more = laid.shows.map(() => 0);
+    for (let i = 0; i < laid.triangles.length; i += 3) {
+      const [p, q, r] = laid.triangles.slice(i, i + 3) as [number, number, number];
+      // The middle of each side, and of the whole triangle.
+      for (const ends of [[p, q], [q, r], [r, p], [p, q, r]]) {
+        const [mx, my, mz] = [0, 1, 2].map((k) => ends.reduce((sum, n) => sum + laid.at[n * 3 + k]!, 0) / ends.length) as [number, number, number];
+        const under = groundAt(a, mx, mz) + Math.min(0, land.lies(mx, mz)) + raise - LIFT * 0.8 - my;
+        if (under > 0) for (const n of ends) more[n] = Math.max(more[n]!, under);
+      }
+    }
+    more.forEach((up, i) => { laid.at[i * 3 + 1] = laid.at[i * 3 + 1]! + up; });
     return laid;
   }
 
@@ -430,7 +444,7 @@ export function layScorch(a: Arena, scorch: Scorch, cells: number, land: Land = 
     return laid;
   }
   if (shape.way === 'ball') {
-    const { at, axes, size: reach } = shape;
+    const { at, axes, size: reach, reach: share } = shape;
     const off: Vec = [x - at[0], y - at[1], z - at[2]];
     const q = unit(axes.map((axis, k) => dot(off, axis) / reach[k]!) as unknown as Vec);
     const outAt = (p: Vec) => unit([0, 1, 2].map((k) => axes.reduce((sum, axis, i) => sum + (axis[k]! * p[i]!) / reach[i]!, 0)) as unknown as Vec);
@@ -439,7 +453,8 @@ export function layScorch(a: Arena, scorch: Scorch, cells: number, land: Land = 
     sheet((s, t) => {
       const d: Vec = [0, 1, 2].map((k) => (u[k]! * s + v[k]! * t) * size) as unknown as Vec;
       const p = unit(q.map((n, i) => n + dot(d, axes[i]!) / reach[i]!) as unknown as Vec);
-      const spot = [0, 1, 2].map((k) => at[k]! + axes.reduce((sum, axis, i) => sum + axis[k]! * p[i]! * reach[i]!, 0)) as unknown as Vec;
+      const far = share(p);
+      const spot = [0, 1, 2].map((k) => at[k]! + axes.reduce((sum, axis, i) => sum + axis[k]! * p[i]! * reach[i]! * far, 0)) as unknown as Vec;
       corner(above(spot), outAt(p), s * flipS, t * flipT);
     });
     return laid;
