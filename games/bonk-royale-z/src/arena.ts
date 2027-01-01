@@ -78,7 +78,7 @@ export const PAD_RADIUS = 1.7;
  * Change these to tune the hills on the Island and in the Forest: how many each map gets, how many
  * of those are big ones (see hills.ts), how wide the others are (the radius, picked at random in this
  * range) and how steep (each one's height is its radius times a share picked in this range). The
- * other maps stay flat.
+ * City and the Suburbs have rises instead (`RISES`).
  */
 export const HILLS: Partial<Record<MapKind, { count: number; big: number; radius: [number, number] }>> = {
   island: { count: 9, big: 3, radius: [26, 50] },
@@ -95,6 +95,23 @@ const BIG_CLEARING = 16;
 const HILL_BEACH = 8;
 /** Forest hills stay this far inside the map's edge, so the low wall round it stays on flat ground. */
 const HILL_EDGE = 12;
+/**
+ * Change these to tune the rises in the City and the Suburbs: wide and low, so you notice a street climbing or
+ * dipping, not a hill. How many each map tries for, how wide they are (the radius), how high, and how steep the ground
+ * ever gets (rise over run), even where two of them overlap.
+ */
+export const RISES: Partial<Record<MapKind, { count: number; radius: [number, number]; high: [number, number] }>> = {
+  city: { count: 8, radius: [60, 110], high: [1.5, 4] },
+  suburbs: { count: 8, radius: [60, 110], high: [1.5, 4] },
+};
+export const RISE_STEEP = 0.06;
+/** The first is at least this wide and this high, and some street climbs at least this much on it. */
+const MAIN_RISE = { radius: 80, high: 2.8, climb: 2 };
+/** Two rises' middles stay at least this share of their radii added together apart, and they stay this far inside the map's edge, so the wall round it is on flat ground. */
+const RISE_APART = 0.45;
+const RISE_EDGE = 12;
+/** How much of a hill's steepness something driving feels on a rise. They're there to look at: a street drives just about as if it was flat (see vehicles.ts). */
+export const RISE_FELT = 0.25;
 /** Walking downhill follows the ground down, rather than hopping off it, for drops up to this much a step. */
 const SLOPE_STEP = 1;
 /** How much higher one side of a box's ground can be than the other: no more than this, or half its height. */
@@ -112,6 +129,9 @@ const FLOOR_CLEAR = 0.02;
 /** Trees, bushes and pickups stay off ground steeper than this (rise over run). Only big hills have any. */
 const TREE_STEEP = 0.5;
 const PICKUP_STEEP = 0.45;
+/** A bounce pad's ground can be this much higher at one corner than another: hardly at all on a hill, and as much as it ever is on a rise, where it leans. */
+const PAD_TILT = 0.2;
+const PAD_TILT_RISE = 0.4;
 /** The Forest's outer clearings go where the ground's this close to level, if there's room. */
 const CLEARING_TILT = 3;
 
@@ -187,7 +207,7 @@ export interface Strip { x0: number; x1: number; z0: number; z1: number; look: '
 export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind }
 /** A loot box standing on the ground, turned by `yaw`. It isn't solid. */
 export interface LootBox { x: number; z: number; y: number; yaw: number }
-/** A bounce pad, flat on the ground at `y` (0 if left out). */
+/** A bounce pad, lying along the ground, which is at `y` in its middle (0 if left out). */
 export interface Pad { x: number; z: number; y?: number }
 /**
  * A hill: `h` high, and down to nothing by `r` from its middle. A plain one is round, easing smoothly
@@ -217,7 +237,7 @@ export interface Arena {
   trashcans: Ornament[];
   /** Where the vehicles start. */
   vehicles: VehicleSpot[];
-  /** The Island's and the Forest's hills. The other maps are flat, so they have none. */
+  /** The Island's and the Forest's hills, and the City's and the Suburbs' rises. */
   hills: Hill[];
   /** No ground anywhere is higher than this. */
   peak: number;
@@ -338,7 +358,7 @@ export function raiseUnder(a: Pick<Arena, 'hills' | 'round' | 'strips'>, x0: num
  */
 function buildHills(kind: MapKind, seed: number): Hill[] {
   const spec = HILLS[kind];
-  if (!spec) return [];
+  if (!spec) return buildRises(kind, seed);
   const random = seeded(seed ^ 0x5bd1e995);
   const between = (min: number, max: number) => min + random() * (max - min);
   const bigs = Array.from({ length: spec.big }, (_, i) => bigHill(random, i === 0));
@@ -371,6 +391,59 @@ function buildHills(kind: MapKind, seed: number): Hill[] {
     if (hills.length > best.length) best = hills;
   }
   return best;
+}
+
+/** How steep a hill with nothing but a height and a radius is at its steepest, for a height the same as its radius. */
+const PLAIN_STEEP = 8 / (3 * Math.sqrt(3));
+/** How far apart two overlapping rises' ground is looked at, and how much gentler than `RISE_STEEP` it has to be there, for what's between. */
+const RISE_STEP = 4;
+const RISE_SPARE = 0.98;
+
+/**
+ * The City's and the Suburbs' rises, from their own random numbers. Every browser has to agree on which fit, so
+ * that's worked out with nothing but sums and square roots (see hills.ts).
+ */
+function buildRises(kind: MapKind, seed: number): Hill[] {
+  const spec = RISES[kind];
+  if (!spec) return [];
+  const random = seeded(seed ^ 0x5bd1e995);
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const most = RISE_STEEP * RISE_SPARE;
+  const rises: Hill[] = [];
+  /** Whether it's gentle enough all over this one, on top of the ones there are. */
+  const gentle = (rise: Hill) => {
+    const over = rises.filter((o) => (o.x - rise.x) ** 2 + (o.z - rise.z) ** 2 < (o.r + rise.r) ** 2);
+    if (over.length === 0) return true;
+    over.push(rise);
+    for (let x = rise.x - rise.r; x <= rise.x + rise.r; x += RISE_STEP) for (let z = rise.z - rise.r; z <= rise.z + rise.r; z += RISE_STEP) {
+      let [alongX, alongZ] = [0, 0];
+      for (const o of over) {
+        const [dx, dz, size] = [x - o.x, z - o.z, o.r * o.r];
+        const left = 1 - (dx * dx + dz * dz) / size;
+        if (left <= 0) continue;
+        const pull = (4 * o.h * left) / size;
+        alongX -= pull * dx;
+        alongZ -= pull * dz;
+      }
+      if (alongX * alongX + alongZ * alongZ > most * most) return false;
+    }
+    return true;
+  };
+  for (let i = 0; i < spec.count * 30 && rises.length < spec.count; i++) {
+    const main = rises.length === 0;
+    const r = exact(between(main ? MAIN_RISE.radius : spec.radius[0], spec.radius[1]));
+    const h = exact(between(main ? MAIN_RISE.high : spec.high[0], Math.min(spec.high[1], (most * r) / PLAIN_STEEP)));
+    const room = HALF - RISE_EDGE - r;
+    const rise: Hill = { x: exact(between(-room, room)), z: exact(between(-room, room)), r, h };
+    if (main) {
+      // Somewhere a street goes near enough its top.
+      const near = Math.min(...streetsOf(kind).map(({ alongX, at }) => Math.abs(at - (alongX ? rise.z : rise.x))));
+      if (h * (1 - (near * near) / (r * r)) ** 2 < MAIN_RISE.climb) continue;
+    }
+    if (rises.some((o) => (o.x - rise.x) ** 2 + (o.z - rise.z) ** 2 < (RISE_APART * (o.r + r)) ** 2)) continue;
+    if (gentle(rise)) rises.push(rise);
+  }
+  return rises;
 }
 
 /** The highest the ground gets, found by looking all over the map, with a little to spare. */
@@ -552,9 +625,9 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
     if (!isClear(a, x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
     if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_SPREAD)) continue;
     if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
-    // A pad lies flat, so it needs flat ground.
+    // A pad's ground has to be level enough.
     const [low, high] = groundUnder(x - 2, x + 2, z - 2, z + 2);
-    if (high - low > 0.2) continue;
+    if (high - low > (RISES[kind] ? PAD_TILT_RISE : PAD_TILT)) continue;
     a.pads.push({ x, z, y: groundAt(a, x, z) });
   }
 
@@ -601,8 +674,8 @@ function placeLoot(a: Arena, random: () => number) {
   for (let i = 0; i < 20000 && a.loot.length < LOOT_COUNT; i++) {
     const x = between(-HALF, HALF);
     const z = between(-HALF, HALF);
-    // Level ground is patchy with hills about, so there the first four go one to each quarter of the map.
-    if (a.hills.length > 0 && a.loot.length < 4 && i < 8000 && (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) !== a.loot.length) continue;
+    // Level ground is patchy with hills about, so there the first four go one to each quarter of the map. Rises are level enough anywhere.
+    if (HILLS[a.kind] && a.loot.length < 4 && i < 8000 && (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) !== a.loot.length) continue;
     if (!isInside(a, x, z, 12) || !isClear(a, x - 1, x + 1, z - 1, z + 1, LOOT_ROOM)) continue;
     if (near(a.loot, x, z, LOOT_SPREAD) || near(a.pickups, x, z, 3) || near(a.pads, x, z, PAD_RADIUS + 4) || near(a.gnomes, x, z, 2)) continue;
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => groundAt(a, x + dx!, z + dz!));
@@ -688,10 +761,12 @@ function placeVehicles(a: Arena, random: () => number) {
 type Place = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number) => boolean;
 type Plant = (x: number, z: number, size: number, kind: Tree['kind'], spacing: number) => boolean;
 
+/** Where the City's streets run, both ways. */
+const CITY_STREETS = [-180, -140, -100, -60, -20, 20, 60, 100, 140, 180];
 function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crate: (x: number, z: number) => boolean) {
   const between = (min: number, max: number) => min + random() * (max - min);
   // Ten streets each way, 40 apart, with a block in the very middle.
-  const lines = [-180, -140, -100, -60, -20, 20, 60, 100, 140, 180];
+  const lines = CITY_STREETS;
   const ROAD = 10;
   for (const at of lines) {
     a.strips.push({ x0: -HALF, x1: HALF, z0: at - ROAD / 2, z1: at + ROAD / 2, look: 'road' });
@@ -747,6 +822,13 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
 
 /** Where the Suburbs' streets run across the map, along x. */
 const STREETS = [-160, -96, -32, 32, 96, 160];
+/** And its avenues, along z. */
+const AVENUES = [-140, -70, 0, 70, 140];
+/** Every street on a map, and where it is across the way it runs. */
+const streetsOf = (kind: MapKind): { alongX: boolean; at: number }[] => {
+  const [alongX, alongZ] = kind === 'city' ? [CITY_STREETS, CITY_STREETS] : kind === 'suburbs' ? [STREETS, AVENUES] : [[], []];
+  return [...alongX.map((at) => ({ alongX: true, at })), ...alongZ.map((at) => ({ alongX: false, at }))];
+};
 /** The share of Suburbs houses with a garden gnome in the front or back yard. */
 const GNOME_SHARE = 0.55;
 
@@ -772,7 +854,7 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
   const between = (min: number, max: number) => min + random() * (max - min);
   const ROAD = 9;
   const streets = STREETS;
-  const avenues = [-140, -70, 0, 70, 140];
+  const avenues = AVENUES;
   for (const z of streets) a.strips.push({ x0: -HALF, x1: HALF, z0: z - ROAD / 2, z1: z + ROAD / 2, look: 'road' });
   for (const x of avenues) a.strips.push({ x0: x - ROAD / 2, x1: x + ROAD / 2, z0: -HALF, z1: HALF, look: 'road' });
 

@@ -1,4 +1,4 @@
-import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
+import { groundAt, HALF, HILLS, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
@@ -49,8 +49,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
   }
-  // Hills are lighter the higher they go, so you can find high ground.
-  if (arena.hills.length > 0) {
+  // Hills are lighter the higher they go, so you can find high ground. Rises are too low to be worth finding.
+  if (HILLS[arena.kind]) {
     const cell = 4;
     for (let px = 0; px < SIZE; px += cell) {
       for (let pz = 0; pz < SIZE; pz += cell) {
