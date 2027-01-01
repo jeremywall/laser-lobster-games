@@ -99,7 +99,8 @@ export const isHittable = (p: Pigeon) => p.stage <= 2;
 export function perchFor(
   arena: Arena, zone: Circle, people: { x: number; z: number }[], random: () => number,
 ): { perch: Point; yaw: number; loot: { x: number; z: number } } | null {
-  const roofs = arena.boxes.filter((b) => b.look === 'building' && b.h >= PIGEON_ROOFS[0] && b.h <= PIGEON_ROOFS[1]);
+  const tall = (b: Box) => b.h - (b.floor ?? b.y ?? 0);
+  const roofs = arena.boxes.filter((b) => b.look === 'building' && tall(b) >= PIGEON_ROOFS[0] && tall(b) <= PIGEON_ROOFS[1]);
   if (roofs.length === 0) return null;
   const mid = (b: Box) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
   const fromZone = (b: Box) => Math.hypot(mid(b).x - zone.nx, mid(b).z - zone.nz);

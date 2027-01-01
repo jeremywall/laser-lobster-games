@@ -1,4 +1,4 @@
-import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
+import { groundAt, HALF, INLAND, isGentle, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
@@ -49,8 +49,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
   }
-  // Hills are lighter the higher they go, so you can find high ground.
-  if (arena.hills.length > 0) {
+  // Hills are lighter the higher they go, so you can find high ground. The City's and the Suburbs' rises are too gentle to be worth finding.
+  if (arena.hills.length > 0 && !isGentle(arena)) {
     const cell = 4;
     for (let px = 0; px < SIZE; px += cell) {
       for (let pz = 0; pz < SIZE; pz += cell) {

@@ -861,9 +861,17 @@ export function createPickup(kind: PickupKind): THREE.Group {
     new THREE.RingGeometry(0.55, 0.75, 28).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.75, depthWrite: false }),
   );
+  ring.name = 'ring';
   ring.position.y = -0.95;
   group.add(ring);
   return group;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const upward = new THREE.Vector3();
+/** Tips something to lie along the ground, which rises `x` and `z` for each unit that way (see tipAt in arena.ts). `yaw` is how far round what it's in is turned. */
+export function tip(thing: THREE.Object3D, [x, z]: readonly [number, number], yaw = 0): void {
+  thing.quaternion.setFromUnitVectors(UP, upward.set(-x, 1, -z).normalize().applyAxisAngle(UP, -yaw));
 }
 
 // --- Loot boxes ---
@@ -877,6 +885,8 @@ const LOOT_BEAM = 0.24;
 
 export interface LootBoxModel {
   group: THREE.Group;
+  /** What tips to lie along the ground: everything but the beam of light. */
+  stand: THREE.Group;
   /** Its box, without the beam of light: only worth drawing close by. */
   near: THREE.Group;
   /**
@@ -893,7 +903,8 @@ export interface LootBoxModel {
  */
 export function createLootBox(): LootBoxModel {
   const group = new THREE.Group();
-  const near = pivot(group, 0, 0, 0);
+  const stand = pivot(group, 0, 0, 0);
+  const near = pivot(stand, 0, 0, 0);
   const cream = paint(LOOT_CREAM, 0.6);
   part(near, cube, paint(LOOT_TEAL, 0.5, 0, 0.12), [0, 0.42, 0], [1.3, 0.72, 0.96]);
   part(near, cube, cream, [0, 0.07, 0], [1.4, 0.14, 1.06]);
@@ -922,6 +933,7 @@ export function createLootBox(): LootBoxModel {
   group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 18, 16, 1, true).translate(0, 9, 0), beam));
   return {
     group,
+    stand,
     near,
     pose(time, share, away) {
       beam.opacity = LOOT_BEAM * Math.max(0.2, Math.min(1, (away - 4) / 20));

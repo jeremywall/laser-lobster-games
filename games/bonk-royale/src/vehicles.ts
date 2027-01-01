@@ -1,4 +1,4 @@
-import { floorAt, HALF, padAt, pushOut, roofBelow, SHORE, slopeBelow } from './arena.ts';
+import { floorAt, HALF, isGentle, padAt, pushOut, roofBelow, SHORE, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { CAP_RADIUS, CAP_TOP } from './mushrooms.ts';
 import { clamp, GRAVITY, HEIGHT, LOW_PAD_TOP, MOST_STEP, RADIUS } from './physics.ts';
@@ -100,6 +100,8 @@ const STICK_FLAT = 0.2;
 const HILL_DRAG = 1.1;
 const HILL_SLOWEST = 0.6;
 const HILL_STEEP = 0.136;
+/** In the City and the Suburbs a slope only counts for this much of itself, so driving is much the same as on the flat, even in the shopping cart. */
+const GENTLE_COUNTS = 0.35;
 /** It weaves once or so in every this many units. */
 const WOBBLE_EVERY = 7;
 /** It slides sideways faster than this: that's a skid. */
@@ -281,7 +283,7 @@ export function stepDrive(
   if (grounded) {
     side *= Math.exp(-spec.grip * dt);
     const slope = (floorAt(a, d.x + sin * 0.6, d.z + cos * 0.6, d.y) - floorAt(a, d.x - sin * 0.6, d.z - cos * 0.6, d.y)) / 1.2;
-    const hill = hillPace(slope, spec.downhill);
+    const hill = hillPace(isGentle(a) ? slope * GENTLE_COUNTS : slope, spec.downhill);
     const want = gas > 0 ? spec.top * gas * hill : gas < 0 ? spec.reverse * gas : 0;
     // The brakes, when it's asked to go the other way; the engine, to go faster; and otherwise it slows down by itself.
     const rate = want * ahead < 0 && Math.abs(ahead) > 0.5 ? DRIVE_BRAKE

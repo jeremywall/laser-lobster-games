@@ -25,7 +25,7 @@ function field(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('city', 11);
   for (const key of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'lowGravityAt', 'chickenAt'] as const) match[key] = Infinity;
-  Object.assign(match.arena!, { boxes: [], trees: [], pickups: [], pads: [{ x: 0, z: 0 }] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [{ x: 0, z: 0 }] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') tick(match);
   return match;
