@@ -704,7 +704,8 @@ export function createWorld(arena: Arena, rung: number): World {
     if (ground[kind].empty) continue;
     for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind], 0.95))) {
       mesh.castShadow = false;
-      addPart(mesh);
+      // What's outside the map is always drawn, so the fog meets the sky the same way all round.
+      addPart(mesh, kind === 'base' ? Infinity : undefined);
     }
   }
   if (!ground.paint.empty) {
