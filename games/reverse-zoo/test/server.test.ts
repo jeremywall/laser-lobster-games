@@ -59,16 +59,18 @@ test('bots play by themselves, and the test option brings on the trouble', (t) =
     sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish() {},
   };
   const g = game.create(ctx);
-  const spots = (s: State) => s.players.map((p) => [p.x, p.z]);
-  const before = g.view('a') as State;
+  const bot = () => (g.view('a') as State).players[1]!;
+  const from = bot();
   let sawGorilla = false;
+  // The furthest the bot gets, not where it ends up: that could be right back where it began.
+  let furthest = 0;
   for (; now < 30_000; now += 10) {
     check();
     if ((g.view('a') as State).gorilla) sawGorilla = true;
+    furthest = Math.max(furthest, Math.hypot(bot().x - from.x, bot().z - from.z));
   }
-  const after = g.view('a') as State;
-  assert.equal(after.phase, 'play');
-  assert.notDeepEqual(spots(after)[1], spots(before)[1]);
+  assert.equal((g.view('a') as State).phase, 'play');
+  assert.ok(furthest > 0, 'the bot just stood there');
   assert.equal(sawGorilla, true);
   g.onPlayerLeave!('b');
   check();

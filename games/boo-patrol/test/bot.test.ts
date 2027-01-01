@@ -272,12 +272,15 @@ test('the server plays for the bots', () => {
     const live = game.create(ctx);
     const where = () => (live.view('a') as State).players[1]!;
     const from = where();
+    // The furthest it gets, not where it ends up: it may be on its way back by then.
+    let furthest = 0;
     for (let i = 0; i < 200; i++) {
       now += 50;
       tick();
+      furthest = Math.max(furthest, Math.hypot(where().x - from.x, where().z - from.z));
     }
     assert.equal((live.view('a') as State).phase, 'play');
-    assert.ok(Math.hypot(where().x - from.x, where().z - from.z) > 3, 'off to look for ghosts');
+    assert.ok(furthest > 3, `off to look for ghosts, but only got ${furthest.toFixed(1)} away`);
   } finally {
     performance.now = realNow;
   }
