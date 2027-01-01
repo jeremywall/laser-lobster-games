@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, crownTop, floorAt, groundAt, isInside, MAP_KINDS, pushOut, rayHit, seeded, trunkHeight } from '../src/arena.ts';
+import { buildArena, canSee, crownTop, floorAt, groundAt, isInside, MAP_KINDS, pushOut, rayHit, seeded, trunkHeight } from '../src/arena.ts';
 import type { Arena, Box, MapKind, Tree } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { DISGUISES } from '../src/disguise.ts';
 import { Match } from '../src/match.ts';
+import { findWay } from '../src/physics.ts';
 import { LEVELS } from '../src/quality.ts';
 import { createRubble, FALL_SECONDS, PIECES_AT, PIECES_MOST } from '../src/rubble.ts';
 import { createScorches } from '../src/scorches.ts';
@@ -124,10 +125,7 @@ test('only rockets do it: not cannonballs, eggs or other guns', () => {
   const match = fight('island');
   const a = match.arena!;
   const at = middle(a.boxes[ofLook(a, 'crate')[0]!]!);
-  const other = match as unknown as { land(b: { to: { x: number; y: number; z: number } }): void; crack(e: { x: number; y: number; z: number }): void };
-  const names = Object.getOwnPropertyNames(Object.getPrototypeOf(match));
-  assert.ok(names.includes('crack'));
-  other.crack({ x: at[0], y: groundAt(a, ...at) + 1.6, z: at[1] });
+  (match as unknown as { crack(egg: { x: number; y: number; z: number }): void }).crack({ x: at[0], y: groundAt(a, ...at) + 1.6, z: at[1] });
   for (const weapon of ['smg', 'shotgun', 'sniper'] as const) {
     giveGuns(match.players, weapon);
     const p = match.players[0]!;
@@ -494,7 +492,24 @@ test('never more pieces than there is room for, and a whole map coming down is f
   disposeAll(world.group);
 });
 
-test("bots don't hide behind what's gone, walk through the gap, and finish whole games with lots destroyed", () => {
+test("nothing that's gone hides anyone from a bot, and it walks straight through the gap", () => {
+  const match = fight('suburbs');
+  const a = match.arena!;
+  const id = ofLook(a, 'shed').find((n) => {
+    const { x, z } = middleOf(a, n);
+    return a.boxes.every((b, i) => i === n || b.x0 > x + 2 || b.x1 < x - 2 || b.z0 > z + 4 || b.z1 < z - 4) && a.trees.every((t) => Math.abs(t.x - x) > 2 || Math.abs(t.z - z) > 4);
+  })!;
+  const { x, z } = middleOf(a, id);
+  const y = groundAt(a, x, z - 3);
+  const me = { x, y, z: z - 3, vy: 0 };
+  const sees = () => canSee(a, x, y + 1.55, z - 3, x, y + 1.2, z + 3);
+  assert.ok(!sees() && findWay(a, me, 0).heading !== 0);
+  hit(match, id);
+  assert.ok(sees());
+  assert.deepEqual(findWay(a, me, 0), { heading: 0, hop: false });
+});
+
+test('bots finish whole games with lots destroyed', () => {
   for (const kind of MAP_KINDS) {
     const ids = Array.from({ length: 8 }, (_, i) => `bot${i}`);
     const match = new Match(ids, seeded(31), {}, 'limited', 'none', ids);
