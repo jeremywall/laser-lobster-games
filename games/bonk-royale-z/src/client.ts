@@ -97,6 +97,7 @@ import {
 import type { Choice, Device, Settled } from './quality.ts';
 import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
+import { createCrackwork } from './crackwork.ts';
 import { createRubble } from './rubble.ts';
 import { createScorches } from './scorches.ts';
 import { createWorld, disposeAll } from './world.ts';
@@ -2038,6 +2039,8 @@ export const game: ClientGame<State, Action> = {
     /** The finishing pass (finish.ts), made only while the \`finish\` step is on. */
     let pipeline: Pipeline | null = null;
     const effects = createEffects(scene);
+    /** The buildings rockets have damaged: cracks, broken windows, rubble and smoke. */
+    const crackwork = createCrackwork(scene, levelAt(rung));
     /** The burnt marks rockets leave, and the bits that fly off what they hit. */
     const scorches = createScorches(scene, levelAt(rung));
     /** Trees and smaller things breaking when a rocket destroys them, and taking them off the map. */
@@ -3335,6 +3338,7 @@ export const game: ClientGame<State, Action> = {
       rung = next;
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
+      crackwork.setLevel(levelAt(rung));
       scorches.setLevel(levelAt(rung));
       rubble.setLevel(levelAt(rung));
       setCladding(claddingAt(rung));
@@ -3989,6 +3993,7 @@ export const game: ClientGame<State, Action> = {
       world.update(time);
       world.night(dark, sunset, scene);
       effects.setNight(dark);
+      crackwork.update(dt, camera, dark);
       fireflies?.update(dark, time, watchingSpot ?? shown, (renderer.domElement.height || 1) / (2 * Math.tan((camera.fov * Math.PI) / 360)), rung > 0);
       squatchActor?.eyes(dark);
       // The gun in your hands darkens too, a little less than the world so it stays clear.
@@ -4815,6 +4820,7 @@ export const game: ClientGame<State, Action> = {
           const near = (spots: [number, number][]) => !!mine && spots.some(([x, z]) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT);
           if (near(heard.breaks)) sounds.play('smash');
           if (near(heard.falls)) sounds.play('timber');
+          crackwork.show(state, arena, world);
           scorches.show(state.scorches, arena, world);
         }
         updateVote(state);

@@ -50,7 +50,7 @@ const LISTS: Partial<Record<keyof Arena, (thing: never) => GroundItem>> = {
 };
 /** What events and people put on the ground, by where it is in `State`. */
 const PUT_DOWN: Record<string, GroundItem> = {
-  drops: 'pickup', gifts: 'pickup', chest: 'chest', shrooms: 'mushroom', eggs: 'egg', cannonballs: 'marker', tentacles: 'marker', gnomes: 'gnome', vehicles: 'vehicle', night: 'glow', scorches: 'scorch', smashed: 'stump',
+  drops: 'pickup', gifts: 'pickup', chest: 'chest', shrooms: 'mushroom', eggs: 'egg', cannonballs: 'marker', tentacles: 'marker', gnomes: 'gnome', vehicles: 'vehicle', night: 'glow', scorches: 'scorch', smashed: 'stump', cracked: 'rubble',
 };
 /** And everything else there is in it: things that walk or fly, things that happen, and numbers. */
 const NOT_ON_IT = `phase at clock votes map limited players teams downs ups ride zone stormOff gone lootOpened unboxed broken rams crashes breakdowns honks props changes rockets bubbles catches bursts

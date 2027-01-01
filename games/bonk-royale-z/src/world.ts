@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, raiseAt, raiseOf, raiseUnder, RISES, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
+import { bittenMaterial, createBites } from './bites.ts';
+import { trimGone } from './cracks.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, STANDS_AS, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { stuffCode } from './cladding.ts';
@@ -27,7 +29,7 @@ import { clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
 import { setSkyline } from './skyline.ts';
-import { idOf, rocketsFor } from './smash.ts';
+import { builtOf, idOf, rocketsFor } from './smash.ts';
 import { createSquares, HIGH_UP, shrink, squareOf } from './squares.ts';
 import type { Remove, Stamp } from './squares.ts';
 import type { SurfaceName } from './surfaces.ts';
@@ -221,8 +223,8 @@ export const MOODS: Record<MapKind, Mood> = {
   forest: { sky: 0x7fb0c9, horizon: 0xc4d9c4, ground: 0x4c5a3a, sun: 0xf3f0d2, fogNear: 35, fogFar: 170 },
 };
 
-const BUILDING = [0xb5654a, 0xd8c7a6, 0x9aa3ab, 0x6f8f8a, 0xc98f5d, 0x8c6f63, 0xe0dccf];
-const HOUSE = [0xf2e8d5, 0xc9d8e6, 0xe8d7a8, 0xd9b8a8, 0xbfd3b7, 0xf0f0ea];
+export const BUILDING = [0xb5654a, 0xd8c7a6, 0x9aa3ab, 0x6f8f8a, 0xc98f5d, 0x8c6f63, 0xe0dccf];
+export const HOUSE = [0xf2e8d5, 0xc9d8e6, 0xe8d7a8, 0xd9b8a8, 0xbfd3b7, 0xf0f0ea];
 const ROOF = [0x7a3b2e, 0x4a4f57, 0x6b4a32, 0x3f5a6b];
 const CAR = [0xc8372d, 0x2f6fb5, 0xe8e8e8, 0x2b2b2b, 0xd9b23a, 0x3c8a5a, 0x8a8f96];
 
@@ -677,6 +679,8 @@ export interface World {
    * It shows from the next `follow`.
    */
   setTree(index: number, pose: { way: number; angle: number } | null): void;
+  /** Takes the trim off a building where rockets hit it (`spots`, see cracks.ts), by its place among the boxes the map was built with. At Low there isn't any. */
+  strip(index: number, spots: string): void;
   /** Where one of them stood when the map was built: its foot, its turn and its size. */
   treeSpot(index: number): THREE.Matrix4;
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
@@ -692,6 +696,12 @@ export interface World {
 /** How high a tree's stump is, for its size, and what a rocket leaves its leaves like. */
 export const STUMP = 0.3;
 const SCORCHED_LEAVES = 0x33261a;
+
+/** An office block's trim that can come off where a rocket hits it, and how many pieces go at least, wherever that is. */
+const LOOSE: ReadonlySet<Prop3D> = new Set<Prop3D>(['ledgeBlock', 'copingStone', 'officeWindow', 'drainpipe']);
+const LOOSE_LEAST = 2;
+/** What can have bits missing from anywhere on it instead, as there's only one of each on a building (see bites.ts). */
+const BITTEN: ReadonlySet<Prop3D> = new Set<Prop3D>(['houseWalls', 'houseRoof', 'cabinWalls', 'cabinRoof', 'hutTrim']);
 
 /** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
 const FOG_HIGH = 300;
@@ -984,12 +994,17 @@ export function createWorld(arena: Arena, rung: number): World {
     let stamp = stamps.get(name);
     if (!stamp) {
       const [full, lighter, casts] = [propShape(name, true), propShape(name, false), CASTS.test(name)];
-      stamps.set(name, (stamp = { shape: { full: casts ? withShadow(full, lighter) : full, lighter }, material: mapMaterial(), casts }));
+      stamps.set(name, (stamp = { shape: { full: casts ? withShadow(full, lighter) : full, lighter }, material: BITTEN.has(name) ? bittenMaterial() : mapMaterial(), casts }));
     }
     return stamp;
   };
   /** How to take each thing a rocket could destroy off the map: every piece of it, simple and high-poly, by its id. Nothing's built again: its corners all go to one spot, or its copies shrink to nothing. */
   const removes = new Map<number, Remove[]>();
+  /** And the loose trim on each office block: where each piece is, and how to take it off. */
+  const loose = new Map<number, { at: Vec; remove: Remove | null }[]>();
+  /** The one that's being drawn, or null. */
+  let trimming: { at: Vec; remove: Remove | null }[] | null = null;
+  const bites = squares && createBites(arena);
   const onRemove = (id: number, remove: Remove | undefined) => {
     if (id < 0 || !remove) return;
     const list = removes.get(id);
@@ -1019,7 +1034,9 @@ export function createWorld(arena: Arena, rung: number): World {
     place.updateMatrix();
     if (tip) place.matrix.premultiply(tip);
     // By where it would be on flat ground, like the simple one it takes the place of: leaning can move it into the next square.
-    onRemove(thing, squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade), squareOf(x, z)));
+    const remove = squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade), squareOf(x, z));
+    onRemove(thing, remove);
+    if (trimming && LOOSE.has(name)) trimming.push({ at: [x, y + lift, z], remove });
   }
   /** Draws something simple that a high-poly one takes the place of up close. */
   function standIn(x: number, z: number, draw: () => void) {
@@ -1089,7 +1106,9 @@ export function createWorld(arena: Arena, rung: number): World {
     const before = lists.map((list) => list.length);
     if (b.lean) tip = tipTo({ ...b.lean, y });
     else lift = y;
+    if (squares && b.look === 'building') loose.set(index, (trimming = []));
     drawBox({ ...b, h: b.run ? b.run.tall : b.h - (b.y ?? 0) }, b);
+    trimming = null;
     const tipped = tip;
     lift = 0;
     tip = null;
@@ -2040,6 +2059,21 @@ export function createWorld(arena: Arena, rung: number): World {
     remove(id) {
       for (const remove of removes.get(id) ?? []) remove();
       removes.delete(id);
+    },
+    strip(index, spots) {
+      const box = builtOf(arena).boxes[index]!;
+      const gone = trimGone(box, spots);
+      bites?.set(index, gone);
+      const pieces = loose.get(index);
+      if (!pieces) return;
+      for (const { at, reach } of gone) {
+        const near = pieces.map((piece) => ({ piece, off: Math.hypot(piece.at[0] - at[0], piece.at[1] - at[1], piece.at[2] - at[2]) })).sort((p, q) => p.off - q.off);
+        near.forEach(({ piece, off }, i) => {
+          if (i >= LOOSE_LEAST && off > reach * 2) return;
+          piece.remove?.();
+          piece.remove = null;
+        });
+      }
     },
     treeSpot: (index) => planted.get(index)!.upright,
     setTree(index, pose) {

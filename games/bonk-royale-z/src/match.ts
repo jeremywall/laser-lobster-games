@@ -62,6 +62,8 @@ import {
 import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
 import type { Usable, UseKind } from './use.ts';
+import { hitBuildings, packHits } from './cracks.ts';
+import type { Hits } from './cracks.ts';
 import { isMarkGone, scorchOn, SCORCH_MOST } from './scorch.ts';
 import type { Scorch } from './scorch.ts';
 import { blastThings, packIds, packSinged, ruin, thingOf } from './smash.ts';
@@ -452,6 +454,9 @@ export class Match {
   private smashed: number[] = [];
   private singed: Singed[] = [];
   private ruins = { smashed: '', singed: '' };
+  /** Where rockets have hit each building this match (see cracks.ts), and the same as states send it. Only for looks too: nothing here asks about it. */
+  private hitBuildings: Hits = new Map();
+  private cracked = '';
   private outs: [string, string, number][] = [];
   /** Who a bubble caught this tick, and the bubbles that popped. */
   private catches: [string, string][] = [];
@@ -1613,6 +1618,7 @@ export class Match {
     }
     // Last, so whatever it breaks still shielded whoever was behind it.
     this.smash(r);
+    if (hitBuildings(arena, this.hitBuildings, r.x, r.y, r.z)) this.cracked = packHits(this.hitBuildings);
     const marked = scorchOn(arena, r.x, r.y, r.z);
     if (marked !== null) this.scorches = [...this.scorches, [(this.scorches.at(-1)?.[0] ?? 0) + 1, round(r.x), round(r.y), round(r.z), marked] as const].slice(-SCORCH_MOST);
   }
@@ -3225,6 +3231,7 @@ export class Match {
       booms: this.booms,
       scorches: this.scorches,
       ...this.ruins,
+      cracked: this.cracked,
       outs: this.outs,
       ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),
       aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.caught ? 3 : a.mode]),

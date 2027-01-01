@@ -21,7 +21,7 @@ export type Way = 'leans' | 'level' | 'along' | 'draped' | 'upright';
 export type GroundItem =
   | Look | Strip['look']
   | 'paint' | 'edge' | 'tree' | 'bush' | 'trashcan' | 'gnome' | 'grass' | 'pickup' | 'loot' | 'pad' | 'vehicle'
-  | 'mushroom' | 'chest' | 'marker' | 'glow' | 'scorch' | 'stump' | 'egg';
+  | 'mushroom' | 'chest' | 'marker' | 'glow' | 'scorch' | 'stump' | 'rubble' | 'egg';
 
 export interface Stand {
   way: Way;
@@ -83,6 +83,8 @@ export const STANDS: Record<GroundItem, Stand> = {
   scorch: { way: 'draped' },
   // What's left of a tree rockets have brought down (rubble.ts), in just the spot the tree was.
   stump: { way: 'upright' },
+  // Bits of a badly damaged building, round its foot (cracks.ts).
+  rubble: { way: 'leans', foot: [0.5, 0.35] },
   // Round underneath, and never still.
   egg: { way: 'upright' },
 };

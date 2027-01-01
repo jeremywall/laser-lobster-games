@@ -302,6 +302,8 @@ export interface State {
    */
   smashed: string;
   singed: string;
+  /** Which buildings rockets have damaged, and where each was hit, as a short text (`unpackHits` in cracks.ts). It's only a look: they're as solid as ever. */
+  cracked: string;
   /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it, or -2 (RUN_OVER) for driving into them. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
