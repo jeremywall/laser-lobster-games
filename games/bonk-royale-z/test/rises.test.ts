@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   buildArena, DISGUISE_COUNT, groundAt, HALF, isInside, LOOT_COUNT, PAD_COUNT, padAt, RISE_STEEP, RISES, seeded, slopeAt, VEHICLES_ON,
 } from '../src/arena.ts';
-import type { Arena, Box, MapKind, Strip } from '../src/arena.ts';
+import type { Arena, Box, Strip } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { drawnAt } from '../src/drape.ts';
 import { moveGnome, wakeGnomes } from '../src/gnomes.ts';
@@ -110,8 +110,10 @@ test('from above, every bit of a map shows just what it should: the paint over t
         const z = i % 3 === 1 ? edge.z1 + (random() - 0.5) * 0.02 : (random() - 0.5) * 2 * (HALF - 2);
         if (!isInside(bare, x, z)) continue;
         const near = flats.filter(({ geometry: { boundingBox: b } }) => x >= b!.min.x && x <= b!.max.x && z >= b!.min.z && z <= b!.max.z);
-        const hits = new THREE.Raycaster(new THREE.Vector3(x, 30, z), down).intersectObjects(near, false).map((h) => ({ over: 30 - h.distance - drawn(x, z), mesh: h.object as THREE.Mesh }));
-        assert.ok(hits.length > 0 && hits[0]!.over > -1e-4 && hits[0]!.over < 0.08, `${nameOf(a)}: nothing's drawn at ${x}, ${z}`);
+        const hits = new THREE.Raycaster(new THREE.Vector3(x, 30, z), down).intersectObjects(near, false).map((h) => ({ over: 30 - h.distance - drawn(x, z), mesh: h.object as THREE.Mesh }))
+          // Not a parked car's windows.
+          .filter((h) => h.over < 0.3);
+        assert.ok(hits.length > 0 && hits[0]!.over > -1e-4 && hits[0]!.over < 0.08, `${nameOf(a)}: what's drawn at ${x}, ${z} is ${hits[0]?.over}`);
         // Whatever's on top is also nudged toward you at least as much as what's under it, and they're never in the same place.
         for (let k = 1; k < hits.length; k++) {
           const nudge = (n: number) => (hits[n]!.mesh.material as THREE.Material).polygonOffsetUnits;
@@ -233,18 +235,18 @@ test('the zoo\'s animals and the garden gnomes stay on the ground as they go', (
 });
 
 test('bots finish whole games in both, with everything that can happen there happening', () => {
-  for (const [kind, test] of [['city', { pigeon: 'always' }], ['suburbs', { gnomes: 'always' }]] as [MapKind, object][]) {
-    const match = new Match(['a', 'b', 'c', 'd', 'e', 'f'], seeded(31), { map: kind, zoo: true, chickens: true, ufos: 1, ...Object.fromEntries(Object.keys(test).map((k) => [k, true])) } as never);
+  for (const kind of KINDS) {
+    const match = new Match(['a', 'b', 'c', 'd', 'e', 'f'], seeded(31), { map: kind, zoo: true, chickens: true, ufos: 1, pigeon: true, gnomes: true });
     const bots = match.players.map((p, i) => new Bot(p.id, seeded(200 + i)));
     let ticks = 0;
-    while (match.phase !== 'over' && ticks++ < 20 * 60 * 9) {
+    while (match.phase !== 'done' && ticks++ < 20 * 60 * 9) {
       for (const b of bots) b.think(match);
       match.tick();
       if (!match.arena) continue;
       for (const p of match.players) assert.ok(p.y > groundAt(match.arena, p.x, p.z) - 0.05, `${kind}: under the ground`);
       for (const d of match.drops) assert.ok(d.y > groundAt(match.arena, d.x, d.z) - 0.05, `${kind}: a ${d.kind} is under the ground`);
     }
-    assert.equal(match.phase, 'over', `${kind}: still ${match.phase} after ${ticks} ticks`);
+    assert.equal(match.phase, 'done', `${kind}: still ${match.phase} after ${ticks} ticks`);
     assert.ok(match.players.filter((p) => p.alive).length <= 1);
   }
 });

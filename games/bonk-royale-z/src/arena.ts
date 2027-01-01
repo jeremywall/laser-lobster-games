@@ -508,7 +508,8 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
 
   /** Adds a box centered on (x, z) if there's room, keeping `gap` from everything else. */
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
-    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
+    // Every box has the same fields in the same order, used or not: they're looked at thousands of times a tick, and that keeps it quick.
+    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint(), y: 0, foot: undefined, roof: undefined, lean: undefined, run: undefined };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
     // On a hill, only where it's not too steep.
     const { way, tilt = Math.min(BOX_TILT, h / 2) } = STANDS[look];

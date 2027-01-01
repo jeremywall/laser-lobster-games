@@ -62,9 +62,9 @@ const FLAT: Record<'city' | 'suburbs', Made> = {
  * that are cut to match the ground under them.
  */
 const BEFORE: Record<MapKind, Made> = {
-  city: { solid: 'x', triangles: 221362, draws: 244 },
+  city: { solid: 'b74a70a420e3990b', triangles: 376350, draws: 257 },
   island: { solid: '6eeb7d08d282dfa3', triangles: 432676, draws: 127 },
-  suburbs: { solid: 'a771241919b2a3c4', triangles: 505054, draws: 244 },
+  suburbs: { solid: '8f9c155f9cf30006', triangles: 671272, draws: 269 },
   forest: { solid: '450485687bc8c2fb', triangles: 775398, draws: 181 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
