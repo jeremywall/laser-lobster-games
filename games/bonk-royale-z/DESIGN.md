@@ -11,7 +11,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
   hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
   creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
-- **Only the looks change, apart from the land.** The rules, weapons, bots, controls and sounds stay as they
+- **Only the looks change, apart from the land and what rockets do to it.** The rules, weapons, bots, controls and sounds stay as they
   were copied, and what you see is still what you hit. The **big hills** on the Island and in the
   Forest (issue #539, version 1.7.0) are a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
   "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
@@ -20,6 +20,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
   See "Motion capture". Speeds, hits and timing are the same as before.
 - **Rockets mark the map** (issue #569, version 1.14.0): burnt marks that stay until the match is over, and flying bits. See "Scorch marks". They're only a look too.
+- **Rockets destroy trees and smaller things** (issue #570, version 1.15.0), which does change the game: cover can go. See "What rockets destroy".
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -519,7 +520,7 @@ gun has is under "Ammo and reloading" below.
 
 ### Scorch marks
 
-A rocket leaves a dark burnt mark where it goes off. It's only a look: the ground and everything solid stay as they were, there are no real craters, and bots take no notice.
+A rocket leaves a dark burnt mark where it goes off. It's only a look: there are no real craters, and bots take no notice. (What a rocket breaks is next.)
 `stills/scorches.jpg` shows marks on slopes, walls, roofs and a rock, and bits flying, at Low and High.
 
 - **On the ground** it's painted to look like a shallow dip, about 4 across: a dark middle, a side in the sun and a side in the shade, a low broken rim of thrown-up dirt, and a ragged edge. It follows the slope.
@@ -529,8 +530,33 @@ A rocket leaves a dark burnt mark where it goes off. It's only a look: the groun
 - **None** on the sea, the water in a fountain, vehicles you can drive, people or creatures. The pirates' cannonballs and the chickens' eggs leave none either, only rockets.
 - **Everyone sees the same marks** in the same places, and so does someone who rejoins. They stay until the match is over, and the next one starts clean.
 - **How many:** the newest 12 at Low, 30 at Medium and 60 at High. Past that the oldest fades out over 1.5 s.
+- **When something's destroyed** its marks go with it, and a mark on a tree that's left leaning leans too.
 - **Flying bits** of what was hit fly out, fall, land and fade within 2 s: dirt and turf off grass, sand, stone off roads, rocks and office blocks, wood, leaves off hedges (and with the wood off trees), and bits of metal off parked cars. There are
   10 a rocket at Low, 20 at Medium and 32 at High. Each browser throws its own.
+
+### What rockets destroy
+
+A rocket breaks the trees and smaller things its blast gets to, and they're gone for the rest of the match. The rules are in `smash.ts`.
+`stills/rubble.jpg` shows a clump of trees and a back yard before and after, at Low and High.
+
+| Thing | Rockets it takes |
+|---|---|
+| Crates, fences, hedges, benches, trash cans, bushes, and lawn gnomes that are just for show | 1 |
+| Sheds, logs, and trees smaller than 1.2 (`BIG_TREE`; they come from 0.9 to 1.5) | 1 |
+| Bigger trees | 2: the first leaves it scorched and leaning |
+| Rocks, fountains, parked cars, the lighthouse, and every building, house, hut and cabin | never |
+
+- **Within the blast:** some of it has to be within 5.5 units, with nothing solid between, just as for people. Whatever breaks still shields what was behind it from that same rocket. A fence or a hedge goes all at once.
+- **Only the rocket launcher.** Other guns, the pirates' cannonballs, eggs and events break nothing.
+- **Trees** fall over away from the blast in about a second, or until they catch on a wall, then break up into wood and leaves and leave a low stump. They stop shots and people no longer from the moment the rocket lands. The stump, the falling tree and all the
+  flying pieces are only for show: nobody bumps into them, and they hurt nobody.
+- **A leaning tree** still stops shots and people where its trunk stood upright, which at the top of the trunk is about half a unit from where it's drawn, or up to one on a palm. Its flat top moves with the leaves, so you stand where you see it.
+- **Once it's gone it's gone for everything:** walking, driving, shots, sight, cover, bots, the camera and the minimap.
+- **Anyone standing on it falls,** unhurt. Anything dropped on top falls to the ground too, and so do parked vehicles and eggs.
+- **Disguises:** someone who's turned into a crate, a tree, a bush, a trash can or a gnome isn't a real one. They take the rocket's damage and come out of it.
+- **Gnomes:** one that's been blown up never wakes in an uprising. One that came alive is shot like before, and once it's frozen again a rocket pops it. Neither counts for the award.
+- **Pieces** fly out of it and land, then shrink away within 3 s. Each small thing makes 5 at Low, 10 at Medium and 16 at High, and a tree or a shed 10, 20 and 32. Each browser throws its own.
+- **Everything's back** at the start of the next match.
 
 ### The bubble gun
 
@@ -2033,6 +2059,7 @@ the next to work out what happened:
 - the bubble gun: a round, rising bloop as a bubble lets go (yours as you fire, or a quieter one within 70 units), a deep, wobbly bwoooop that climbs as one
   catches you, someone you fired at, or anyone within 70 units, a big, loud, wet pop with droplets pattering after it as that bursts, and a little pop as one that caught
   nobody bursts within 30 units (`FIZZLE_EARSHOT`)
+- something a rocket destroyed within 70 units: a crack and a clatter of pieces, or for a tree a creak, a swish of leaves and a thud as it lands (played by your browser as it takes them off the map, not from `cues.ts`)
 - vehicles: a door and an engine coughing into life as you get in, and a door as you get out; a big silly boing with a slide whistle as one launches someone, you, by you or near you; a
   crunch and a hubcap rolling away for a hard crash near you; and a splutter and a long sagging puff as one breaks down. Horns are heard up to 90 units away
   (`HONK_EARSHOT`): the go-kart goes meep-meep, the golf cart boops, the car goes ba-doo, the tricycle rings its bell, the bathtub quacks and the shopping cart beeps like a checkout. Yours honks as you press it
@@ -2197,6 +2224,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 - **Shots:** leaves still don't stop bullets (`rayHit` only knows trunks), so someone up a tree
   can be seen (`canSee`) and shot as usual, and can shoot back.
 - **The tsunami** doesn't reach a tree top: it's well above the water.
+- **Rockets** can bring a tree down, and whoever's up it. See "What rockets destroy".
 
 ## Quality levels
 
@@ -2451,6 +2479,10 @@ which is dropped last, to the top, which is dropped first:
 | `scorches.ts` | `SCORCHES_AT` / `SCORCH_FADE` / `SCORCH_FADING` | 12 marks at Low, 30 at Medium, 60 at High / the oldest fades over 1.5 s / at most 4 fading at once on top of those |
 | `scorches.ts` | `SCORCH_CELLS` / `SCORCH_PIXELS` / `NEARER` | 6 squares across at Low, 8 above, where a mark bends / each picture is 64 pixels at Low, 128 above / a mark's drawn 0.002 nearer for each unit it's off |
 | `scorches.ts` | `BITS_AT` / `BITS_MOST` / `BITS` / `BIT_LASTS` | 10, 20 and 32 bits a rocket / 128 at once / each kind's colors, shape, size and how fast it falls / 1.1–1.9 s |
+| `smash.ts` | `ROCKETS` / `BIG_TREE` / `TREE_LEAN` | how many rockets each kind of thing takes (see "What rockets destroy") / trees of 1.2 and up take two / after the first, one leans 0.13 across for each unit up |
+| `rubble.ts` | `PIECES_AT` / `PIECES_MOST` / `PIECE_LASTS` / `STUFF` | 5, 10 and 16 pieces from something small, 10, 20 and 32 from a tree or a shed / 360 at once / 1.6–2.7 s / each kind's colors, size and how fast it falls |
+| `rubble.ts` | `FALL_SECONDS` / `LEAN_SECONDS` / `FALL_SHORT` / `FALL_LONG` | a tree of size 1 takes 1.1 s to fall, longer if it's bigger / 0.45 s to start leaning / it stops 0.16 rad short of the ground / 5 units of it, for its size, can catch on a wall |
+| `world.ts` | `STUMP` / `SCORCHED_LEAVES` | a stump is 0.3 high, for its tree's size / the color a scorched tree's leaves go most of the way to |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
@@ -2792,6 +2824,12 @@ which is dropped last, to the top, which is dropped first:
   blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
 - **Scorch marks** (`scorch.ts`): `explode` asks `scorchOn` what's nearest to where a rocket went off, and adds a mark to `scorches`: an id, the spot, and a number for the side of the box, the tree or the ground it's on (`sideOf`). Every state
   carries all of them, oldest first, so there's nothing more to send someone who rejoins. 60 are under 2 KB, next to about 5 KB for the rest of a state with 8 players. Nothing else on the server looks at them.
+- **What rockets destroy** (`smash.ts`): last of all, `explode` asks `blastThings` what the blast gets to. Everything that could ever break has a number, its id: the map's boxes, then its trees, bushes, trash cans and gnomes, in the order they're built.
+  `ruin` then leaves the arena's `boxes` and `trees` with only what's still standing, and keeps the whole lists in `wreck`, so everything that asks about the map (steps, shots, sight, bots, driving) goes by what's there without knowing anything about it. Anything that
+  counts places in those lists, like marks do, goes by `builtOf`.
+  - **What's sent:** never a map, only ids, in `smashed`, and the leaning trees with which way each leans, in `singed`. Every state has all of them, so someone who rejoins has the map as it is. An id is two letters. Once there are more than that's
+    good for, it's a yes or no for every id instead, six to a letter (`packIds`), so `smashed` is never more than about 250 letters. With 100 things gone a state is 100 to 200 letters longer, on top of about 5,350 with 8 players; with everything in the Forest gone, 254. A leaning tree is three letters.
+  - **In the browser** `Rubble.show` runs `ruin` on its own arena with each new state, before anything else looks at it, so your own steps are worked out on the same map as the server's.
 - **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
   minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
   remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
@@ -3071,6 +3109,15 @@ which is dropped last, to the top, which is dropped first:
   - **What it takes:** every mark is in one mesh, so they're 1 draw however many there are, and none while there aren't any. All of them on the ground, which takes the most, are 864 triangles at Low, 3,840 at Medium and 7,680 at High, and up to 4 more that are fading add 288, 512 and 512.
     One on a wall is usually 2 to 8. The bits are 1 more draw while any are flying, of 20 triangles each. They cast no shadows.
   - **Ready before the first rocket:** the mesh, its room for every mark, the pictures and the bits are made when the round opens, and both are drawn for 3 frames with nothing to see (`WARM_FRAMES`) when the map is built and whenever the quality changes, so the graphics card has made its shaders.
+- **Things breaking** are drawn by `createRubble` (`rubble.ts`).
+  - **Taking something off the map** builds nothing again. As the map's built, `createWorld` notes which corners of the big merged meshes each thing that can break has, and which copies of the high-poly ones. `World.remove` moves those corners to one spot, so they
+    cover nothing, and shrinks the copies to nothing, and only those few numbers go to the graphics card. It stays gone whichever version is drawn.
+  - **Trees** are copies already, so `World.setTree` only changes one copy's place and color, each frame while it falls. The grove (`grove.ts`) leaves out the ones that are gone.
+  - **Ready before the first rocket:** the pieces are one mesh with room for 360, and the stumps another with room for one from every tree. Both are made with the map, and drawn for 3 frames with nothing to see, like the scorch marks. So they're 2 more draws at most, and none until something breaks. A
+    piece is 12 triangles and a stump 55. The pieces cast no shadows.
+  - **The minimap** keeps a picture of the bare ground, and paints only the little patches where things stood again.
+  - **How long it takes:** the most one rocket was found to break is 6 things, in a clump in the Forest or a back yard in the Suburbs. In a headless browser that took 1 to 10 ms of the page's own work, all told, over two frames, at Low and at High, even as the
+    very first rocket of a match. Slowed down 6 times it was 4 ms at Low and 14 ms at High. None of that's from a real slow device.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
@@ -4010,6 +4057,10 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **Scorch marks** (#569) have tests (`scorch.test.ts`: the thing that was hit, nothing floating, under the ground or over an edge, slopes and rough ground, rocks as they're drawn, the limits, the same for everyone and after a rejoin, and the pictures) and were looked at as still frames in a headless browser at
   Low and High, on every kind of thing, where the real client also fired rockets in the Suburbs and rejoined without an error. Nobody has played with them, and they haven't been run on a slow device: whether the first rocket stutters, and how the marks look as you move, are untried. Known so far: grass tufts
   stand up through a mark, marks are hard to make out on dark wood in the shade, and rocks and logs on a slope can have part of a mark hidden in the ground.
+- **What rockets destroy** (#570) has tests (`smash.test.ts`: how many rockets each kind takes, walls in the way, other weapons, walking and shooting through where it was, the same map on the server and in every browser and after a rejoin, falling off, drops and vehicles, disguises,
+  gnomes, marks, what's sent, nothing left to see at Low and High, falling trees and stumps, and bots finishing whole games with a third of everything gone). It was looked at as still frames in a headless browser at Low and High, where the real client also had rockets
+  fired all round it in the Suburbs at Low and the Forest at High, and rejoined, without an error. Nobody has played it: whether losing cover makes the Forest too open late in a game, whether two rockets for a big tree feels right, how the falling and the two sounds are, and whether
+  it stutters on a real slow device. A falling tree goes through other trees, and through the ground a little on a bumpy slope. Shiny things still reflect trees that are gone (`skyline.ts` is only worked out once).
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer

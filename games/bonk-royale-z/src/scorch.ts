@@ -1,7 +1,7 @@
 /**
  * The burnt marks rockets leave behind: which surface each is on, and how it lies along it.
  *
- * It's only for looks: the ground and everything solid stay just as they were. The server picks the surface
+ * It's only for looks. (What rockets destroy is in smash.ts: its marks go with it.) The server picks the surface
  * (`scorchOn`) and sends where the rocket went off and a number for what it marked, and every browser works out the same
  * mark from those and the map (`layScorch`). It's all plain math, so the tests can run it. scorches.ts draws them.
  */
