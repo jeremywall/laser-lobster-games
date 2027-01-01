@@ -1,4 +1,4 @@
-/** The parachute's shape, shared by the drawing code of both Bonk Royale games so their cords match. */
+/** The parachute's shape, for the drawing code in client.ts. */
 
 export const CANOPY_RADIUS = 2.2;
 /** How far round the sphere the canopy goes (from the top), in radians. */

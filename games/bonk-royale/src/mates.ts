@@ -10,8 +10,8 @@ import type { TeamLook } from './teams.ts';
  * a name over each one's head that shows through walls, where they're coming down off the giant
  * pigeon, and when one's knocked down, a sign, an arrow to them, and a ring as they're helped up.
  *
- * It's all drawn as part of the page, over the 3D view, so it's the same in Bonk Royale and Bonk
- * Royale X. The game only has to say where things are on the screen (`project`).
+ * It's all drawn as part of the page, over the 3D view. The game only has to say where things are
+ * on the screen (`project`).
  */
 
 /** The names over their heads fade to this when you're right next to them, so they aren't in the way. */

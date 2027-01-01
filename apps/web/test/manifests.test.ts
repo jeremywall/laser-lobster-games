@@ -23,13 +23,8 @@ test('every control has an action and at least one input', () => {
   }
 });
 
-test('Bonk Royale and Bonk Royale X have the same controls', () => {
-  assert.ok(byId('bonk-royale')?.controls);
-  assert.deepEqual(byId('bonk-royale')?.controls, byId('bonk-royale-x')?.controls);
-});
-
 test('the beta-only games are test-only', () => {
-  for (const id of ['bonk-city', 'bonk-hide-seek', 'bubble-zap', 'diner-rush', 'iceberg-sumo', 'turd-toss', 'input-test', 'input-test-3d', 'statue-sneak', 'shadow-tag', 'yesterdays-ghost', 'boo-patrol', 'grandmas-purse', 'reverse-zoo', 'tiny-kaiju', 'lawn-time-ago', 'haunted-burrito', 'snack-bombers', 'paper-pilots', 'bonk-royale-z']) {
+  for (const id of ['bonk-city', 'bonk-hide-seek', 'bubble-zap', 'diner-rush', 'iceberg-sumo', 'turd-toss', 'input-test', 'input-test-3d', 'statue-sneak', 'shadow-tag', 'yesterdays-ghost', 'boo-patrol', 'grandmas-purse', 'reverse-zoo', 'tiny-kaiju', 'lawn-time-ago', 'haunted-burrito', 'snack-bombers', 'paper-pilots', 'bonk-royale-x', 'bonk-royale-z']) {
     assert.equal(byId(id)?.testOnly, true, `${id} should be testOnly`);
   }
 });
