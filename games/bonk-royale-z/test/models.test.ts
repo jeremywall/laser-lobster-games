@@ -200,7 +200,10 @@ test('the hands are on the gun, whichever way they look and whatever they are do
   }
 });
 
-test('shots leave from the same spot whichever version is drawn', () => {
+test('shots leave from the same spot whichever version is drawn', (t) => {
+  // They breathe and shift about by the clock, so it's held still: every version is made at the same moment, however slow the
+  // computer. At this one they stand quietly; every few seconds they lean to one side, and the muzzle with them.
+  t.mock.method(performance, 'now', () => 1000);
   for (const id of WEAPON_IDS) {
     for (const pose of Object.values(POSES)) {
       const spots = DETAILS.map((d) => {
@@ -208,7 +211,6 @@ test('shots leave from the same spot whichever version is drawn', () => {
         p.group.updateMatrixWorld(true);
         return p.muzzle(new THREE.Vector3());
       });
-      // Standing still they breathe by the clock, so there's a hair between them.
       for (const s of spots) assert.ok(s.distanceTo(spots[0]!) < 0.005, id);
     }
   }
