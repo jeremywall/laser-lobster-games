@@ -412,7 +412,8 @@ test('it stands on a slope like the real ones, and square to the map if it is a 
   const hill = arena.hills[0]!;
   const at = { x: hill.x + hill.r * 0.5, z: hill.z, y: 0, yaw: 1.2 };
   const y = at.y = groundAt(arena, at.x, at.z);
-  assert.equal(propFor(arena, 1, 'gnome', at).y, y);
+  const gnome = propFor(arena, 1, 'gnome', at);
+  assert.ok(gnome.y <= y && gnome.y > y - 0.1 && gnome.up![1] < 1, 'it leans');
   const tree = propFor(arena, 1, 'tree', at);
   assert.ok(tree.y <= y && tree.y > y - 0.5);
   assert.equal(propFor(arena, 1, 'crate', at).yaw, 0);

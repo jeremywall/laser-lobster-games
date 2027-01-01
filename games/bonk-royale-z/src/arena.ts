@@ -282,7 +282,7 @@ export const restAt = (a: Pick<Arena, 'hills'>, x: number, z: number, wide: numb
 /** How something that isn't solid stands at (x, z) (see ground.ts), turned by `yaw`. `wide` is for what comes in several sizes: for a tree, its trunk's radius. */
 export function standAt(a: Pick<Arena, 'hills'>, item: GroundItem, x: number, z: number, yaw = 0, wide = 0): Rest {
   const { way, foot = [wide, wide], round, roots } = STANDS[item];
-  if (way === 'leans') return restAt(a, x, z, foot[0], foot[1], { yaw, round, roots });
+  if (way === 'leans') return restAt(a, x, z, foot[0], foot[1], { yaw: round ? 0 : yaw, round, roots });
   return { y: way === 'upright' ? trunkFoot(a, x, z, wide) : groundAt(a, x, z), up: UPRIGHT };
 }
 /** How low the foot of a tree's trunk goes at (x, z). It stays upright. */

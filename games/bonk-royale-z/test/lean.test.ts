@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, pushOut, rayHit, restAt, seeded, steepAt, trunkFoot, trunkRadius, upAt } from '../src/arena.ts';
+import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, pushOut, raiseUnder, rayHit, restAt, seeded, steepAt, trunkFoot, trunkRadius, upAt } from '../src/arena.ts';
 import type { Arena, Box, Look } from '../src/arena.ts';
 import { Rig } from '../src/bodywork.ts';
 import { CRATE_SIZE, propFor, propOf } from '../src/disguise.ts';
@@ -71,8 +71,13 @@ function* standing(a: Arena): Generator<{ name: string; at: { x: number; z: numb
     const p = propFor(a, 0, 'bush', { ...b, y: groundAt(a, b.x, b.z) });
     yield { name: 'bush', at: b, rest: { y: p.y, up: p.up ?? [0, 1, 0] }, wide: 1, deep: 1, yaw: 0, round: true, roots: 0.1 };
   }
-  for (const b of a.loot) yield { name: 'loot box', at: b, rest: restOf(standLootHere(a, b).group), wide: 1.4, deep: 1.06, yaw: b.yaw, round: false, roots: 0 };
-  for (const p of a.pads) yield { name: 'bounce pad', at: p, rest: restOf(standPadHere(a, p)), wide: 4.1, deep: 4.1, yaw: 0, round: true, roots: 0 };
+  // These are as they're drawn, on top of the lawn in a clearing.
+  const drawn = (at: { x: number; z: number }, thing: THREE.Object3D, r: number): Rest => {
+    const { y, up } = restOf(thing);
+    return { y: y - raiseUnder(a, at.x - r, at.x + r, at.z - r, at.z + r)[0], up };
+  };
+  for (const b of a.loot) yield { name: 'loot box', at: b, rest: drawn(b, standLootHere(a, b).group, 0.7), wide: 1.4, deep: 1.06, yaw: b.yaw, round: false, roots: 0 };
+  for (const p of a.pads) yield { name: 'bounce pad', at: p, rest: drawn(p, standPadHere(a, p), 2.05), wide: 4.1, deep: 4.1, yaw: 0, round: true, roots: 0 };
   // Mushrooms, trash cans and a chest the sea left somewhere, all over the slopes they could be on.
   const random = seeded(a.seed);
   for (let i = 0; i < 60; i++) {
@@ -85,7 +90,7 @@ function* standing(a: Arena): Generator<{ name: string; at: { x: number; z: numb
     yield { name: 'trash can', at, rest: { y: can.y, up: can.up ?? [0, 1, 0] }, wide: 0.64, deep: 0.64, yaw: 0, round: true, roots: 0 };
     const chest = createChest();
     standOn(chest, a, 'chest', at.x, at.z);
-    yield { name: 'chest', at, rest: restOf(chest), wide: 1.9, deep: 1.9, yaw: 0, round: true, roots: 0 };
+    yield { name: 'chest', at, rest: drawn(at, chest, 0.95), wide: 1.9, deep: 1.9, yaw: 0, round: true, roots: 0 };
   }
 }
 const standLootHere = (a: Arena, at: Arena['loot'][number]) => {
@@ -149,8 +154,10 @@ test('nothing leans on flat ground, and everything stands just where it did', ()
     if (a.hills.length > 0) continue;
     for (const b of a.loot) {
       const { group } = standLootHere(a, b);
-      assert.deepEqual([group.position.y, group.rotation.x, group.rotation.z], [0, 0, 0]);
-      assert.equal(group.getObjectByName('ring')!.position.y, 0.05);
+      const [least, most] = raiseUnder(a, b.x - 1.3, b.x + 1.3, b.z - 1.3, b.z + 1.3);
+      assert.ok(group.position.y >= least && group.position.y <= most, 'on the road, the sidewalk or the lawn there');
+      assert.deepEqual([group.rotation.x, group.rotation.z], [0, 0]);
+      assert.ok(Math.abs(group.position.y + group.getObjectByName('ring')!.position.y - most - 0.05) < 1e-9);
       assert.equal(Math.abs(group.getObjectByName('beam')!.position.y), 0);
     }
   }
@@ -508,7 +515,10 @@ test('rings lie on top of the ground as it is drawn, and the beams stand straigh
     }
     disposeAll(world.group);
   }
-  assert.equal(clearOf(buildArena('city', 5), null, { y: 0, up: [0, 1, 0] }, 0, 0, 1, 2), 0);
+  const city = buildArena('city', 5);
+  const [, most] = raiseUnder(city, -2, 2, -2, 2);
+  assert.equal(clearOf(city, null, { y: most, up: [0, 1, 0] }, 0, 0, 1, 2), 0);
+  assert.equal(clearOf(city, null, { y: 0, up: [0, 1, 0] }, 0, 0, 1, 2), most);
 });
 
 test('which way is up on a roof is square to its slope', () => {
