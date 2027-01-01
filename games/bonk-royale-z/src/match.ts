@@ -1613,7 +1613,7 @@ export class Match {
       && canSee(arena, r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3, g.x, g.y + GNOME_HEIGHT / 2, g.z));
     if (frozen.length > 0) {
       this.gnomes = this.gnomes.filter((g) => !frozen.includes(g));
-      for (const g of frozen) this.confetti.push([r.owner, round(g.x), round(g.y), round(g.z)]);
+      for (const g of frozen) this.confetti.push(['gnome', round(g.x), round(g.y), round(g.z)]);
     }
     // One that came alive isn't on its spot any more, so there's nothing there to break.
     const gone = broken.gone.filter((id) => {

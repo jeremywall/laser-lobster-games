@@ -110,6 +110,10 @@ export function createGrove(world: THREE.Object3D, seed: number, trees: readonly
 
   const chunks: Chunk[] = [];
   const number = new Map(trees.map((t, i) => [t, i]));
+  /** The ones that have been destroyed. */
+  const removed = new Set<number>();
+  /** The chunks each one's simple version is in, and its place there. */
+  const inChunks = new Map<number, [Chunk, number][]>();
   let props: Standing[] = [];
   let fade: TreeFades = treeFades(0);
   const [view, seen, ball] = [new THREE.Frustum(), new THREE.Matrix4(), new THREE.Sphere()];
@@ -117,10 +121,23 @@ export function createGrove(world: THREE.Object3D, seed: number, trees: readonly
   return {
     /** A chunk of simple trees: which ones are in it, in order. */
     leaveOut(mesh: THREE.InstancedMesh, list: readonly Standing[]) {
-      chunks.push({
+      const chunk: Chunk = {
         mesh, trees: list.map((t) => number.get(t)!), shown: 'all',
         matrices: (mesh.instanceMatrix.array as Float32Array).slice(), colors: mesh.instanceColor ? (mesh.instanceColor.array as Float32Array).slice() : null,
-      });
+      };
+      chunks.push(chunk);
+      chunk.trees.forEach((i, k) => inChunks.set(i, [...(inChunks.get(i) ?? []), [chunk, k]]));
+    },
+    /** Draws one of the map's trees how it's set now, its `matrix` and `color` having changed, or not at all. It shows from the next `follow`. */
+    change(tree: Standing, gone: boolean) {
+      const i = number.get(tree)!;
+      if (gone) removed.add(i);
+      for (const [chunk, k] of inChunks.get(i) ?? []) {
+        chunk.matrices.set(tree.matrix.elements, k * 16);
+        chunk.colors?.set([tree.color.r, tree.color.g, tree.color.b], k * 3);
+        chunk.shown = '?';
+      }
+      for (const version of ['full', 'lighter'] as const) copies.get(`${tree.kind}/${version}/${variety.get(tree)!}`)!.drawn = '';
     },
     /** Trees that aren't the map's: what people in disguise have turned into. They're a variety that suits the ones round them. */
     setProps(next: readonly Standing[]) {
@@ -147,6 +164,10 @@ export function createGrove(world: THREE.Object3D, seed: number, trees: readonly
       const gone = new Set<number>();
       for (let i = 0; i < every.length; i++) {
         const t = every[i]!;
+        if (removed.has(i)) {
+          gone.add(i);
+          continue;
+        }
         const away = Math.hypot(t.x - x, up, t.z - z);
         if (away >= fade.lighter[1]) continue;
         if (away < fade.lighter[0] - 0.5) gone.add(i);
