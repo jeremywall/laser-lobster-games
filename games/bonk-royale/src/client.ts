@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE, tipAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -16,7 +16,7 @@ import { MALLET_SHOVE_UP, swingAt } from './mallet.ts';
 import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
 import { ammoChange, cuesFor, dancing, engineAt, gravityChange, honkAt } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
-import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propOf } from './disguise.ts';
+import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propFor, propOf } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
 import { newGait, stepGait } from './gait.ts';
@@ -34,7 +34,7 @@ import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
   createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf,
-  createShip, createStars, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
+  createShip, createStars, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap, tip,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
 import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
@@ -427,7 +427,9 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
       let n = 0;
       arena.gnomes.forEach((g, i) => {
         if (hidden.has(i) || Math.hypot(g.x - x, g.z - z) > GNOME_SHOW + 4) return;
-        place.position.set(g.x, 0, g.z);
+        // Standing just as someone disguised as one would.
+        const { y } = propFor(arena, 0, 'gnome', { ...g, y: groundAt(arena, g.x, g.z) });
+        place.position.set(g.x, y, g.z);
         place.rotation.set(0, g.yaw, 0);
         place.updateMatrix();
         ornaments.setMatrixAt(n++, place.matrix);
@@ -1486,8 +1488,8 @@ function createChickens(scene: THREE.Scene) {
   const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
 
   return {
-    /** `a` and `b` are the chickens and eggs in the updates either side of now, `t` how far between them. */
-    draw(a: State, b: State, t: number, dt: number, time: number) {
+    /** `a` and `b` are the chickens and eggs in the updates either side of now, `t` how far between them. `slope` is how much something lying somewhere tips. */
+    draw(a: State, b: State, t: number, dt: number, time: number, slope: (x: number, y: number, z: number) => [number, number]) {
       const k = Math.min(1, t);
       let n = 0;
       for (const view of b.chickens) {
@@ -1547,6 +1549,7 @@ function createChickens(scene: THREE.Scene) {
         const marker = markers[e]!;
         marker.group.visible = true;
         marker.group.position.set(x, y + 0.06, z);
+        tip(marker.group, slope(x, y, z));
         (marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.1 + soon * 0.35;
         (marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12)));
         e++;
@@ -1895,6 +1898,7 @@ export const game: ClientGame<State, Action> = {
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
         model.position.set(p.x, p.y + 1, p.z);
+        tip(model.getObjectByName('ring')!, tipAt(arena!, p.x, p.y, p.z));
         scene.add(model);
         return model;
       });
@@ -1902,12 +1906,14 @@ export const game: ClientGame<State, Action> = {
         const model = createLootBox();
         model.group.position.set(b.x, b.y, b.z);
         model.group.rotation.y = b.yaw;
+        tip(model.stand, tipAt(arena!, b.x, b.y, b.z), b.yaw);
         scene.add(model.group);
         return model;
       });
       padModels = arena.pads.map((p) => {
         const model = createPad(PAD_RADIUS);
         model.position.set(p.x, p.y ?? 0, p.z);
+        tip(model.getObjectByName('near')!, tipAt(arena!, p.x, p.y ?? 0, p.z));
         scene.add(model);
         return { model, bouncedAt: -Infinity };
       });
@@ -3300,7 +3306,7 @@ export const game: ClientGame<State, Action> = {
       // And the chickens and their eggs, while there are any.
       if (moment.b.chickens.length > 0 || moment.b.eggs.length > 0) {
         chickens ??= createChickens(scene);
-        chickens.draw(moment.a, moment.b, moment.t, dt, time);
+        chickens.draw(moment.a, moment.b, moment.t, dt, time, (x, y, z) => (arena ? tipAt(arena, x, y, z) : [0, 0]));
       } else {
         chickens?.hide();
       }
@@ -3616,6 +3622,7 @@ export const game: ClientGame<State, Action> = {
           dropModels.set(id, model);
         }
         model.position.set(x, y + 1, z);
+        if (arena) tip(model.getObjectByName('ring')!, tipAt(arena, x, y, z));
         model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
       }
       for (const [id, model] of dropModels) {

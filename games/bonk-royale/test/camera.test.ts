@@ -181,6 +181,7 @@ function field(): Arena {
   const a = buildArena('suburbs', 1);
   a.boxes = [];
   a.trees = [];
+  a.hills = [];
   return a;
 }
 

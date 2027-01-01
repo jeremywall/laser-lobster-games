@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, groundAt, HALF, INLAND, isGentle, leanAt, ROOFS, SHORE, isFree, seeded, slopeAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
+import { layDashes, layLand } from './land.ts';
 import { has } from './quality.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -112,6 +113,8 @@ interface Part { positions: number[]; normals: number[]; colors: number[]; uvs: 
 
 /** Lifts every face drawn while it's set, for something standing on a hill. */
 let lift = 0;
+/** And leans every face drawn while it's set, for something lying along a gentle slope. */
+let leaning: Box | null = null;
 
 /** Collects flat faces into one mesh for each chunk, each face with its own color. */
 class Faces {
@@ -136,7 +139,7 @@ class Faces {
     let part = this.parts.get(key);
     if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [] }));
     for (const i of c.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) {
-      part.positions.push(c[i]![0]!, c[i]![1]! + lift, c[i]![2]!);
+      part.positions.push(c[i]![0]!, c[i]![1]! + lift + (leaning ? leanAt(leaning, c[i]![0]!, c[i]![2]!) : 0), c[i]![2]!);
       part.normals.push(normal.x, normal.y, normal.z);
       part.colors.push(this.color.r, this.color.g, this.color.b);
       part.uvs.push(...uv[i]!);
@@ -603,8 +606,14 @@ export function createWorld(arena: Arena, rung: number): World {
   };
   if (!arena.round) {
     ground.base.setColor(mood.ground);
-    ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
-    if (arena.hills.length > 0) {
+    const gentle = isGentle(arena);
+    // On a gentle map the sheet below is all there is out to the edge, so this only goes round the outside.
+    if (gentle) {
+      for (const [x0, x1, z0, z1] of [[-far, far, HALF, far], [-far, far, -far, -HALF], [HALF, far, -HALF, HALF], [-far, -HALF, -HALF, HALF]] as const) {
+        ground.base.top(x0, x1, -0.02, z0, z1, baseGrass ? 6 : 5);
+      }
+    } else ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
+    if (arena.hills.length > 0 && !gentle) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
       const tile = baseGrass ? 6 : 5;
       const map = groundSurface.base.map.clone();
@@ -626,27 +635,77 @@ export function createWorld(arena: Arena, rung: number): World {
   const STRIPS = { road: 0x5a5d62, sidewalk: 0xbdb8ad, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0xa8946f };
   const raise = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
-  for (const s of arena.strips) {
-    ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
+  const shades = arena.strips.map(() => 0.95 + random() * 0.1);
+  if (isGentle(arena)) drawLand();
+  else arena.strips.forEach((s, n) => {
+    ground[s.look].setColor(STRIPS[s.look], shades[n]);
     if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + 0.05, s.z0, s.z1, tile[s.look], height);
     else ground[s.look].top(s.x0, s.x1, raise[s.look], s.z0, s.z1, tile[s.look]);
-  }
-  // Dashes down the middle of the roads.
-  ground.paint.setColor(0xf2d24b);
-  for (const s of arena.strips) {
-    if (s.look !== 'road') continue;
-    const alongX = s.x1 - s.x0 > s.z1 - s.z0;
-    const mid = alongX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2;
-    for (let at = -HALF; at < HALF; at += 6) {
-      if (alongX) ground.paint.top(at, at + 3, 0.03, mid - 0.12, mid + 0.12);
-      else ground.paint.top(mid - 0.12, mid + 0.12, 0.03, at, at + 3);
+  });
+  /** The City's and the Suburbs' ground: one sheet over the gentle rises, in a mesh for each kind of ground in each chunk (see land.ts). */
+  function drawLand() {
+    const land = layLand(arena);
+    const { xs, zs, ys, on } = land;
+    interface Piece { at: number[]; normals: number[]; colors: number[]; uvs: number[]; faces: number[]; corners: Map<number, number> }
+    const pieces = new Map<string, { look: 'base' | Strip['look']; piece: Piece }>();
+    const tint = new THREE.Color();
+    const whole = { x0: -HALF, z1: HALF };
+    for (let i = 0; i < xs.length - 1; i++) {
+      for (let k = 0; k < zs.length - 1; k++) {
+        const n = on[i * (zs.length - 1) + k]!;
+        const s = arena.strips[n];
+        const kind = s?.look ?? 'base';
+        const key = `${kind}/${chunkOf((xs[i]! + xs[i + 1]!) / 2, (zs[k]! + zs[k + 1]!) / 2)}`;
+        let found = pieces.get(key);
+        if (!found) pieces.set(key, found = { look: kind, piece: { at: [], normals: [], colors: [], uvs: [], faces: [], corners: new Map() } });
+        const { piece } = found;
+        const size = kind === 'base' ? (baseGrass ? 6 : 5) : tile[kind];
+        // Squares of the same strip share their corners. Each strip has its own shade, and its texture starts in its own corner.
+        const corner = (di: number, dk: number) => {
+          const c = (i + di) * zs.length + k + dk;
+          const id = (n + 1) * ys.length + c;
+          let index = piece.corners.get(id);
+          if (index !== undefined) return index;
+          piece.corners.set(id, index = piece.at.length / 3);
+          const [x, z] = [xs[i + di]!, zs[k + dk]!];
+          piece.at.push(x, ys[c]!, z);
+          const [sx, sz] = slopeAt(arena, x, z);
+          const long = Math.hypot(sx, 1, sz);
+          piece.normals.push(-sx / long, 1 / long, -sz / long);
+          if (s) tint.set(STRIPS[s.look]).multiplyScalar(shades[n]!);
+          else tint.set(mood.ground);
+          piece.colors.push(tint.r, tint.g, tint.b);
+          const from = s ?? whole;
+          piece.uvs.push((x - from.x0) / size, (from.z1 - z) / size);
+          return index;
+        };
+        const [a, b, c, d] = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+        // Split the same way as sheetAt has it.
+        piece.faces.push(a, d, b, b, d, c);
+      }
     }
+    const materials = new Map<string, THREE.Material>();
+    for (const { look: kind, piece } of pieces.values()) {
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, values, size] of [['position', piece.at, 3], ['normal', piece.normals, 3], ['color', piece.colors, 3], ['uv', piece.uvs, 2]] as const) {
+        geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+      }
+      geometry.setIndex(piece.faces);
+      let material = materials.get(kind);
+      if (!material) materials.set(kind, material = surfaceMaterial(groundSurface[kind], 0.95));
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      addPart(mesh);
+    }
+    ground.paint.setColor(0xf2d24b);
+    for (const dash of layDashes(arena, land)) ground.paint.quad(dash);
   }
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
     for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind], 0.95))) {
       mesh.castShadow = false;
-      addPart(mesh);
+      // What's outside the map is always drawn, so the fog meets the sky the same way all round.
+      addPart(mesh, kind === 'base' ? Infinity : undefined);
     }
   }
   if (!ground.paint.empty) {
@@ -690,10 +749,41 @@ export function createWorld(arena: Arena, rung: number): World {
     const y = b.y ?? 0;
     const lists = [rocks, logs, smooth, tires];
     const before = lists.map((list) => list.length);
-    lift = y;
-    drawBox(y ? { ...b, h: b.h - y } : b);
+    // On a foundation, its walls start at the top of that.
+    const base = b.floor ?? y;
+    lift = base;
+    leaning = b.lean ? b : null;
+    drawBox(base ? { ...b, h: b.h - base } : b);
+    if (b.floor !== undefined) drawFoundation(b, b.floor - y);
     lift = 0;
-    if (y) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.translate(0, y, 0)));
+    leaning = null;
+    if (!base && !b.lean) continue;
+    // The same lift, and the same lean, for the round parts.
+    const [sx, sz] = b.lean ?? [0, 0];
+    const [mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+    const shift = new THREE.Matrix4().set(1, 0, 0, 0, sx, 1, sz, base - sx * mx - sz * mz, 0, 0, 1, 0, 0, 0, 0, 1);
+    lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.applyMatrix4(shift)));
+  }
+  /**
+   * The stone under something level on a slope, `deep` from its floor down to the lowest ground round
+   * it. It's as wide as the walls, as that's what stops you and your shots. A house gets
+   * steps at its doors wherever they're up off the ground.
+   */
+  function drawFoundation(b: Box, deep: number) {
+    const { x0, x1, z0, z1, floor = 0 } = b;
+    plain.setColor(b.look === 'house' ? 0xa39a8c : b.look === 'fountain' ? 0xbdb6a8 : 0x8b8880, 0.96 + (b.tint % 5) * 0.02);
+    // A little further down than the ground, so there's never a crack under it.
+    plain.sides(x0, x1, -deep - 0.3, 0, z0, z1);
+    if (b.look !== 'house') return;
+    const mx = (x0 + x1) / 2;
+    for (const [z, out] of [[z0, -1], [z1, 1]] as const) {
+      const gap = floor - Math.min(height(mx - 0.8, z), height(mx + 0.8, z));
+      for (let i = 0, from = 0; from < gap && gap > 0.08; i++, from += 0.18) {
+        plain.setColor(i % 2 ? 0xc9c1b2 : 0xb5ad9e);
+        const poke = 0.06 + i * 0.015;
+        plain.box(mx - 0.75, mx + 0.75, -Math.min(gap + 0.1, from + 0.18), -from, out > 0 ? z : z - poke, out > 0 ? z + poke : z);
+      }
+    }
   }
   function drawBox(b: Box) {
     const { x0, x1, z0, z1, h } = b;

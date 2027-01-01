@@ -2235,7 +2235,7 @@ export class Match {
     pigeonLoot(this.random).forEach((kind, i, all) => {
       const a = (i / all.length) * Math.PI * 2;
       const spot = nearestFree(this.arena!, g.loot.x + Math.sin(a) * 1.6, g.loot.z + Math.cos(a) * 1.6, 0.6);
-      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
+      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: groundAt(this.arena!, spot.x, spot.z), z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
     });
   }
 
