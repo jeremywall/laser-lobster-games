@@ -50,7 +50,7 @@ export const manifest: GameManifest = {
       ],
     },
   ],
-  // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
+  // Beta only: the host can turn the storm off and force the rare events. Read in server.ts; see testPicks in match.ts.
   // Map comes first: the events that only happen on one map stay hidden until that map is picked.
   testOptions: [
     {
@@ -62,6 +62,14 @@ export const manifest: GameManifest = {
         { value: 'island', label: 'Island' },
         { value: 'suburbs', label: 'Suburbs' },
         { value: 'forest', label: 'Forest' },
+      ],
+    },
+    {
+      key: 'storm',
+      label: 'Storm',
+      choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'off', label: 'Off, and no time limit' },
       ],
     },
     {

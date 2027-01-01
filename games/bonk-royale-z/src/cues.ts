@@ -361,5 +361,7 @@ export const honkAt = (distance: number) => 0.7 * Math.max(0, 1 - distance / HON
 /** Whether someone is out in the disco storm, healing (and dancing), in this update. */
 export function dancing(state: State, p: { x: number; z: number }): boolean {
   const zone = state.zone;
+  // With the storm off there's no outside: it heals everyone.
+  if (state.stormOff) return !!state.disco;
   return !!state.disco && !!zone && Math.hypot(p.x - zone.x, p.z - zone.z) > zone.r;
 }

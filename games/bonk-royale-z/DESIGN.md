@@ -1640,12 +1640,13 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 
 Map comes first. The events that only happen on some maps (Sasquatch, Nightfall, Mushrooms, Giant pigeon,
 Pirate ship, Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
-with Normal vote only Map, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
+with Normal vote only Map, Storm, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
 | Option | Choices | What it does |
 |---|---|---|
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| Storm | Normal (default), Off, and no time limit | Off turns off the storm and the 360 s limit, on any map, so a match goes on as long as you want to test (see "With the storm off"). |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
 | Nightfall | Random (default), Never, Always | Always starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
@@ -1657,13 +1658,29 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
 | Zoo animals | Random (default), Never, Always | Always lets them out `TEST_SOON` (10 s) into the fight, only shown with the Suburbs or the City as the map. Never keeps them away. |
 | Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
-| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
+| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. With the storm off it lasts as long (95 s, `DISCO_LASTS`) and heals everyone. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
 - **Everything else** plays normally: damage, the zone, bots and who wins.
 - **A forced game** shows a small orange "🧪 test" note under the HUD's status, for everyone,
   so it isn't mistaken for a normal game (`test` in the state).
+
+### With the storm off
+
+With **Storm** set to Off, and no time limit (`stormOff` in `match.ts`):
+
+- **No storm:** there's no safe circle, so nobody is hurt by it anywhere, corners and sea included. Its wall, its edge on the little map,
+  its timer, its warnings and "Stay inside the zone" are gone, and a small "Storm off" label shows where the timer goes.
+- **No time limit:** the 360 s (`GAME_SECONDS`) don't end it either.
+- **When it ends:** when every real person is out, however many bots are left. Being the last one (or the last team) standing
+  doesn't end it, so you can look around once the bots are gone. Someone knocked down with a teammate standing, even a bot, is still in.
+  Bots left standing at the end win as they would if time ran out. The host can end it sooner with the **End game** button, as in any game.
+- **Events** come as their own options say, at most once each, and pick their places from the whole map.
+- **A disco storm** is everywhere: it heals everyone, wherever they are, and everyone dances. Its mirror ball hangs over the middle of the map, and the
+  whole little map cycles through the rainbow. Forced, it lasts 95 s (`DISCO_LASTS` in `disco.ts`); one that comes by chance keeps its usual times.
+- **Bots** have nowhere to run to. They fight and grab gear as always, and with nothing better to do they walk or drive to a spot
+  anywhere on the map, corners and all, with time to get there.
 
 ## Controls
 
@@ -2494,6 +2511,8 @@ which is dropped last, to the top, which is dropped first:
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
+| `match.ts` | `WHOLE_MAP` | a circle of 430 round the middle: the "zone" with the storm off, wide enough that places picked in the middle 0.6 of it still reach the corners |
+| `disco.ts` | `DISCO_LASTS` | 95 s: a forced disco storm with the storm off, the same as the rest of the 1st zone stage |
 | `ride.ts` | `RIDE_SECONDS` / `RIDE_BOARD` / `RIDE_LEAVES` | 15 / 1 / 8 s |
 | `ride.ts` | `RIDE_HEIGHT` / `RIDE_REACH` / `RIDE_DRIFT` | 70 up / sets off and ends 180 from the middle / passes within 45 of it |
 | `ride.ts` | `SEAT_WIDE` / `SEAT_GAP` | 1.5 across / 1.75 front to back |
@@ -2736,6 +2755,8 @@ which is dropped last, to the top, which is dropped first:
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
   are applied after the normal random rolls, so the defaults change nothing.
+- **The storm off:** `zone()` gives everything on the server that asks a circle bigger than the map (`WHOLE_MAP`), so nowhere is outside it and events
+  pick from all of it. The state says `stormOff`, with no `zone` for browsers to draw, and its `clock` stops at 0.
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
@@ -3770,6 +3791,8 @@ no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landin
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
+  with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 6.4 KB in the 5th minute and 7.8 KB in the 60th (the rest is burnt marks, at most 60, and broken trees and small things), and about 310 things on the map both times.
 - **Motion capture** (#526, #527, #528) has tests (see "Motion capture"), and was looked at as still frames in a headless browser. The real client ran a whole round with bots in the City at Low, with a disco storm and
   through to the winner, without an error, at 2 to 5 frames a second. Nobody has watched it move: "What to look at when judging it" there says what to check. Known so far: the feet slide a little for the first few steps, and as someone starts or stops
   dancing, as they blend. Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
