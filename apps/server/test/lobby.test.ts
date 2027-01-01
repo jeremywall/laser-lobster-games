@@ -3,11 +3,13 @@ import { beforeEach, mock, test } from 'node:test';
 import type { GameContext, ServerGame } from '@lobster/game-sdk';
 import { cleanCode, cleanName, COLORS, parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage, LobbySnapshot } from '@lobster/protocol';
+import { game as bonkRoyale } from '@lobster/bonk-royale/server';
+import { game as bonkRoyaleZ } from '@lobster/bonk-royale-z/server';
 import { game as bubbleZap } from '@lobster/bubble-zap/server';
 import { game as inputTest } from '@lobster/input-test/server';
 import { Hub } from '../src/hub.ts';
 import type { Session } from '../src/hub.ts';
-import { HOST_GRACE_MS, LEAVE_GRACE_MS } from '../src/lobby.ts';
+import { HOST_GRACE_MS, LEAVE_GRACE_MS, pickTestOptions } from '../src/lobby.ts';
 
 /** A game that shows each player a secret, and breaks when told to. */
 let ctx: GameContext;
@@ -471,4 +473,12 @@ test('game options from a browser are checked', () => {
   const start = (options: unknown) => parseClientMessage(JSON.stringify({ type: 'start', gameId: 'x', options }));
   assert.deepEqual(start({ size: 'big', bad: 3 }), { type: 'start', gameId: 'x', options: { size: 'big' } });
   assert.deepEqual(start(['big']), { type: 'start', gameId: 'x', options: {} });
+});
+
+test('the storm in Bonk Royale and Bonk Royale Z can only be turned off with test tools on', () => {
+  for (const { manifest } of [bonkRoyale, bonkRoyaleZ]) {
+    assert.deepEqual(pickTestOptions(manifest, { storm: 'off' }, false), {}, manifest.id);
+    assert.deepEqual(pickTestOptions(manifest, { storm: 'off' }, true), { storm: 'off' }, manifest.id);
+    assert.deepEqual(pickTestOptions(manifest, { storm: 'normal' }, true), {}, manifest.id);
+  }
 });

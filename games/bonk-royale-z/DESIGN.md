@@ -11,14 +11,17 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
   hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
   creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
-- **Only the looks change, with one exception.** The rules, weapons, bots, controls and sounds stay as they
-  were copied, and what you see is still what you hit. The exception is the **big hills** on the Island and in the
-  Forest (issue #539, version 1.7.0): a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
-  "Big hills". At Medium and High those hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
+- **Only the looks change, apart from the land and what rockets do to it.** The rules, weapons, bots, controls and sounds stay as they
+  were copied, and what you see is still what you hit. The **big hills** on the Island and in the
+  Forest (issue #539, version 1.7.0) are a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
+  "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
 - **The trees are fractal** (issue #541, version 1.9.0): grown by rules that repeat themselves, down to the twigs and leaves. See "Fractal trees". That's only a look too.
 - **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0), then every other
   way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
   See "Motion capture". Speeds, hits and timing are the same as before.
+- **Rockets mark the map** (issue #569, version 1.14.0): burnt marks that stay until the match is over, and flying bits. See "Scorch marks". They're only a look too.
+- **Rockets destroy trees and smaller things** (issue #570, version 1.15.0), which does change the game: cover can go. See "What rockets destroy".
+- **Rockets damage buildings** (issue #571, version 1.17.0): cracks, broken windows, rubble and smoke, but they never fall. See "Damaged buildings". That's only a look.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -177,7 +180,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
-- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
+- **Hills:** the Island and the Forest have hills, and the City and the Suburbs have low rises instead (see "Rises"). Each map
   gets its own from its seed, like everything else, and everything else stands on them (`Hill` and `groundAt` in
   `arena.ts`). The Island has 9 and the Forest 16 (`HILLS`), of which 3 and 5 are big ones (see "Big hills"). The rest are
   round and smooth, highest in the middle and easing off to nothing at the edge: 26–50 units across their radius on
@@ -185,17 +188,42 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   at most about 16 degrees. All of them keep 8 inside the Island's grass, so the sand and beach stay flat, and 12 from
   the Forest's edge, so the low wall round it stays on flat ground. They can run into each other but never pile up into one mountain
   (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
-  within 0.8 of level (or half their height, for low things) (`BOX_TILT`). Rocks, crates and logs stand on its lowest
-  point; huts and cabins have a foundation (below). Trees, pickups and pads sit on the ground where they are, and pads only go on ground
+  within 0.8 of level (or half their height, for low things) (`BOX_TILT`). Rocks, crates and logs
+  lean to lie along it, and huts and cabins have a foundation (both below). Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
-- **Foundations:** a hut or a cabin on a slope stands level on a foundation, of stone blocks under a cabin and upright boards
-  under a hut (`FOUNDATION` in `world.ts`). Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
+- **One rule for everything on the ground** (`ground.ts`), on all four maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
+  through it, so a new map, or hills on a map that had none, need nothing more. It's also tested with made-up hills in the City and the Suburbs, much steeper than their rises.
+
+  | How it stands | What does |
+  | --- | --- |
+  | **Leans** with the slope, its whole foot on the ground | crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
+  | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, and fountains, as their water's level |
+  | Goes **along** the ground, with its posts upright | fences, hedges, and the low wall round a square map |
+  | Lies **draped** over the ground as it's drawn | roads and the paint on them, sidewalks, lawns, clearings, target circles, the burnt marks rockets leave, and the fireflies' glow |
+  | Stands **upright**, its foot down to the lowest ground round it | trees, palms, grass, and eggs |
+
+- **On a road, a sidewalk or a lawn** things stand on what's drawn there. Each is drawn a hair over the plain ground so it shows (`RAISE` in `arena.ts`: sidewalks 0.04, roads 0.02, lawns 0.005), and bare ground and sand 0.02
+  under it. Since 1.12.3 whatever's on them is drawn that much higher or lower too, people and vehicles included, and something across a curb stands on the lower side. Before, things sank up to 0.04 into a sidewalk and floated 0.02 over sand, and
+  a ring in one of the Forest's clearings was under the grass. Only the drawing moves: what's solid is where it was.
+- **Fences and hedges** on a slope follow it in steps of at most 2.5, each sloping from one to the next with its pickets upright. They go down to the lowest ground across them, and further where it dips between two steps, so there's never a gap.
+  What's solid is the same shape (`Box.run`), to shots, for cover, and to hop over or walk along.
+- **Things lie along the slope** (`lean.ts`): a crate, a log or a rock leans as the ground under it does on the whole, along its length and across it, so its whole foot is on the
+  ground and no side is buried deeper than the other. Where the ground bends under it, it sinks in just far enough that no part of its foot is off the ground, and a little
+  more on a crest, which the ground's mesh cuts the top off at Low. That's mostly under 0.07. On the 8 seeds of each map tried, about 1 in 20 is more than 0.15 deep somewhere, and the most is about 0.5, on a sharp crest.
+  Rocks sit a little way into the ground, as they do on the flat, but evenly all round. What's solid leans with it: shots, cover, walking into one and standing on
+  it all go by the leaning shape (`Box.lean`), so the side that leans out keeps you further off and the top slants. You walk up and down a slanted top like a roof.
+  A rock is a round stone and what's solid of it is still a box, as on flat ground. Loot boxes, bounce pads, bushes, trash cans, magic mushrooms and the pirates' chest lean too, and so do the rings under pickups and anything
+  dropped, which also lie along a leaning top or a roof. Beams of light still go straight up. Trees stay upright, with their trunks down to the lowest ground round them. Everything's in the same place as before 1.12.2, and on
+  flat ground nothing changed. `stills/slopes.jpg` shows a crate, a log, a rock and a loot box before and after, at Low and High.
+- **Foundations:** a building on a slope stands level on a foundation, of upright boards under a hut and stone blocks under anything else (`FOUNDATION` in `world.ts`).
+  That was huts and cabins until 1.12.3, and now it's the lighthouse too, and the City's and the Suburbs' buildings, sheds and fountains on their rises. Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
   their doors are never buried, and the foundation goes 0.3 down into the ground all the way round (`FOOT_DEEP`), so there's never a gap under it. The walls, the roof and
   anyone on it are that much higher up than before 1.12.1: by about 1 at most on the 8 seeds of each map tried. The foundation is as solid as the walls (`Box.foot`), to shots and to people. On flat ground there
   isn't one, and about three in four huts and cabins are on flat ground. At Medium and High the doorstep stands on the ground, so on the downhill side it's below the door. Nobody goes in, so
-  there are no steps up. `stills/ground.jpg` shows a hut and a cabin before and after, and a target circle.
+  there are no steps up. The steps that are part of a house, a shop or the lighthouse stay at the door, with a block of stone under them down to the ground. `stills/ground.jpg` shows a hut and a cabin before and after, and a target circle. `stills/standing.jpg`
+  shows things on all four maps before and after 1.12.3, and the City and the Suburbs on made-up hills.
 - **Target circles** (a cannonball's, a tentacle's slam's and an egg's) lie along the ground, over every fold of it. See "The pirate ship".
 - **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
@@ -221,6 +249,24 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
   "Bounce pads" below.
 
+### Rises
+
+The City and the Suburbs go gently up and down, so you notice a street climbing or dipping, not a hill (`RISES` in `arena.ts`). They were flat until 1.13.0.
+`stills/rises.jpg` shows a street on each before and after.
+
+- **How big:** up to 8 on a map (7 or 8 on most), 60–110 across their radius and 1.5–4 high, in the same round shape as the Island's ordinary hills. Nowhere is steeper than 0.06
+  (`RISE_STEEP`, about 3.5 degrees), even where two overlap: one that would make it steeper goes somewhere else. About half of each map is still just about level.
+- **Different every game,** from the map's seed, with their own random numbers. The first is always at least 80 across its radius and 2.8 high, where a street goes near enough its top to climb at least 2 (`MAIN_RISE`).
+- **Flat at the edge:** the last 12 units (`RISE_EDGE`) are level, so the wall round the map and the land past it are where they were.
+- **Nothing moved:** everything is where it was on the flat map from the same seed, only higher or lower. Nothing keeps off a rise for being too steep: bounce pads lean with it
+  (`PAD_TILT_RISE`), and the loot boxes don't have to be shared out between the quarters of the map, as they do where level ground is patchy.
+- **Everything stands on them** by the one rule below. Buildings have a stone foundation: on the low side it's up to about 2 high under the biggest office blocks and 1 under a house.
+- **Walking and sprinting** are just as fast as on the flat. Slides go further down a street and not as far up it, as on any hill: down the steepest stretches, up to about three times as far as on the flat.
+- **Driving** feels as it did: a vehicle feels only a quarter of a rise's slope (`RISE_FELT`), so none is more than about 4% faster or slower than on the flat, except the shopping cart, which is up to
+  about 10% faster downhill. Counting all of it, the shopping cart would be over 40% faster. Hills on the Island and in the Forest are felt as before.
+- **The minimap** doesn't show them: they're too low to be worth finding.
+- **The giant pigeon** picks from the same roofs as before (`PIGEON_ROOFS` counts from the foot of a building's walls).
+
 ### Big hills
 
 Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hills.jpg` shows both maps before and after.
@@ -241,7 +287,7 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
   the way up away from the gullies.
 - **Looks:** the steep sides are bare earth, ridges are lighter and gullies darker (`HILL_LOOK` in `world.ts`), so the shape reads from far off. High up
   a hill never fades into the fog completely (a tenth of it always shows), so its outline is there from right across the map, even in the Forest's fog.
-  On the minimap, higher ground is lighter.
+  On the minimap, higher ground is lighter (not on the City's and the Suburbs' rises).
 - **Rough ground:** at Medium and High roots, stones and mossy clumps stand up out of the Forest's big hills, and slabs of cracked rock, clumps of grass and
   loose stones out of the Island's, up close and against the sky. `stills/bumps.jpg` shows them before and after. It's only a look: the ground you walk on and that stops shots
   hasn't changed, and what you see is never more than 0.2 from it (`BUMP`), and mostly within 0.1. It fades out at a big hill's foot and round huts, cabins, rocks, trees, bushes, pads, pickups,
@@ -473,6 +519,66 @@ gun has is under "Ammo and reloading" below.
 - **Your own rockets** never hurt you.
 - **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
 
+### Scorch marks
+
+A rocket leaves a dark burnt mark where it goes off. It's only a look: there are no real craters, and bots take no notice. (What a rocket breaks is next.)
+`stills/scorches.jpg` shows marks on slopes, walls, roofs and a rock, and bits flying, at Low and High.
+
+- **On the ground** it's painted to look like a shallow dip, about 4 across: a dark middle, a side in the sun and a side in the shade, a low broken rim of thrown-up dirt, and a ragged edge. It follows the slope.
+- **On anything else solid** it's a flat burst of soot about 3 across, or 2 round a tree's trunk or a log: walls, roofs, rocks, crates, parked cars, fences, hedges, benches and the lighthouse. It's cut off at the edge of a
+  wall, and at the ground.
+- **Where:** on whatever's nearest, if that's within 0.95 (`SCORCH_NEAR`). So a rocket that goes off in the air, or on someone's chest out in the open, leaves none, and one at their feet or beside a wall does.
+- **None** on the sea, the water in a fountain, vehicles you can drive, people or creatures. The pirates' cannonballs and the chickens' eggs leave none either, only rockets.
+- **Everyone sees the same marks** in the same places, and so does someone who rejoins. They stay until the match is over, and the next one starts clean.
+- **How many:** the newest 12 at Low, 30 at Medium and 60 at High. Past that the oldest fades out over 1.5 s.
+- **When something's destroyed** its marks go with it, and a mark on a tree that's left leaning leans too.
+- **Flying bits** of what was hit fly out, fall, land and fade within 2 s: dirt and turf off grass, sand, stone off roads, rocks and office blocks, wood, leaves off hedges (and with the wood off trees), and bits of metal off parked cars. There are
+  10 a rocket at Low, 20 at Medium and 32 at High. Each browser throws its own.
+
+### What rockets destroy
+
+A rocket breaks the trees and smaller things its blast gets to, and they're gone for the rest of the match. The rules are in `smash.ts`.
+`stills/rubble.jpg` shows a clump of trees and a back yard before and after, at Low and High.
+
+| Thing | Rockets it takes |
+|---|---|
+| Crates, fences, hedges, benches, trash cans, bushes, and lawn gnomes that are just for show | 1 |
+| Sheds, logs, and trees smaller than 1.2 (`BIG_TREE`; they come from 0.9 to 1.5) | 1 |
+| Bigger trees | 2: the first leaves it scorched and leaning |
+| Rocks, fountains, parked cars, the lighthouse, and every building, house, hut and cabin | never |
+
+- **Within the blast:** some of it has to be within 5.5 units, with nothing solid between, just as for people. Whatever breaks still shields what was behind it from that same rocket. A fence or a hedge goes all at once.
+- **Only the rocket launcher.** Other guns, the pirates' cannonballs, eggs and events break nothing.
+- **Trees** fall over away from the blast in about a second, or until they catch on a wall, then break up into wood and leaves and leave a low stump. They stop shots and people no longer from the moment the rocket lands. The stump, the falling tree and all the
+  flying pieces are only for show: nobody bumps into them, and they hurt nobody.
+- **A leaning tree** still stops shots and people where its trunk stood upright, which at the top of the trunk is about half a unit from where it's drawn, or up to one on a palm. Its flat top moves with the leaves, so you stand where you see it.
+- **Once it's gone it's gone for everything:** walking, driving, shots, sight, cover, bots, the camera and the minimap.
+- **Anyone standing on it falls,** unhurt. Anything dropped on top falls to the ground too, and so do parked vehicles and eggs.
+- **Disguises:** someone who's turned into a crate, a tree, a bush, a trash can or a gnome isn't a real one. They take the rocket's damage and come out of it.
+- **Gnomes:** one that's been blown up never wakes in an uprising. One that came alive is shot like before, and once it's frozen again a rocket pops it. Neither counts for the award.
+- **Pieces** fly out of it and land, then shrink away within 3 s. Each small thing makes 5 at Low, 10 at Medium and 16 at High, and a tree or a shed 10, 20 and 32. Each browser throws its own.
+- **Everything's back** at the start of the next match.
+
+### Damaged buildings
+
+Buildings, houses, huts and cabins show what rockets have done to them, but they never fall. The rules are in `cracks.ts`.
+`stills/cracks.jpg` shows each look on each kind, at Low and High.
+
+| Rockets | Look |
+|---|---|
+| 0 or 1 | whole |
+| 2 to 4 (`DAMAGED`) | damaged: cracks, broken windows and missing bits of trim |
+| 5 or more (`WRECKED`) | badly damaged: bigger cracks, scorched walls, rubble round its foot and a thin trail of smoke |
+
+- **What counts:** a rocket that goes off within 1.5 of its walls, roof or foundation (`HIT_NEAR`), whoever fired it. Only rockets: other guns, cannonballs, eggs and events do nothing. After five, more only leave scorch marks.
+- **Where it shows:** round where each rocket hit, going round corners, over the eaves and down the foundation to the ground. So one end of a big office block can be a mess while the rest is fine, and a third or fourth rocket somewhere else cracks that part too.
+- **It's as solid as ever:** its shape for walking, shots, cover and landing on never changes, and bots take no notice. Where something's broken away you see bricks or boards behind it, and broken windows are boarded up, so nothing looks like a way in or something to shoot through.
+- **Missing trim:** an office block loses window frames, ledge blocks, coping stones and drainpipes. The others lose bits of whatever's there: gutters, shutters, logs, thatch. A hut has blinds and no glass, so no windows break.
+- **Rubble** is no higher than 0.34, follows the slope, and is only for show: nobody bumps into it.
+- **Everyone sees the same,** and so does someone who rejoins. It's all whole again next match.
+- **At Low** there are only the cracks and scorching, with 6 pieces of rubble for each building. Medium has 16 and up to 4 trails of smoke at once, the nearest to you, and High 28 and 8.
+- **The lighthouse,** sheds and everything else never look damaged this way. (A shed breaks.)
+
 ### The bubble gun
 
 It hardly hurts, but it gets people out of your way, and out in the open. The rules and numbers are in
@@ -529,7 +635,8 @@ Something to find that turns you into a thing from the map, that looks just like
   pull toward it, and a shot that hits it sparks like a shot at a wall; only the hit marker and the damage say otherwise. The puff can be heard within 20 units (`DISGUISE_EARSHOT`).
 - **The hit area is the thing's,** not yours (`bitsOf`): a gnome and a trash can are small, a crate is a square block, and a tree is its trunk and its branches, so it's easy to hit.
   Rocket blasts are measured to the nearest bit of it.
-- **It stands like the real ones:** crates square to the map, trees turned the way a tree there would be, and on a slope, down to the lowest ground under it (`propFor`).
+- **It stands like the real ones** (`propFor`): crates square to the map, and trees turned the way a tree there would be. On a slope a crate, a bush, a trash can or a gnome leans exactly as a real one there would, for shots as well as to look at,
+  and a tree goes down to the lowest ground under it. Up on a roof or a leaning rock, they lean with that.
 - **Your own view** goes to 3rd person, further out than usual, even if you play in 1st: right behind something small, and up over the top of a tree, so the others round it aren't in the way
   (`DISGUISE_LOOKS`). The sniper's scope is off. The crosshair still shows where your shot will go.
 - **In disguise** you don't pick anything up or eat mushrooms. The zone still hurts you, and doesn't give you away until it knocks you out. Everyone comes out when the fight ends.
@@ -1463,7 +1570,7 @@ game as the sasquatch and any of the any-map surprises.
     the Forest from its seed (`FIREFLY_CLUSTERS`, `FIREFLIES_EACH`), 0.5–3 up, each blinking on
     its own and wandering a couple of units round its cluster. They're soft yellow-green points
     and fade out between 60 and 110 units away (`FIREFLY_FADE`). Under each cluster a soft
-    yellow-green glow lies on the ground, tilted to the hill, out to 70 units from you
+    yellow-green glow lies on the ground, over every fold of it, out to 70 units from you
     (`POOL_RANGE`). None of it is a real light. **At Low** the glow on the ground is left out;
     the fireflies and the night stay.
   - **People** get a faint glow round them, a soft sprite in a pale tint of their color:
@@ -1554,12 +1661,13 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 
 Map comes first. The events that only happen on some maps (Sasquatch, Nightfall, Mushrooms, Giant pigeon,
 Pirate ship, Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
-with Normal vote only Map, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
+with Normal vote only Map, Storm, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
 | Option | Choices | What it does |
 |---|---|---|
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| Storm | Normal (default), Off, and no time limit | Off turns off the storm and the 360 s limit, on any map, so a match goes on as long as you want to test (see "With the storm off"). |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
 | Nightfall | Random (default), Never, Always | Always starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
@@ -1571,13 +1679,29 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
 | Zoo animals | Random (default), Never, Always | Always lets them out `TEST_SOON` (10 s) into the fight, only shown with the Suburbs or the City as the map. Never keeps them away. |
 | Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
-| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
+| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. With the storm off it lasts as long (95 s, `DISCO_LASTS`) and heals everyone. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
 - **Everything else** plays normally: damage, the zone, bots and who wins.
 - **A forced game** shows a small orange "🧪 test" note under the HUD's status, for everyone,
   so it isn't mistaken for a normal game (`test` in the state).
+
+### With the storm off
+
+With **Storm** set to Off, and no time limit (`stormOff` in `match.ts`):
+
+- **No storm:** there's no safe circle, so nobody is hurt by it anywhere, corners and sea included. Its wall, its edge on the little map,
+  its timer, its warnings and "Stay inside the zone" are gone, and a small "Storm off" label shows where the timer goes.
+- **No time limit:** the 360 s (`GAME_SECONDS`) don't end it either.
+- **When it ends:** when every real person is out, however many bots are left. Being the last one (or the last team) standing
+  doesn't end it, so you can look around once the bots are gone. Someone knocked down with a teammate standing, even a bot, is still in.
+  Bots left standing at the end win as they would if time ran out. The host can end it sooner with the **End game** button, as in any game.
+- **Events** come as their own options say, at most once each, and pick their places from the whole map.
+- **A disco storm** is everywhere: it heals everyone, wherever they are, and everyone dances. Its mirror ball hangs over the middle of the map, and the
+  whole little map cycles through the rainbow. Forced, it lasts 95 s (`DISCO_LASTS` in `disco.ts`); one that comes by chance keeps its usual times.
+- **Bots** have nowhere to run to. They fight and grab gear as always, and with nothing better to do they walk or drive to a spot
+  anywhere on the map, corners and all, with time to get there.
 
 ## Controls
 
@@ -1973,6 +2097,7 @@ the next to work out what happened:
 - the bubble gun: a round, rising bloop as a bubble lets go (yours as you fire, or a quieter one within 70 units), a deep, wobbly bwoooop that climbs as one
   catches you, someone you fired at, or anyone within 70 units, a big, loud, wet pop with droplets pattering after it as that bursts, and a little pop as one that caught
   nobody bursts within 30 units (`FIZZLE_EARSHOT`)
+- something a rocket destroyed within 70 units: a crack and a clatter of pieces, or for a tree a creak, a swish of leaves and a thud as it lands (played by your browser as it takes them off the map, not from `cues.ts`)
 - vehicles: a door and an engine coughing into life as you get in, and a door as you get out; a big silly boing with a slide whistle as one launches someone, you, by you or near you; a
   crunch and a hubcap rolling away for a hard crash near you; and a splutter and a long sagging puff as one breaks down. Horns are heard up to 90 units away
   (`HONK_EARSHOT`): the go-kart goes meep-meep, the golf cart boops, the car goes ba-doo, the tricycle rings its bell, the bathtub quacks and the shopping cart beeps like a checkout. Yours honks as you press it
@@ -2137,6 +2262,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 - **Shots:** leaves still don't stop bullets (`rayHit` only knows trunks), so someone up a tree
   can be seen (`canSee`) and shot as usual, and can shoot back.
 - **The tsunami** doesn't reach a tree top: it's well above the water.
+- **Rockets** can bring a tree down, and whoever's up it. See "What rockets destroy".
 
 ## Quality levels
 
@@ -2355,7 +2481,10 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
-| `arena.ts` | `HILLS` (how many / big ones / the others' radius) | Island 9 / 3 / 26–50, Forest 16 / 5 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILLS` (how many / big ones / the others' radius) | Island 9 / 3 / 26–50, Forest 16 / 5 / 26–58; the City and the Suburbs have `RISES` |
+| `arena.ts` | `RISES` (how many / radius / how high) / `RISE_STEEP` | City and Suburbs up to 8 / 60–110 / 1.5–4 / never steeper than 0.06 |
+| `arena.ts` | `MAIN_RISE` / `RISE_APART` / `RISE_EDGE` | the first is at least 80 in radius and 2.8 high, and a street climbs 2 on it / middles at least 0.45 of their radii added together apart / 12 inside the map's edge |
+| `arena.ts` | `RISE_FELT` / `PAD_TILT` / `PAD_TILT_RISE` | vehicles feel a quarter of a rise's slope / a pad's ground is within 0.2 of level on a map with hills, and 0.4 on one with rises |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
 | `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
 | `arena.ts` | `BIG_APART` / `BIG_CLEARING` | big hills' middles at least 0.8 of their radii added together apart / 16 clear in the middle of the Forest |
@@ -2373,9 +2502,32 @@ which is dropped last, to the top, which is dropped first:
 | `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
 | `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
-| `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a hut or cabin stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
+| `arena.ts` | `LEDGE` | you step up 0.3 by yourself, which is more than any leaning top rises in a step |
+| `arena.ts` | `RAISE` / `BARE` / `CROSSING` | drawn over the plain ground: lawns 0.005, sand and paths 0.01, roads 0.02, sidewalks 0.04 / which is itself 0.02 under 0 where it's flat, sand on the beach too / where two roads cross, one is 0.004 higher |
+| `ground.ts` | `STANDS` | how each kind of thing stands, how big its foot is, and how much higher one side of its ground can be: 2.5 for office buildings, 1.5 for houses, 0.8 for fountains, 3 for fences, 1.2 for hedges, and `BOX_TILT` for the rest |
+| `lean.ts` | `RUN_STEP` | a fence or a hedge follows the ground in steps of at most 2.5 |
+| `world.ts` | `GROUND_CELL` / `RISE_CELL` / `PAINT_RAISE` / `EDGE_DEEP` | the Forest's ground has corners every 2 units / the City's and the Suburbs' every 2.5 / paint is 0.016 over its road / the low wall round the map goes 0.05 into the ground |
+| `world.ts` | `LAP` / `NUDGE` | on a rise, the ground under a road or a lawn isn't drawn, except 0.05 in from its edges / how many of the depth buffer's steps each layer is nudged, so none flickers through another |
+| `lean.ts` | `LOOK` / `PRESSED` / `MESH` | the ground's looked at every 0.3 under something / everything leaning is pressed 0.02 into it / and as deep as a crest 1.1 out either way could be cut off |
+| `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a building stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
 | `world.ts` | `FOUNDATION` | a cabin's stones 0.62 by 0.3, a hut's boards 0.42 wide / 0.2 and 0.16 out past the walls |
 | `models.ts` | `MARKER_CELL` / `MARKER_LIFT` | a target circle's corners are 0.28 apart / it lies 0.06 clear of the ground |
+| `scorch.ts` | `SCORCH_NEAR` / `SCORCH_MOST` / `SCORCH_SIZE` | a rocket marks what's within 0.95 / the server keeps the newest 60 marks / how far one reaches from its middle: 2.1 on the ground, 1.6 on flat things, 1.1 round a trunk or a log |
+| `scorch.ts` | `LIFT` / `ROUGH` / `MADE_OF` | a mark is 0.03 over the ground as it's drawn / stones and roots up to 0.15 over it don't show through / what flies off each kind of thing, and how far what's drawn on it stands out |
+| `scorches.ts` | `SCORCHES_AT` / `SCORCH_FADE` / `SCORCH_FADING` | 12 marks at Low, 30 at Medium, 60 at High / the oldest fades over 1.5 s / at most 4 fading at once on top of those |
+| `scorches.ts` | `SCORCH_CELLS` / `SCORCH_PIXELS` / `NEARER` | 6 squares across at Low, 8 above, where a mark bends / each picture is 64 pixels at Low, 128 above / a mark's drawn 0.002 nearer for each unit it's off |
+| `scorches.ts` | `BITS_AT` / `BITS_MOST` / `BITS` / `BIT_LASTS` | 10, 20 and 32 bits a rocket / 128 at once / each kind's colors, shape, size and how fast it falls / 1.1–1.9 s |
+| `smash.ts` | `ROCKETS` / `BIG_TREE` / `TREE_LEAN` | how many rockets each kind of thing takes (see "What rockets destroy") / trees of 1.2 and up take two / after the first, one leans 0.13 across for each unit up |
+| `rubble.ts` | `PIECES_AT` / `PIECES_MOST` / `PIECE_LASTS` / `STUFF` | 5, 10 and 16 pieces from something small, 10, 20 and 32 from a tree or a shed / 360 at once / 1.6–2.7 s / each kind's colors, size and how fast it falls |
+| `rubble.ts` | `FALL_SECONDS` / `LEAN_SECONDS` / `FALL_SHORT` / `FALL_LONG` | a tree of size 1 takes 1.1 s to fall, longer if it's bigger / 0.45 s to start leaning / it stops 0.16 rad short of the ground / 5 units of it, for its size, can catch on a wall |
+| `world.ts` | `STUMP` / `SCORCHED_LEAVES` | a stump is 0.3 high, for its tree's size / the color a scorched tree's leaves go most of the way to |
+| `cracks.ts` | `DAMAGED` / `WRECKED` / `HIT_NEAR` | 2 rockets / 5 / one counts within 1.5 |
+| `cracks.ts` | `CRACK_SIZE` / `CRACK_FULL` / `SAME` | cracks reach 3 from a hit, and 3.8 once it's badly damaged, 0.35 more for each extra rocket in the same place / down to 0.68 of that on a building less than 9 wide / within 1.6 is the same place |
+| `cracks.ts` | `WINDOWS_NEAR` / `WINDOWS_MOST` / `TRIM_GONE` | windows within 2.8 break, then 4.2 / 16 in a building / trim's gone for 0.75 round a hit, then 1.05 (twice that for an office block's) |
+| `cracks.ts` | `RUBBLE_HIGH` / `RUBBLE_OUT` | no piece is higher than 0.34 / up to about 2.5 from the wall |
+| `crackwork.ts` | `RUBBLE_AT` / `SMOKE_AT` / `CRACK_PIXELS` | 6, 16 and 28 pieces a building / 0, 4 and 8 trails at once / each picture is 256 pixels at Low, 512 above |
+| `crackwork.ts` | `SMOKE` / `SMOKE_HOLD` | 16 puffs a trail, 7 s each, rising 9 units, from buildings within 130 / one that's smoking counts as 0.75 as far off |
+| `world.ts` | `LOOSE` / `LOOSE_LEAST` | the trim an office block can lose / at least the 2 nearest pieces to each hit |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
@@ -2387,6 +2539,8 @@ which is dropped last, to the top, which is dropped first:
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
+| `match.ts` | `WHOLE_MAP` | a circle of 430 round the middle: the "zone" with the storm off, wide enough that places picked in the middle 0.6 of it still reach the corners |
+| `disco.ts` | `DISCO_LASTS` | 95 s: a forced disco storm with the storm off, the same as the rest of the 1st zone stage |
 | `ride.ts` | `RIDE_SECONDS` / `RIDE_BOARD` / `RIDE_LEAVES` | 15 / 1 / 8 s |
 | `ride.ts` | `RIDE_HEIGHT` / `RIDE_REACH` / `RIDE_DRIFT` | 70 up / sets off and ends 180 from the middle / passes within 45 of it |
 | `ride.ts` | `SEAT_WIDE` / `SEAT_GAP` | 1.5 across / 1.75 front to back |
@@ -2498,7 +2652,7 @@ which is dropped last, to the top, which is dropped first:
 | `models.ts` | `MUSHROOM_COLORS` | red, purple, blue, orange, green, yellow |
 | `night.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_EACH` / `FIREFLY_SPREAD` / `FIREFLY_HEIGHT` | 90 / 9 / 3.5 / 0.5–3 up |
 | `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` | 0.7 / 60–110 away / yellow-green |
-| `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` | 8 across / 0.28 / out to 70 |
+| `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` / `POOL_LIFT` / `POOL_CELL` | 8 across / 0.28 / out to 70 / 0.06 over the ground / corners 1 apart |
 | `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
 | `world.ts` | `NIGHT` | the night's colors, fog (22–135), moonlight and sky light |
 | `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
@@ -2629,6 +2783,8 @@ which is dropped last, to the top, which is dropped first:
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
   are applied after the normal random rolls, so the defaults change nothing.
+- **The storm off:** `zone()` gives everything on the server that asks a circle bigger than the map (`WHOLE_MAP`), so nowhere is outside it and events
+  pick from all of it. The state says `stormOff`, with no `zone` for browsers to draw, and its `clock` stops at 0.
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
@@ -2673,6 +2829,18 @@ which is dropped last, to the top, which is dropped first:
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
   standing, bumping and shots as before.
+- **Standing on the ground** (`ground.ts`): `GroundItem` names every kind of thing that touches the ground, and `STANDS` has to have each, or it doesn't typecheck. `box` in `arena.ts` stands what's solid by it, and
+  `standAt` the rest. In the browser `standOn` and `drawnRest` (`drape.ts`) add how high the surface is drawn there (`raiseAt` and `raiseUnder` in `arena.ts`), and `bumpUnder` (`client.ts`) does for people, creatures and vehicles.
+  **To add something that touches the ground,** name it in `GroundItem`, say in `STANDS` how it stands, and put it down with one of those. `test/ground.test.ts` goes over every kind, on every map and with made-up hills under the City
+  and the Suburbs (`buildArena`'s `land`). It fails for a list in `Arena` or a field in `State` that nobody has said is or isn't on the ground, for a kind that never gets checked on a slope, and for code that puts something at height 0.
+- **Following the ground** (`lean.ts`): `runOn` works out how high a fence's foot is at each step. A box that follows the ground has `run`: those heights and how tall it is. `y` is then the lowest of them, and `h` as high as its top gets.
+  `floorAt`, `roofBelow` and `pushOut` use `runFoot`, and `rayHit` uses `runHit`. `alongGround` in `world.ts` draws each step tipped with upright posts. High-poly fences are made of 2.5-unit pieces there (`fencePiece`).
+- **Leaning things** (`lean.ts`): `restOn` fits a plane to the ground under a foot and lowers it until no part of the foot is off the ground, and `restAt` (`arena.ts`) does
+  that on a map. A box that leans has `lean`: the middle of its foot, its size and which way its sides point. `y` is then the middle of its foot and `h` is that plus how tall it is, and
+  its `x0` to `z1` are still where it would be standing level, so finding room for things goes as it always did and maps come out the same.
+  `floorAt` and `roofBelow` use `leanTop`, `rayHit` uses `leanHit`, and `pushOut` uses `leanOut`, which keeps people off the outline of whatever part of it is beside them. Boxes only need
+  sums and square roots, so the server and every browser agree. Someone in disguise has `up` in their `Prop` if they lean, sent as two more numbers in `props`, and `hitShape` turns a shot round
+  to where the thing would be upright. A leaning mushroom's cap bounces you where it's drawn (`capTopAt` in `mushrooms.ts`), on foot and in a vehicle.
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -2703,6 +2871,16 @@ which is dropped last, to the top, which is dropped first:
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
   browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
   blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
+- **Scorch marks** (`scorch.ts`): `explode` asks `scorchOn` what's nearest to where a rocket went off, and adds a mark to `scorches`: an id, the spot, and a number for the side of the box, the tree or the ground it's on (`sideOf`). Every state
+  carries all of them, oldest first, so there's nothing more to send someone who rejoins. 60 are under 2 KB, next to about 5 KB for the rest of a state with 8 players. Nothing else on the server looks at them.
+- **What rockets destroy** (`smash.ts`): last of all, `explode` asks `blastThings` what the blast gets to. Everything that could ever break has a number, its id: the map's boxes, then its trees, bushes, trash cans and gnomes, in the order they're built.
+  `ruin` then leaves the arena's `boxes` and `trees` with only what's still standing, and keeps the whole lists in `wreck`, so everything that asks about the map (steps, shots, sight, bots, driving) goes by what's there without knowing anything about it. Anything that
+  counts places in those lists, like marks do, goes by `builtOf`.
+  - **What's sent:** never a map, only ids, in `smashed`, and the leaning trees with which way each leans, in `singed`. Every state has all of them, so someone who rejoins has the map as it is. An id is two letters. Once there are more than that's
+    good for, it's a yes or no for every id instead, six to a letter (`packIds`), so `smashed` is never more than about 250 letters. With 100 things gone a state is 100 to 200 letters longer, on top of about 5,350 with 8 players; with everything in the Forest gone, 254. A leaning tree is three letters.
+  - **In the browser** `Rubble.show` runs `ruin` on its own arena with each new state, before anything else looks at it, so your own steps are worked out on the same map as the server's.
+- **Damaged buildings** (`cracks.ts`): `explode` asks `hitBuildings` which buildings a rocket hit, and it keeps where each of the first five went off. Nothing else on the server looks at that, and no box is ever changed. Every state has the buildings that look any different, in
+  `cracked`: two letters for which one, one for how many rockets, and three for where each hit (63 steps from one side of it to the other, each way). So it's 9 letters for a building that's just been damaged and never more than 18. Twenty badly damaged ones are 360, next to about 5,350 for a state with 8 players.
 - **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
   minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
   remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
@@ -2961,11 +3139,50 @@ which is dropped last, to the top, which is dropped first:
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
-- **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
+- **Hills:** on the Forest the map is a grid of 2-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
-  The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
-  flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
-  round them so none float.
+  Roads, lawns and clearings on hills are cut out of the same triangles the ground's mesh is made of (`draped` in `world.ts`), so they're the same distance over it everywhere and
+  neither shows through the other. There's no rough ground under them (`CLEAR` in `bumps.ts`). Boxes are drawn as if on
+  flat ground and then lifted to where they stand, or tipped if they lean (`tip` in `world.ts`), and tree trunks go down to the lowest ground
+  round them so none float. `standLoot`, `standPad`, `standOn` and `layRing` (`drape.ts`) do the same for what isn't part of the map's own meshes, and raise
+  rings clear of the ground as it's drawn.
+- **The City's and the Suburbs' rises** are drawn as one plain mesh at every quality level, as there's no rough ground on them. Nearly all of it is under a road, a sidewalk or a lawn, so what's hidden isn't
+  drawn, and neither is the lawn under a road, apart from a little way in from each edge, so there's never a crack between two of them (`LAP`). Where two roads cross, one stops at the other. Each layer is also nudged toward you a step or
+  two of what the depth buffer can tell apart (`NUDGE`), so nothing flickers through the layer over it however far off it is. Before, lawns flickered from the air. At Low a whole map is about 155,000 triangles more than when it was flat: 376,000 in the City
+  and 671,000 in the Suburbs, against the Forest's 775,000. Most of that's the ground, and the rest is foundations.
+- **Scorch marks** are laid by `layScorch` (`scorch.ts`, plain math from the map and the state, so it's the same in every browser) and drawn by `createScorches` (`scorches.ts`).
+  - **Lying on things:** on the ground a mark is a sheet of 8 by 8 squares (6 by 6 at Low), every corner at the height the ground's drawn there, rough ground too (`World.lies`), and a bit more along a ridge so it never cuts through. On a wall or a roof
+    it's a flat square cut off at the surface's edges. Round trunks, logs and the lighthouse it bends, and on a rock it's on the rock as it's drawn (`World.rockOf`), not on the box that stops shots. It's only worked out when a mark's made, or the quality changes what's under it
+    (`World.painted`), which takes 0.2 to 0.4 ms (measured in Node, not on a phone).
+  - **No flicker, and nothing sticking through:** a shader puts each mark a little nearer to you, but only for what hides what (`stands`: 0.03 on the ground, up to 0.45 on a hut's thatch). So it goes over window frames and round logs as if it was painted on them, and it's still right on the wall, with
+    nothing to see from the side.
+  - **Pictures:** 4 dips and 4 burns on one sheet, painted in code (`scorchPicture`). The dips are all lit from where the sun is.
+  - **What it takes:** every mark is in one mesh, so they're 1 draw however many there are, and none while there aren't any. All of them on the ground, which takes the most, are 864 triangles at Low, 3,840 at Medium and 7,680 at High, and up to 4 more that are fading add 288, 512 and 512.
+    One on a wall is usually 2 to 8. The bits are 1 more draw while any are flying, of 20 triangles each. They cast no shadows.
+  - **Ready before the first rocket:** the mesh, its room for every mark, the pictures and the bits are made when the round opens, and both are drawn for 3 frames with nothing to see (`WARM_FRAMES`) when the map is built and whenever the quality changes, so the graphics card has made its shaders.
+- **Things breaking** are drawn by `createRubble` (`rubble.ts`).
+  - **Taking something off the map** builds nothing again. As the map's built, `createWorld` notes which corners of the big merged meshes each thing that can break has, and which copies of the high-poly ones. `World.remove` moves those corners to one spot, so they
+    cover nothing, and shrinks the copies to nothing, and only those few numbers go to the graphics card. It stays gone whichever version is drawn.
+  - **Trees** are copies already, so `World.setTree` only changes one copy's place and color, each frame while it falls. The grove (`grove.ts`) leaves out the ones that are gone.
+  - **Ready before the first rocket:** the pieces are one mesh with room for 360, and the stumps another with room for one from every tree. Both are made with the map, and drawn for 3 frames with nothing to see, like the scorch marks. So they're 2 more draws at most, and none until something breaks. A
+    piece is 12 triangles and a stump 55. The pieces cast no shadows.
+  - **The minimap** keeps a picture of the bare ground, and paints only the little patches where things stood again.
+  - **How long it takes:** the most one rocket was found to break is 6 things, in a clump in the Forest or a back yard in the Suburbs. In a headless browser that took 1 to 10 ms of the page's own work, all told, over two frames, at Low and at High, even as the
+    very first rocket of a match. Slowed down 6 times it was 4 ms at Low and 14 ms at High. None of that's from a real slow device.
+- **Damaged buildings** are drawn by `createCrackwork` (`crackwork.ts`), from what `layCracks` and `layRubble` (`cracks.ts`, plain math, the same in every browser) work out. Nothing of the map is built again.
+  - **Cracks** are painted over the walls, like scorch marks and under them: each place that was hit puts a picture on every face within reach, cut off at the face's edges and the ground, with the same trick to show over frames and logs (`stands`). There are
+    16 pictures on one sheet, painted in code: for stone, boards and roofs, two damaged and two badly damaged each, and four broken windows. Places within 1.6 of each other count as one, a bit bigger, so they don't pile up. Broken windows go right over the real panes, behind their frames (`windowsOf` has to match where they're drawn).
+  - **Missing trim:** an office block's trim is lots of copies, so `World.strip` shrinks the nearest to nothing. A house, a hut or a cabin has just one piece of trim for all its walls, so its material leaves out what's near a hit instead (`bites.ts`). Where that is comes from a small picture with a row for each building, so it's only a few numbers to change.
+  - **Ready before the first rocket:** the pictures, and one mesh each for the cracks, the rubble and the smoke, are made when the map is, and drawn for 3 frames with nothing to see.
+  - **What it takes,** with 20 badly damaged buildings in view, over what the same view takes when they're whole:
+
+    | | Draws | Triangles in the City | Triangles in the Suburbs |
+    |---|---|---|---|
+    | Low | 2 more, on 171 and 182 | 1,834 more, on 275,000 | 3,008 more, on 501,000 |
+    | Medium | 3 more, on 269 and 292 | 4,856 more, on 491,000 | 5,896 more, on 733,000 |
+    | High | 3 more, on 307 and 334 | 7,864 more, on 636,000 | 8,904 more, on 922,000 |
+
+  - **How long a change of look takes:** the page's own work is 0.1 to 1.1 ms on average and 2.9 ms at most. Slowed down 6 times it's 1 to 5 ms on average, and 13 ms at most, for the first one at Low. That's in a headless browser on a server, not a real slow device, and leaves out the graphics card.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
@@ -3004,7 +3221,7 @@ which is dropped last, to the top, which is dropped first:
   moon are made the first time dusk comes, and the sun, the sky light, the fog, the clouds and the
   reflections fade every frame from how dark it is. The fireflies are one cloud of 810 points,
   made with the Forest, drawn by a small shader that moves and blinks them on the graphics card;
-  the glows on the ground are one instanced mesh of 90 squares, faded by distance; each person's
+  the glows on the ground are one mesh of 90 squares, each laid over the ground in 1-unit cells like a target circle and faded by distance; each person's
   glow is one sprite. No real lights are added, so nothing changes the shaders mid-fight.
 - **The giant pigeon** (`createPigeon` in `models.ts`) is, at Low, about 27 simple shapes in shared
   materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
@@ -3618,6 +3835,8 @@ no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landin
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
+  with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 6.4 KB in the 5th minute and 7.8 KB in the 60th (the rest is burnt marks, at most 60, and broken trees and small things), and about 310 things on the map both times.
 - **Motion capture** (#526, #527, #528) has tests (see "Motion capture"), and was looked at as still frames in a headless browser. The real client ran a whole round with bots in the City at Low, with a disco storm and
   through to the winner, without an error, at 2 to 5 frames a second. Nobody has watched it move: "What to look at when judging it" there says what to check. Known so far: the feet slide a little for the first few steps, and as someone starts or stops
   dancing, as they blend. Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
@@ -3892,11 +4111,26 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   and shoot under it.
 - **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
   ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
-  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations
-  or target circles that follow the ground (1.12.1). How
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations,
+  target circles that follow the ground (1.12.1), things that lean with it (1.12.2) or the one rule for everything on it (1.12.3), which has tests (`ground.test.ts`) and was
+  looked at as still frames on all four maps and on made-up hills in the City and the Suburbs, where the real client also ran two minutes of a round on each with bots and events without an error. Leaning has tests (`lean.test.ts`: no gaps and no side deeper, shots, standing, walking into things, bots and a kart
+  getting past them, disguises, rings and mushrooms, over 8 seeds of each map), and was looked at as still frames in a headless browser, where the real client also ran the start of a Forest and an Island round with bots and every event without an error. What's solid of a rock is a box and what's drawn is a round stone, often turned another way, so on a slope as on the flat
+  the two can be well over 0.1 apart. How
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
+- **Rises** in the City and the Suburbs have tests (`rises.test.ts`: how steep and how high, flat edges, nothing moved, what's drawn on top, walking, sliding, every vehicle's speed, the pigeon, the zoo, the gnomes, and bots finishing whole games) and were
+  looked at as still frames in a headless browser, where the real client also ran about two minutes of a City round and one and a half of a Suburbs one with bots and events, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
+- **Scorch marks** (#569) have tests (`scorch.test.ts`: the thing that was hit, nothing floating, under the ground or over an edge, slopes and rough ground, rocks as they're drawn, the limits, the same for everyone and after a rejoin, and the pictures) and were looked at as still frames in a headless browser at
+  Low and High, on every kind of thing, where the real client also fired rockets in the Suburbs and rejoined without an error. Nobody has played with them, and they haven't been run on a slow device: whether the first rocket stutters, and how the marks look as you move, are untried. Known so far: grass tufts
+  stand up through a mark, marks are hard to make out on dark wood in the shade, and rocks and logs on a slope can have part of a mark hidden in the ground.
+- **What rockets destroy** (#570) has tests (`smash.test.ts`: how many rockets each kind takes, walls in the way, other weapons, walking and shooting through where it was, the same map on the server and in every browser and after a rejoin, falling off, drops and vehicles, disguises,
+  gnomes, marks, what's sent, nothing left to see at Low and High, falling trees and stumps, and bots finishing whole games with a third of everything gone). It was looked at as still frames in a headless browser at Low and High, where the real client also had rockets
+  fired all round it in the Suburbs at Low and the Forest at High, and rejoined, without an error. Nobody has played it: whether losing cover makes the Forest too open late in a game, whether two rockets for a big tree feels right, how the falling and the two sounds are, and whether
+  it stutters on a real slow device. A falling tree goes through other trees, and through the ground a little on a bumpy slope. Shiny things still reflect trees that are gone (`skyline.ts` is only worked out once).
+- **Damaged buildings** (#571) have tests (`cracks.test.ts`: how many rockets each look takes, other weapons, the solid shape never changing, the same for everyone and after a rejoin, a whole map next match, what's sent, nothing past an edge or under the ground, rubble, trim, and the limits on
+  smoke) and were looked at as still frames in a headless browser: every look on each kind at Low and High, close up, and at night. The real client also took rockets on a house at Low there and rejoined without an error. Nobody has played it, and it hasn't run on a real slow device: how the smoke
+  moves, and whether the first change of look stutters, are untried. Known so far: cracks are hard to make out on a dark cabin in the shade, soot can nearly cover a hut, the top of the low wall round an office block's roof isn't cracked, and from far off (or at Low) no trim is missing.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer

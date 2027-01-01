@@ -1,7 +1,8 @@
-import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
-import type { Arena } from './arena.ts';
+import { groundAt, HALF, HILLS, INLAND, SHORE, trunkRadius } from './arena.ts';
+import type { Arena, Tree } from './arena.ts';
 import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
+import { builtOf, thingOf } from './smash.ts';
 
 /** The zoo animals' colors on the map, by id: [face, head and ring]. */
 const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
@@ -49,8 +50,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
   }
-  // Hills are lighter the higher they go, so you can find high ground.
-  if (arena.hills.length > 0) {
+  // Hills are lighter the higher they go, so you can find high ground. Rises are too low to be worth finding.
+  if (HILLS[arena.kind]) {
     const cell = 4;
     for (let px = 0; px < SIZE; px += cell) {
       for (let pz = 0; pz < SIZE; pz += cell) {
@@ -66,32 +67,72 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = STRIPS[s.look];
     rect(Math.max(s.x0, -HALF), Math.min(s.x1, HALF), Math.max(s.z0, -HALF), Math.min(s.z1, HALF));
   }
-  for (const t of arena.trees) {
-    b.fillStyle = t.kind === 'pine' ? '#24502c' : '#3f8a3a';
-    b.beginPath();
-    b.arc(at(t.x), at(t.z), Math.max(1.4, trunkRadius(t) * 4 * SCALE), 0, Math.PI * 2);
-    b.fill();
+  /** The ground on its own, for painting over what's been destroyed. */
+  const bare = document.createElement('canvas');
+  bare.width = bare.height = SIZE;
+  bare.getContext('2d')!.drawImage(base, 0, 0);
+  const sizeOf = (t: Tree) => Math.max(1.4, trunkRadius(t) * 4 * SCALE);
+  /** Draws everything standing that touches this patch of the map, in pixels. */
+  function stand(left: number, top: number, right: number, bottom: number) {
+    const touches = (x0: number, x1: number, y0: number, y1: number) => x1 > left && x0 < right && y1 > top && y0 < bottom;
+    for (const t of arena.trees) {
+      const [x, y, r] = [at(t.x), at(t.z), sizeOf(t)];
+      if (!touches(x - r, x + r, y - r, y + r)) continue;
+      b.fillStyle = t.kind === 'pine' ? '#24502c' : '#3f8a3a';
+      b.beginPath();
+      b.arc(x, y, r, 0, Math.PI * 2);
+      b.fill();
+    }
+    for (const box of arena.boxes) {
+      if (!touches(at(box.x1), at(box.x0), at(box.z1), at(box.z0))) continue;
+      b.fillStyle = COLORS[box.look] ?? '#777';
+      rect(box.x0, box.x1, box.z0, box.z1);
+    }
+    // Bounce pads: a pink ring with a white middle, big enough to spot.
+    for (const pad of arena.pads) {
+      const [x, y] = [at(pad.x), at(pad.z)];
+      if (!touches(x - 6, x + 6, y - 6, y + 6)) continue;
+      b.fillStyle = '#ff3fc8';
+      b.strokeStyle = '#ffffff';
+      b.lineWidth = 1.5;
+      b.beginPath();
+      b.arc(x, y, 5, 0, Math.PI * 2);
+      b.fill();
+      b.stroke();
+      b.fillStyle = '#ffffff';
+      b.beginPath();
+      b.arc(x, y, 1.6, 0, Math.PI * 2);
+      b.fill();
+    }
   }
-  for (const box of arena.boxes) {
-    b.fillStyle = COLORS[box.look] ?? '#777';
-    rect(box.x0, box.x1, box.z0, box.z1);
-  }
-  // Bounce pads: a pink ring with a white middle, big enough to spot.
-  for (const pad of arena.pads) {
-    b.fillStyle = '#ff3fc8';
-    b.strokeStyle = '#ffffff';
-    b.lineWidth = 1.5;
-    b.beginPath();
-    b.arc(at(pad.x), at(pad.z), 5, 0, Math.PI * 2);
-    b.fill();
-    b.stroke();
-    b.fillStyle = '#ffffff';
-    b.beginPath();
-    b.arc(at(pad.x), at(pad.z), 1.6, 0, Math.PI * 2);
-    b.fill();
-  }
+  stand(0, 0, SIZE, SIZE);
 
   return {
+    /** Takes what's been destroyed off it (ids, see smash.ts), once it's out of `arena`. It only paints again where they were. */
+    remove(ids: readonly number[]) {
+      const { boxes, trees } = builtOf(arena);
+      const patches = ids.flatMap((id): [number, number, number, number][] => {
+        const { kind, index } = thingOf(arena, id);
+        if (kind === 'box') {
+          const box = boxes[index]!;
+          return [[at(box.x1), at(box.z1), at(box.x0), at(box.z0)]];
+        }
+        if (kind !== 'tree') return [];
+        const t = trees[index]!;
+        return [[at(t.x) - sizeOf(t), at(t.z) - sizeOf(t), at(t.x) + sizeOf(t), at(t.z) + sizeOf(t)]];
+      });
+      // Coming back to a map with a lot gone, it's quicker to do all of it.
+      for (const [x0, y0, x1, y1] of patches.length > 40 ? [[0, 0, SIZE, SIZE] as const] : patches) {
+        const [left, top, right, bottom] = [Math.floor(x0) - 1, Math.floor(y0) - 1, Math.ceil(x1) + 1, Math.ceil(y1) + 1];
+        b.save();
+        b.beginPath();
+        b.rect(left, top, right - left, bottom - top);
+        b.clip();
+        b.drawImage(bare, 0, 0);
+        stand(left, top, right, bottom);
+        b.restore();
+      }
+    },
     draw(
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
       pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
@@ -130,10 +171,15 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.setLineDash([]);
         }
       }
+      // With the storm off there's no circle, and a disco storm is everywhere.
+      if (!zone && disco) {
+        g.fillStyle = `hsla(${hue}, 100%, 60%, 0.35)`;
+        g.fillRect(0, 0, SIZE, SIZE);
+      }
       // The disco ball hangs over the middle of the safe circle: a silver ball with a pulsing rainbow ring.
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
-      if (zone && disco) {
-        const [x, z] = [at(zone.x), at(zone.z)];
+      if (disco) {
+        const [x, z] = [at(zone?.x ?? 0), at(zone?.z ?? 0)];
         g.fillStyle = '#d8dde6';
         g.strokeStyle = '#33334a';
         g.lineWidth = 2;

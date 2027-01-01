@@ -10,6 +10,7 @@ updates:
       - /apps/*
       - /packages/*
       - /games/*
+      - /tools/*
     schedule:
       interval: weekly
       day: monday

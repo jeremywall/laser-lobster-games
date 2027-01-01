@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, floorAt, FLOOR_ROUND, FOOT_DEEP, FOUNDED, groundAt, pushOut, rayHit, roofAt, seeded } from '../src/arena.ts';
+import { buildArena, floorAt, FLOOR_ROUND, FOOT_DEEP, groundAt, pushOut, rayHit, roofAt, seeded } from '../src/arena.ts';
 import type { Arena, Box } from '../src/arena.ts';
 import { drawnAt, layDown } from '../src/drape.ts';
 import { CANNON_BLAST } from '../src/pirates.ts';
@@ -134,7 +134,7 @@ function* walls(b: Box, out: number, step = 0.1): Generator<[number, number]> {
   for (let x = x0; x <= x1; x += step) yield* [[x, z0], [x, z1]] as [number, number][];
   for (let z = z0; z <= z1; z += step) yield* [[x0, z], [x1, z]] as [number, number][];
 }
-const homes = (a: Arena) => a.boxes.filter((b) => FOUNDED.includes(b.look));
+const homes = (a: Arena) => a.boxes.filter((b) => b.look === 'hut' || b.look === 'cabin');
 
 test('no hut or cabin wall starts below the ground round it, and no foundation has a gap under it', () => {
   let founded = 0;

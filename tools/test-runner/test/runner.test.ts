@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -105,6 +105,67 @@ test('a filter counts and runs only the packages it chooses', async (t) => {
   const none = await runTests(root, '--filter', 'nothing');
   assert.equal(none.code, 0);
   assert.match(none.out, /No tests to run/);
+});
+
+/** Puts the workspace in git, as origin/main, with "site" using "golf". */
+function asMain(root: string): (...args: string[]) => void {
+  const git = (...args: string[]): void => { execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' }); };
+  const site = path.join(root, 'games/site/package.json');
+  writeFileSync(site, JSON.stringify({ ...JSON.parse(readFileSync(site, 'utf8')), dependencies: { '@x/golf': 'workspace:*' } }));
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  return git;
+}
+const WITH_SITE = { ...TWO_GAMES, 'games/site/test/a.test.ts': `test('it opens', () => {});` };
+/** The packages that were tested. */
+const tested = (lines: string[]): string[] => [...new Set(lines.map((l) => l.match(/[✔✖] (\w+):/)![1]!))].sort();
+
+test('--changed runs what changed and what uses it, committed or not', async (t) => {
+  const root = workspace(t, WITH_SITE);
+  const git = asMain(root);
+  const none = await runTests(root, '--changed');
+  assert.equal(none.code, 0, none.out);
+  assert.deepEqual(none.lines, []);
+  assert.match(none.out, /No package changed/);
+
+  // A new file git doesn't know yet.
+  writeFileSync(path.join(root, 'games/planes/new.ts'), '');
+  assert.deepEqual(tested((await runTests(root, '--changed')).lines), ['planes']);
+  // Committed, with a change to golf that isn't.
+  git('add', '-A');
+  git('commit', '-qm', 'planes');
+  writeFileSync(path.join(root, 'games/golf/test/b.test.ts'), `import { test } from 'node:test'; test('the ball rolls', () => { throw new Error('no'); });`);
+  const both = await runTests(root, '--changed');
+  assert.deepEqual(tested(both.lines), ['golf', 'planes', 'site']);
+  assert.equal(both.code, 1);
+});
+
+test('--changed leaves out what only main changed, and files outside every package', async (t) => {
+  const root = workspace(t, WITH_SITE);
+  const git = asMain(root);
+  git('checkout', '-qb', 'work');
+  writeFileSync(path.join(root, 'README.md'), 'hi');
+  git('add', '-A');
+  git('commit', '-qm', 'docs');
+  git('checkout', '-q', '--detach', 'origin/main');
+  writeFileSync(path.join(root, 'games/golf/new.ts'), '');
+  git('add', '-A');
+  git('commit', '-qm', 'golf, on main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('checkout', '-q', 'work');
+  assert.match((await runTests(root, '--changed')).out, /No package changed/);
+});
+
+test('--changed tests everything when the root setup changes, and says so when it has nothing to compare with', async (t) => {
+  const root = workspace(t, WITH_SITE);
+  const missing = await runTests(root, '--changed');
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /couldn't ask git/);
+  asMain(root);
+  writeFileSync(path.join(root, 'tsconfig.json'), '{}');
+  assert.deepEqual(tested((await runTests(root, '--changed')).lines), ['golf', 'planes', 'site']);
 });
 
 test('in a package folder, it counts just that package', async (t) => {

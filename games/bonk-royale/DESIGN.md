@@ -15,7 +15,8 @@ Royale with the graphics turned all the way up (issue #163). Now there's one gam
 out what the device can handle: HD's full look on a strong computer, and plain Bonk Royale's
 light settings on Chromebooks and phones. See "Quality levels". Bonk Royale HD's card, folder
 and server entry are gone; its rules were the same as these all along. Bonk Royale X
-(`games/bonk-royale-x`) began as a copy of HD and stays a separate game.
+(`games/bonk-royale-x`) began as a copy of HD. It's archived now: only on the beta site, and changes
+here aren't copied to it (issue #562).
 
 ## A game
 
@@ -150,8 +151,8 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
-- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
-  gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
+- **Hills:** the Island and the Forest have hills; the City and the Suburbs have gentle rises
+  instead (see below). Each map gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
   in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
   Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
   stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
@@ -161,6 +162,18 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
   point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them.
+- **Gentle rises:** the City and the Suburbs go gently up and down, differently every game, so you
+  notice a street climbing or dipping rather than a hill. Each has up to 8 rises (`RISES`; fewer if they
+  don't fit), 60–110 across their radius and 1.5–4 high. The first is always a big one (`RISE_FIRST`),
+  so the highest ground is usually 3–4 up and some street always climbs at least 2. Nowhere is steeper than 0.06, about 3.5
+  degrees (`RISE_STEEPEST`), even where two overlap, and the last 12 units to the edge are flat. They move
+  nothing: everything is where it would be on flat ground, and only heights change.
+  - **Buildings, houses, sheds and fountains** are level, on a stone foundation (`floor` on a `Box`) that goes from the
+    highest ground under them down to the lowest. It's as wide as the walls and just as solid. Under a big building it can be
+    2 high on the low side, and under a house 0.8, with a step or more drawn at the doors.
+  - **Parked cars, fences, hedges and benches** lie along the slope (`lean` on a `Box`), and you bump into, stand on and
+    shoot them where they're drawn. Crates are level, on the lowest ground under them.
+  - **Bounce pads, loot boxes, the rings under pickups, and the warning rings round eggs** are tipped to lie along the ground (`tipAt`).
 - **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
   else. About 115 of them are guns. From where people land, the nearest gun is
@@ -329,7 +342,7 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
   5–6 s in the air, so you can glide 40–50 units, straight over buildings and fences. Come down onto a tree and you land on its top (see
   "Tree tops").
-- **The parachute's look** (`chute.ts`, the same in both games): a squashed dome with four white
+- **The parachute's look** (`chute.ts`): a squashed dome with four white
   cords, each running from a point on the dome's rim (2.1 out, y 4.7) down to the player's harness
   (0.3 out, y 1.4). `cordBetween` works each cord's length, middle and turn from its two ends.
 - **Landing** packs the parachute away, with no damage, and you're back to normal.
@@ -819,7 +832,7 @@ empty one, so they don't get mistaken for the parked cars, and they're little ye
 - **Its health:** shots, the mallet, fire, rockets and hard crashes wear it down. A crash over 9 (`CRASH_SPEED`) takes 1.5 for each unit a second over, and a gentler knock nothing. Under half, it
   trails smoke. At 0 it breaks down for good in a puff of smoke ("Pfffft!"), and everyone in it hops out unhurt.
 - **Being shot in one:** the bodywork stops shots low down, and whoever's in it sticks out over it and can be shot as usual. Your team's shots do nothing to a vehicle a teammate's in.
-- **The world:** they climb hills (slower up, faster down), slide along or bounce off walls, trees and each other (the heavier one gives way less), and stop dead at the water's edge and the map's edge without a scratch. Nobody can get one into the sea.
+- **The world:** they climb hills (slower up, faster down; the City's and the Suburbs' gentle rises hardly change their speed), slide along or bounce off walls, trees and each other (the heavier one gives way less), and stop dead at the water's edge and the map's edge without a scratch. Nobody can get one into the sea.
 - **Stuck or tipped over:** with the gas held and getting nowhere for 2.5 s (`STUCK_SECONDS`), one hops to the nearest clear spot, facing a way it can go. On its side, it springs back up after 1.3 s (`TIP_SECONDS`).
 
 What the rest of the game does to them:
@@ -1486,12 +1499,13 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 
 Map comes first. The events that only happen on some maps (Sasquatch, Nightfall, Mushrooms, Giant pigeon,
 Pirate ship, Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
-with Normal vote only Map, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
+with Normal vote only Map, Storm, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
 | Option | Choices | What it does |
 |---|---|---|
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| Storm | Normal (default), Off, and no time limit | Off turns off the storm and the 360 s limit, on any map, so a match goes on as long as you want to test (see "With the storm off"). |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
 | Nightfall | Random (default), Never, Always | Always starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
@@ -1503,7 +1517,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
 | Zoo animals | Random (default), Never, Always | Always lets them out `TEST_SOON` (10 s) into the fight, only shown with the Suburbs or the City as the map. Never keeps them away. |
 | Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
-| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
+| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. With the storm off it lasts as long (95 s, `DISCO_LASTS`) and heals everyone. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
@@ -1511,10 +1525,26 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 - **A forced game** shows a small orange "🧪 test" note under the HUD's status, for everyone,
   so it isn't mistaken for a normal game (`test` in the state).
 
+### With the storm off
+
+With **Storm** set to Off, and no time limit (`stormOff` in `match.ts`):
+
+- **No storm:** there's no safe circle, so nobody is hurt by it anywhere, corners and sea included. Its wall, its edge on the little map,
+  its timer, its warnings and "Stay inside the zone" are gone, and a small "Storm off" label shows where the timer goes.
+- **No time limit:** the 360 s (`GAME_SECONDS`) don't end it either.
+- **When it ends:** when every real person is out, however many bots are left. Being the last one (or the last team) standing
+  doesn't end it, so you can look around once the bots are gone. Someone knocked down with a teammate standing, even a bot, is still in.
+  Bots left standing at the end win as they would if time ran out. The host can end it sooner with the **End game** button, as in any game.
+- **Events** come as their own options say, at most once each, and pick their places from the whole map.
+- **A disco storm** is everywhere: it heals everyone, wherever they are, and everyone dances. Its mirror ball hangs over the middle of the map, and the
+  whole little map cycles through the rainbow. Forced, it lasts 95 s (`DISCO_LASTS` in `disco.ts`); one that comes by chance keeps its usual times.
+- **Bots** have nowhere to run to. They fight and grab gear as always, and with nothing better to do they walk or drive to a spot
+  anywhere on the map, corners and all, with time to get there.
+
 ## Controls
 
 The game's details panel on the site lists these controls too, from `controls` in
-`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`. Bonk Royale X's list is the same, and a test checks it.
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
 
 ### Normal
 
@@ -2241,7 +2271,7 @@ which is dropped last, to the top, which is dropped first:
 | `vehicles.ts` | `TIP_SECONDS` / `TIP_BLAST` / `BLAST_SHOVE` / `DRIVER_SHOVE` | 1.3 s / 2 / 13 / 0.45 |
 | `vehicles.ts` | `STUCK_REACH` / `STUCK_SECONDS` | under 1.2 / for 2.5 s |
 | `vehicles.ts` | `ENTER_REACH` / `ENTER_SECONDS` / `HOP_OFF_SECONDS` / `ENTER_SPEED` / `HONK_EVERY` | 2.9 / 0.25 s / 0.5 s / 4 / 0.35 s |
-| `vehicles.ts` | `HILL_DRAG` / `HILL_SLOWEST` / `HILL_STEEP` / `WOBBLE_EVERY` | 1.1 / 0.6 / 1 in 7 / 7 |
+| `vehicles.ts` | `HILL_DRAG` / `HILL_SLOWEST` / `HILL_STEEP` / `GENTLE_COUNTS` / `WOBBLE_EVERY` | 1.1 / 0.6 / 1 in 7 / 0.35 (how much of a slope counts in the City and Suburbs) / 7 |
 | `vehicles.ts` | `SEATED` / `SEATED_EYE` | 1.25 tall / 1.05 up, from the seat |
 | `camera.ts` | `SEAT_BACK` / `SEAT_UP` | 1.9 / 0.6 further than on foot |
 | `arena.ts` | `VEHICLES_ON` / `VEHICLE_SPREAD` / `VEHICLE_ROOM` / `VEHICLE_AHEAD` | 16 a map / 45 / 1.6 / 14 |
@@ -2265,9 +2295,11 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
-| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; the City and Suburbs have `RISES` |
+| `arena.ts` | `RISES` (how many at most / radius / height) | City and Suburbs 8 / 60–110 / 1.5–4 |
+| `arena.ts` | `RISE_STEEPEST` / `RISE_FIRST` / `RISE_APART` | 0.06 / the first at least 88 wide and 2.9 high / middles at least 0.45 of their radii added together apart |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
-| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
+| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the edge of the other maps |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
@@ -2278,8 +2310,16 @@ which is dropped last, to the top, which is dropped first:
 | `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
 | `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
-| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
+| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s (also limits how far in the past others are drawn) |
+| `playback.ts` | `DELAY_MS` / `SPARE_MS` | 100 ms, the delay when steady and the least it is / 30 ms to spare at its longest |
+| `playback.ts` | `LATE_ROOM` / `LATE_FADE` | 1.5 times how late updates are / 0.97 of it kept after each |
+| `playback.ts` | `GROW` / `SHRINK` / `SHRINK_FAST` | 150 / 30 / 150 ms a second (the last when the round trip gets longer) |
+| `playback.ts` | `DRIFT` / `MOST_DRIFT` | each late update moves the browser's idea of the server's clock by 1% of how late it was / 0.5 ms at most, so a stall hardly counts |
+| `playback.ts` | `SKIP` / `AFRESH` | 300 ms behind skips ahead / 1,000 ms out starts the timing afresh |
+| `client.ts` | `DELAY_MOVED` | 10 ms: while firing, tells the server each time the delay changes by this |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
+| `match.ts` | `WHOLE_MAP` | a circle of 430 round the middle: the "zone" with the storm off, wide enough that places picked in the middle 0.6 of it still reach the corners |
+| `disco.ts` | `DISCO_LASTS` | 95 s: a forced disco storm with the storm off, the same as the rest of the 1st zone stage |
 | `ride.ts` | `RIDE_SECONDS` / `RIDE_BOARD` / `RIDE_LEAVES` | 15 / 1 / 8 s |
 | `ride.ts` | `RIDE_HEIGHT` / `RIDE_REACH` / `RIDE_DRIFT` | 70 up / sets off and ends 180 from the middle / passes within 45 of it |
 | `ride.ts` | `SEAT_WIDE` / `SEAT_GAP` | 1.5 across / 1.75 front to back |
@@ -2497,6 +2537,8 @@ which is dropped last, to the top, which is dropped first:
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
   are applied after the normal random rolls, so the defaults change nothing.
+- **The storm off:** `zone()` gives everything on the server that asks a circle bigger than the map (`WHOLE_MAP`), so nowhere is outside it and events
+  pick from all of it. The state says `stormOff`, with no `zone` for browsers to draw, and its `clock` stops at 0.
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
@@ -2528,13 +2570,14 @@ which is dropped last, to the top, which is dropped first:
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
   hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
-  0.75 apart, and narrows down where it went in; bots finding their way (`findWay`) leave the
+  0.75 apart, and narrows down where it went in (over gentle rises it takes longer steps, as the ground can't come up to meet it fast); bots finding their way (`findWay`) leave the
   ground out, so a slope isn't a wall to them.
 - **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
   from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
-  standing, bumping and shots as before.
+  standing, bumping and shots as before. In the City and the Suburbs a box can also have a `floor` (the top of its
+  foundation) or a `lean` (how much its bottom and top rise along x and z; `y` and `h` are at its middle).
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -2792,8 +2835,19 @@ which is dropped last, to the top, which is dropped first:
 
 - **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
   arrive.
-- **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
-  they keep going in a straight line for up to one tick.
+- **Other players** are drawn a little in the past, gliding between updates: 100 ms on a steady connection, and
+  longer on a bumpy one (below). If an update is later than that allows for, they keep going in a straight line for up to one tick, then stop until it comes.
+- **A delay that stretches** (`Playback` in `playback.ts`): for each update, the browser works out how much later than usual it came. It remembers the worst of
+  that with half as much again for room, fading 3% an update, and the delay heads for one tick more than it, but never less than 100 ms. So updates up to about
+  30 ms late change nothing. It gets longer by at most 150 ms a second and shorter by 30, so time on screen runs at most 15% slow or 3% fast, and never jumps or goes backward.
+  Only after a long stall (more than 300 ms behind) does it skip ahead, as everything had stopped anyway.
+- **The most the delay can be** depends on your own round trip, so a good shot never misses because of it. The server checks a shot against where things were on your screen, but
+  looks back 0.35 s at most (`MAX_REWIND` in `match.ts`). So the delay stops at 0.35 s less the round trip, less 30 ms to spare: about 280 ms on home Wi-Fi, and always 100 ms once the round trip is about 0.22 s.
+  The round trip is from sending an input to the tick that used it, less the half a tick inputs wait on average, plus an update's usual trip back (`answer`). How late that update itself came is left out, as it doesn't
+  change how far back the server has to look. When the round trip gets longer, a delay that's now too long shrinks at 150 ms a second.
+- **Everything uses that one delay** (`playback` in `client.ts`): players, vehicles, creatures, rockets, drops, the ride, the events that run on the server's clock, and the `view` sent
+  with shots and jumps. Others' slides, sprints and parachutes are shown as they were then too, and a new drop shows up when the time on screen gets to it. While you hold fire without moving your aim, the browser sends `view`
+  again each time the delay has changed by 10 ms. Sounds, tracers, hits, puffs and people being knocked out still show the moment the news arrives, and your own player moves straight away.
 - **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
   (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
@@ -2822,6 +2876,10 @@ which is dropped last, to the top, which is dropped first:
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
+- **Gentle rises:** in the City and the Suburbs the ground is one sheet (`land.ts`), cut into squares up to 4 across
+  along the edges of every road, sidewalk and lawn. Each square is drawn once, as whatever's on top there, so no marking lies
+  just over another and nothing can flicker or poke through, at any quality. The dashes down the roads lie 0.03 above it
+  (`PAINT_ABOVE`), bent where it bends. It's within 0.02 of the ground people walk on (`groundAt`).
 - **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
   The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
@@ -2851,7 +2909,7 @@ which is dropped last, to the top, which is dropped first:
   turn (rotation.y, three.js order `'YXZ'`, which is Babylon's own) toward the way they're going
   by up to `LEG_TURN`, with `back` switching only well past sideways so strafing doesn't
   flicker. It's all rotations of the parts already there, plus one ankle pivot a leg for the
-  boot; no extra meshes. Bonk Royale and Bonk Royale X have the same `gait.ts`.
+  boot; no extra meshes.
 - **Guns** are metal with bright toy-colored bits: orange tips, grips and stripes.
 - **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
@@ -2940,11 +2998,11 @@ which is dropped last, to the top, which is dropped first:
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **Your team on screen** (`mates.ts`): the list, the names, the landing lines, the arrows, the sign and the ring are all HTML over the 3D view, so
-  they show through walls and are the same in both games. Each game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
+  they show through walls. The game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
   The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go, but not the City's and the Suburbs' gentle rises.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -2954,7 +3012,7 @@ which is dropped last, to the top, which is dropped first:
   still shape (`statueOf`), painted on its corners, instead of dozens: in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
 - **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units (at Low it only thins, so there's no more map to draw), and beyond 62 units
   a pickup is only its ring (`PICKUP_DETAIL`). Auto doesn't step down during the ride, since it says nothing about how the fight will run.
-- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`, which both games share): each one's body is a single low-poly mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
+- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`): each one's body is a single low-poly mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
   nothing. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once. It's the same at every quality level.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way.
@@ -2963,6 +3021,12 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
+  with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 5.8 KB in the 5th minute and 6.0 KB in the 60th, and about 310 things on the map both times.
+- **The delay that stretches** (#559) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay). It was played in a headless browser
+  through `pnpm lag`. On a round trip as long as `bumpy`'s (about 0.16 s) there's only room for about 150 to 200 ms, so a 0.3 s stall still freezes people for a moment; on `bad` there's no room to grow at all. Nobody has played it on a real phone connection.
+- **Shots are checked one tick later than the screen showed.** The server works out how far back to look from the last tick it ran, but checks during the next one, so it looks at a moment 50 ms after
+  the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
 - **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,
   getting stuck and hopping in). Riding, taking the wheel, driving on and getting out were tried with keys in a headless browser, and the new ones looked at as still frames. Nobody has played it: how
   each one feels and sounds, whether the bathtub slides too much, whether shooting from a moving vehicle is too hard, whether the truce should go, and a real controller, phone and Chromebook are untried.
@@ -2971,7 +3035,7 @@ which is dropped last, to the top, which is dropped first:
   a pretend thumb, and looked at as still frames. Nobody has played it: how the driving feels, whether a young kid can steer it, whether 10 to 30 health is fair, how the engines, horns and boings sound, and a real controller, phone and Chromebook are untried.
 - **Get out on a small phone or window** sits where Drive did, so in a short window it can cover part of the minimap.
 - **Teams** (#436) have tests (drawing them, every weapon on a teammate, going down, being helped, running out of time, whole teams, ties and places, someone leaving, ghosts, disguises,
-  the sounds, the award, the words on screen, and bots following, helping and playing whole rounds in each kind of team). They were looked at as still frames in a headless browser in both games, on a computer's and a
+  the sounds, the award, the words on screen, and bots following, helping and playing whole rounds in each kind of team). They were looked at as still frames in a headless browser here and in Bonk Royale X, on a computer's and a
   phone's size of screen. Nobody has played it: how the sounds are, whether 20 s and 3 s are right, whether the names and signs are too much with four on a team, how
   the drop feels with friends, and a real controller, phone and Chromebook are untried.
 - **Everyone vs bots** isn't balanced for the numbers: one person against seven bots who stick together is hard. Bot skill is the way to change it.
@@ -3001,7 +3065,7 @@ which is dropped last, to the top, which is dropped first:
 - **The mallet** (#430) has tests (its damage, timing and reach, walls and fences, the knock back,
   no fall damage off a roof, everything it works on, the sounds and rumble, the award, how near
   guns are to where you land, and bots using it) and was looked at in a headless browser as still
-  frames, in both views and in both games, and on a phone's size of screen. It hasn't been played:
+  frames, in both views, here and in Bonk Royale X, and on a phone's size of screen. It hasn't been played:
   how a swing feels, how it sounds, how the knock back looks to whoever is hit over a real
   network, and whether kids find a gun quickly enough are untried.
 - **Bot skill** (#429) has tests (Normal's numbers, each skill's reactions, rests and aim as they
@@ -3197,6 +3261,10 @@ which is dropped last, to the top, which is dropped first:
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
+- **Gentle rises** (the City and the Suburbs) have tests (how steep and how high, flat edges, nothing moved, foundations, everything on
+  the ground with no gaps, the ground as it's drawn and its painted lines, walking, every vehicle's speed, and bots finishing whole games) and have been
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How high and how wide feels right is untried.
+  The dormant and the live garden gnomes and other small things are level, so one side can be a centimeter or two in the ground.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer

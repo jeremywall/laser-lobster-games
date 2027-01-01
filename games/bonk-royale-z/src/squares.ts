@@ -40,6 +40,11 @@ export interface Stamp {
 
 interface Copies { stamp: Stamp; matrices: number[]; colors: number[]; mesh: THREE.InstancedMesh | null }
 
+/** Shrinks one copy in a list of them to nothing, where it stands. */
+export const shrink = (matrices: number[] | THREE.TypedArray, copy: number) => matrices.fill(0, copy * 16, copy * 16 + 12);
+/** Takes something off the map for good. */
+export type Remove = () => void;
+
 /** A simple mesh with things from several squares in it, that can leave some out. */
 type Swap = { squares: Set<number>; show(hidden: (square: number) => boolean): void };
 
@@ -79,15 +84,22 @@ export function createSquares(world: THREE.Object3D) {
   }
 
   return {
-    /** Stands a copy here. `name` says which stamp it is, so a square draws all of one kind at once. */
-    stand(name: string, stamp: Stamp, matrix: THREE.Matrix4, color: THREE.Color) {
-      const square = squareOf(matrix.elements[12]!, matrix.elements[14]!);
+    /** Stands a copy here. `name` says which stamp it is, so a square draws all of one kind at once. `square` is the one it goes in, if that isn't where its middle is. */
+    stand(name: string, stamp: Stamp, matrix: THREE.Matrix4, color: THREE.Color, square = squareOf(matrix.elements[12]!, matrix.elements[14]!)): Remove {
       let kinds = copies.get(square);
       if (!kinds) copies.set(square, (kinds = new Map()));
       let c = kinds.get(name);
       if (!c) kinds.set(name, (c = { stamp, matrices: [], colors: [], mesh: null }));
+      const [all, copy] = [c, c.matrices.length / 16];
       c.matrices.push(...matrix.elements);
       c.colors.push(color.r, color.g, color.b);
+      return () => {
+        if (!all.mesh) return void shrink(all.matrices, copy);
+        const { instanceMatrix } = all.mesh;
+        shrink(instanceMatrix.array, copy);
+        instanceMatrix.addUpdateRange(copy * 16, 16);
+        instanceMatrix.needsUpdate = true;
+      };
     },
     /**
      * A merged mesh whose corners belong to these squares in turn: [square, how many corners], with
@@ -112,17 +124,18 @@ export function createSquares(world: THREE.Object3D) {
       show(() => false);
       swaps.push({ squares, show });
     },
-    /** Copies of a simple shape, each in the square it stands in. */
-    swapCopies(mesh: THREE.InstancedMesh) {
+    /** Copies of a simple shape, each in the square it stands in. What it gives back takes one of them away. */
+    swapCopies(mesh: THREE.InstancedMesh): (copy: number) => void {
       const matrices = (mesh.instanceMatrix.array as Float32Array).slice();
       const colors = mesh.instanceColor ? (mesh.instanceColor.array as Float32Array).slice() : null;
       const where = Array.from({ length: mesh.count }, (_, i) => squareOf(matrices[i * 16 + 12]!, matrices[i * 16 + 14]!));
-      swaps.push({
+      const gone = new Set<number>();
+      const swap: Swap = {
         squares: new Set(where),
         show(skip) {
           let n = 0;
           where.forEach((square, i) => {
-            if (skip(square)) return;
+            if (gone.has(i) || skip(square)) return;
             mesh.instanceMatrix.array.set(matrices.subarray(i * 16, i * 16 + 16), n * 16);
             if (colors) mesh.instanceColor!.array.set(colors.subarray(i * 3, i * 3 + 3), n * 3);
             n++;
@@ -131,7 +144,12 @@ export function createSquares(world: THREE.Object3D) {
           mesh.instanceMatrix.needsUpdate = true;
           if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         },
-      });
+      };
+      swaps.push(swap);
+      return (copy) => {
+        gone.add(copy);
+        swap.show(hidden);
+      };
     },
     /** The version somewhere on the map is drawn as now. */
     versionAt: (x: number, z: number): Detail => versions[squareOf(x, z)]!,

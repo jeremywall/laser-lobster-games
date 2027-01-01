@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUSH_COUNT, buildArena, DISGUISE_COUNT, DISGUISES_ON, isFree, MAP_KINDS, TRASHCAN_COUNT } from '../src/arena.ts';
+import { BUSH_COUNT, buildArena, DISGUISE_COUNT, DISGUISES_ON, groundAt, isFree, MAP_KINDS, TRASHCAN_COUNT } from '../src/arena.ts';
 import type { MapKind } from '../src/arena.ts';
 import { AWARD_LOOKS, newTally, pickAwards } from '../src/awards.ts';
 import type { Entrant } from '../src/awards.ts';
@@ -411,10 +411,10 @@ test('it stands on a slope like the real ones, and square to the map if it is a 
   const arena = buildArena('forest', 5);
   const hill = arena.hills[0]!;
   const at = { x: hill.x + hill.r * 0.5, z: hill.z, y: 0, yaw: 1.2 };
-  at.y = 0;
-  const ground = propFor(arena, 1, 'gnome', at).y;
-  const y = Math.max(ground, 0);
-  const tree = propFor(arena, 1, 'tree', { ...at, y });
+  const y = at.y = groundAt(arena, at.x, at.z);
+  const gnome = propFor(arena, 1, 'gnome', at);
+  assert.ok(gnome.y <= y && gnome.y > y - 0.1 && gnome.up![1] < 1, 'it leans');
+  const tree = propFor(arena, 1, 'tree', at);
   assert.ok(tree.y <= y && tree.y > y - 0.5);
   assert.equal(propFor(arena, 1, 'crate', at).yaw, 0);
   assert.equal(propFor(arena, 1, 'gnome', at).yaw, 1.2);

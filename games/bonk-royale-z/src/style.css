@@ -82,6 +82,7 @@
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .nr-zone.is-closing { background: #7a3cff; }
+.nr-zone.is-off { font-size: 0.85rem; }
 .nr-zone.is-aliens { background: #2f8a1f; }
 .nr-zone.is-squatch { background: #7a4a22; }
 .nr-zone.is-pigeon { background: #5a6378; }

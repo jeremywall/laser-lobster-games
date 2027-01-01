@@ -13,7 +13,7 @@ import { PROP_NAMES, propShape } from '../src/scenery.ts';
 import type { Prop3D } from '../src/scenery.ts';
 import { cost } from '../src/sculpt.ts';
 import { SQUARE, squareOf } from '../src/squares.ts';
-import { createWorld } from '../src/world.ts';
+import { createWorld, disposeAll } from '../src/world.ts';
 import type { World } from '../src/world.ts';
 
 // The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
@@ -50,21 +50,36 @@ function drawn(world: World) {
   return total;
 }
 
-/**
- * What Bonk Royale 1.55.0, which this game was copied from, makes of seed 5: a fingerprint of the map, and what the whole of it
- * takes to draw at Low. The Island and the Forest are Z's own, since 1.7.0 gave them their big hills
- * and 1.12.1 the foundations under their huts and cabins.
- */
-const BEFORE: Record<MapKind, { solid: string; triangles: number; draws: number }> = {
+type Made = { solid: string; triangles: number; draws: number };
+/** What Bonk Royale 1.55.0, which this game was copied from, made of seed 5's City and Suburbs, when they were flat: a fingerprint of the map, and what the whole of it takes to draw at Low. */
+const FLAT: Record<'city' | 'suburbs', Made> = {
   city: { solid: '649abf821d930a14', triangles: 221362, draws: 244 },
-  island: { solid: '759c4505ff609af6', triangles: 432676, draws: 127 },
   suburbs: { solid: 'a771241919b2a3c4', triangles: 505054, draws: 244 },
-  forest: { solid: '3714c630d8074a47', triangles: 775110, draws: 181 },
+};
+/**
+ * And what this game makes of it now. The City and the Suburbs have had gentle rises since 1.13.0. The Island and the Forest are Z's own, since 1.7.0 gave them their big hills,
+ * 1.12.1 the foundations under their huts and cabins, 1.12.2 crates, rocks and logs that lean with the slope, and 1.12.3 clearings
+ * that are cut to match the ground under them. 1.13.0 left out 128 triangles at their edges with nothing to them.
+ */
+const BEFORE: Record<MapKind, Made> = {
+  city: { solid: 'b74a70a420e3990b', triangles: 376350, draws: 257 },
+  island: { solid: '6eeb7d08d282dfa3', triangles: 432676, draws: 127 },
+  suburbs: { solid: '8f9c155f9cf30006', triangles: 671272, draws: 269 },
+  forest: { solid: '450485687bc8c2fb', triangles: 775270, draws: 181 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 
 test('the maps\' solid shapes are the same as before', () => {
   for (const kind of MAP_KINDS) assert.equal(fingerprint(arenas[kind]), BEFORE[kind].solid, kind);
+});
+
+test('without their rises the City and the Suburbs are just as they were when they were flat', () => {
+  for (const kind of ['city', 'suburbs'] as const) {
+    const a = buildArena(kind, SEED, true, []);
+    const world = createWorld(a, LEVELS.low);
+    assert.deepEqual({ solid: fingerprint(a), ...drawn(world) }, FLAT[kind]);
+    disposeAll(world.group);
+  }
 });
 
 test('at Low every map draws exactly what it did before, wherever you stand', () => {
@@ -156,7 +171,8 @@ test('whatever stops a shot is drawn, in every version, and right where the shot
       const off = b.look === 'rock' ? 1.8 : 0.9;
       for (const [ox, oz, dx, dz] of [[b.x0 - off, z + 0.12, 1, 0], [x + 0.12, b.z1 + off, 0, -1]] as const) {
         const stop = rayHit(a, ox, y, oz, dx, 0, dz, 3, false);
-        if (Math.abs(stop - off) > 1e-6) continue;
+        // The sides of something that leans are somewhere near there.
+        if (b.lean ? stop >= 3 : Math.abs(stop - off) > 1e-6) continue;
         const sight = seen(world, new THREE.Vector3(ox, y, oz), new THREE.Vector3(dx, 0, dz), 5);
         assert.ok(sight !== null, `${kind}: nothing's drawn at ${key}`);
         assert.ok(sight < stop + (loose[b.look] ?? 0.1), `${kind}: ${key} is drawn ${(sight - stop).toFixed(2)} behind where it stops a shot`);
@@ -205,8 +221,14 @@ test('every thing on the map is drawn once: high poly or simple, never both and 
       assert.equal(simpleTrunks, away.filter((far) => far > TREE_LIGHTER_FADE[0] - 0.5).length, `${kind}: simple trees`);
       const both = away.filter((far) => far > TREE_FULL_FADE[0] && far < TREE_FULL_FADE[1]).length;
       assert.equal(trees, away.filter((far) => far < TREE_LIGHTER_FADE[1]).length + both, `${kind}: high-poly trees`);
-      const close = (look: Look) => arenas[kind].boxes.filter((b) => b.look === look
-        && squareDetailAt(LEVELS.high, awayFrom(x, z, squareOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) !== 'simple').length;
+      const upClose = (b: { x0: number; x1: number; z0: number; z1: number }) => squareDetailAt(LEVELS.high, awayFrom(x, z, squareOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) !== 'simple';
+      const close = (look: Look) => arenas[kind].boxes.filter((b) => b.look === look && !b.run && upClose(b)).length;
+      // On a slope a fence goes down in pieces.
+      const pieces = arenas[kind].boxes.flatMap((b) => {
+        const steps = b.look === 'fence' && b.run ? b.run.feet.length - 1 : 0;
+        return Array.from({ length: steps }, (_, i) => ({ ...b, z0: b.z0 + ((b.z1 - b.z0) * i) / steps, z1: b.z0 + ((b.z1 - b.z0) * (i + 1)) / steps }));
+      }).filter(upClose).length;
+      assert.ok((fine.fencePiece ?? 0) >= pieces, `${kind}: ${fine.fencePiece ?? 0} of ${pieces} pieces of fence`);
       for (const [look, name] of [['crate', 'crate'], ['car', 'car'], ['fence', 'fence'], ['log', 'log'], ['bench', 'bench'], ['house', 'houseWalls'], ['cabin', 'cabinWalls'], ['hut', 'hutTrim'], ['hedge', 'hedge']] as const) {
         // Squares that were just left hold on a bit longer, so there can be a few more.
         assert.ok((fine[name] ?? 0) >= close(look), `${kind}: ${fine[name] ?? 0} of ${close(look)} ${look}`);

@@ -9,6 +9,10 @@
 import type { DisguiseKind } from './disguise.ts';
 import { bigHeight, bigHill, exact } from './hills.ts';
 import type { BigShape } from './hills.ts';
+import { STANDS } from './ground.ts';
+import type { GroundItem } from './ground.ts';
+import { footOn, leanBox, leanHit, leanOut, leanTop, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
+import type { Footing, Lean, Rest, Run, Up } from './lean.ts';
 import type { PickupKind } from './shared.ts';
 import type { VehicleKind } from './vehicles.ts';
 
@@ -74,7 +78,7 @@ export const PAD_RADIUS = 1.7;
  * Change these to tune the hills on the Island and in the Forest: how many each map gets, how many
  * of those are big ones (see hills.ts), how wide the others are (the radius, picked at random in this
  * range) and how steep (each one's height is its radius times a share picked in this range). The
- * other maps stay flat.
+ * City and the Suburbs have rises instead (`RISES`).
  */
 export const HILLS: Partial<Record<MapKind, { count: number; big: number; radius: [number, number] }>> = {
   island: { count: 9, big: 3, radius: [26, 50] },
@@ -91,12 +95,29 @@ const BIG_CLEARING = 16;
 const HILL_BEACH = 8;
 /** Forest hills stay this far inside the map's edge, so the low wall round it stays on flat ground. */
 const HILL_EDGE = 12;
+/**
+ * Change these to tune the rises in the City and the Suburbs: wide and low, so you notice a street climbing or
+ * dipping, not a hill. How many each map tries for, how wide they are (the radius), how high, and how steep the ground
+ * ever gets (rise over run), even where two of them overlap.
+ */
+export const RISES: Partial<Record<MapKind, { count: number; radius: [number, number]; high: [number, number] }>> = {
+  city: { count: 8, radius: [60, 110], high: [1.5, 4] },
+  suburbs: { count: 8, radius: [60, 110], high: [1.5, 4] },
+};
+export const RISE_STEEP = 0.06;
+/** The first is at least this wide and this high, and some street climbs at least this much on it. */
+const MAIN_RISE = { radius: 80, high: 2.8, climb: 2 };
+/** Two rises' middles stay at least this share of their radii added together apart, and they stay this far inside the map's edge, so the wall round it is on flat ground. */
+const RISE_APART = 0.45;
+const RISE_EDGE = 12;
+/** How much of a hill's steepness something driving feels on a rise. They're there to look at: a street drives just about as if it was flat (see vehicles.ts). */
+export const RISE_FELT = 0.25;
 /** Walking downhill follows the ground down, rather than hopping off it, for drops up to this much a step. */
 const SLOPE_STEP = 1;
 /** How much higher one side of a box's ground can be than the other: no more than this, or half its height. */
 const BOX_TILT = 0.8;
 /**
- * A hut or a cabin stands level on a foundation, on the highest ground within this far of its walls, so
+ * A building stands level on a foundation, on the highest ground within this far of its walls, so
  * neither they nor its doorsteps are buried.
  */
 export const FLOOR_ROUND = 0.75;
@@ -108,6 +129,9 @@ const FLOOR_CLEAR = 0.02;
 /** Trees, bushes and pickups stay off ground steeper than this (rise over run). Only big hills have any. */
 const TREE_STEEP = 0.5;
 const PICKUP_STEEP = 0.45;
+/** A bounce pad's ground can be this much higher at one corner than another: hardly at all on a hill, and as much as it ever is on a rise, where it leans. */
+const PAD_TILT = 0.2;
+const PAD_TILT_RISE = 0.4;
 /** The Forest's outer clearings go where the ground's this close to level, if there's room. */
 const CLEARING_TILT = 3;
 
@@ -130,13 +154,16 @@ export interface Roof {
 /**
  * Everything solid is a box standing on the ground. `y` is where its walls start (the lowest
  * ground under it, or 0 if left out, as on flat maps) and `h` is how high they reach, from y = 0
- * like everything else. A roof sits on top. On a slope a hut or a cabin has a foundation too, just as
- * solid: its walls start above the highest ground round it, and `foot` is as low as the foundation goes.
+ * like everything else. A roof sits on top. How each look stands on a slope is in ground.ts:
+ *
+ * - A building has a foundation too, just as solid: its walls start above the highest ground round it, and
+ *   `foot` is as low as the foundation goes.
+ * - A crate or a rock leans to lie along it, and `lean` is the solid box it really is (see lean.ts). `y` is then
+ *   the middle of its foot, `h` is that plus how tall it is, and the rest is where it would be standing level,
+ *   which is what keeps other things clear of it.
+ * - A fence or a hedge follows it, and `run` is how high its foot is along it. `y` is the lowest of that, and `h` as high as any of its top gets.
  */
-export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; foot?: number; look: Look; tint: number; roof?: Roof }
-
-/** What stands on a foundation. */
-export const FOUNDED: readonly Look[] = ['hut', 'cabin'];
+export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; foot?: number; look: Look; tint: number; roof?: Roof; lean?: Lean; run?: Run }
 
 /** The pitched roofs: how high each rises, how far it hangs over the walls, and its shape. */
 export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyramid: boolean }>> = {
@@ -174,13 +201,17 @@ export function roofAt(r: Roof, x: number, z: number): number {
   return y;
 }
 /** `y` is the ground at its foot. */
-export interface Tree { x: number; z: number; y: number; size: number; kind: 'pine' | 'round' | 'palm' }
+export interface Tree {
+  x: number; z: number; y: number; size: number; kind: 'pine' | 'round' | 'palm';
+  /** How far a rocket's left it leaning, if one has: across for each unit up, along x and z (see smash.ts). Its trunk still stops things as if it was upright. */
+  lean?: readonly [number, number];
+}
 /** Flat ground markings, drawn but not solid. */
 export interface Strip { x0: number; x1: number; z0: number; z1: number; look: 'road' | 'sidewalk' | 'lawn' | 'sand' | 'path' }
 export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind }
 /** A loot box standing on the ground, turned by `yaw`. It isn't solid. */
 export interface LootBox { x: number; z: number; y: number; yaw: number }
-/** A bounce pad, flat on the ground at `y` (0 if left out). */
+/** A bounce pad, lying along the ground, which is at `y` in its middle (0 if left out). */
 export interface Pad { x: number; z: number; y?: number }
 /**
  * A hill: `h` high, and down to nothing by `r` from its middle. A plain one is round, easing smoothly
@@ -192,13 +223,18 @@ export interface Ornament { x: number; z: number; yaw: number }
 /** A vehicle to drive, standing on the ground facing `yaw` (see vehicles.ts). The parked cars in `boxes` are only cover. */
 export interface VehicleSpot { kind: VehicleKind; x: number; z: number; y: number; yaw: number }
 
+/** What's happened to a map: everything solid it was built with, what's been destroyed (ids, see smash.ts), and how far each tree that's had one rocket leans, by its place in `trees`. */
+export interface Wreck { boxes: Box[]; trees: Tree[]; gone: ReadonlySet<number>; leans: ReadonlyMap<number, readonly [number, number]> }
+
 export interface Arena {
   kind: MapKind;
   seed: number;
   /** The island is round. The others are square. */
   round: boolean;
+  /** Everything solid that's still standing. Once a rocket's destroyed something, `wreck` has everything there was. */
   boxes: Box[];
   trees: Tree[];
+  wreck?: Wreck;
   strips: Strip[];
   pickups: PickupSpot[];
   loot: LootBox[];
@@ -210,7 +246,7 @@ export interface Arena {
   trashcans: Ornament[];
   /** Where the vehicles start. */
   vehicles: VehicleSpot[];
-  /** The Island's and the Forest's hills. The other maps are flat, so they have none. */
+  /** The Island's and the Forest's hills, and the City's and the Suburbs' rises. */
   hills: Hill[];
   /** No ground anywhere is higher than this. */
   peak: number;
@@ -268,13 +304,70 @@ export function slopeAt(a: Pick<Arena, 'hills'>, x: number, z: number, reach = 1
 /** How steep the ground is at (x, z), as rise over run. */
 export const steepAt = (a: Pick<Arena, 'hills'>, x: number, z: number): number => Math.hypot(...slopeAt(a, x, z));
 
+/** How something this wide and deep lies on the ground at (x, z) (see lean.ts). On flat ground it just stands there. */
+export const restAt = (a: Pick<Arena, 'hills'>, x: number, z: number, wide: number, deep: number, footing?: Footing): Rest => (
+  a.hills.length === 0 ? { y: 0, up: UPRIGHT } : restOn((px, pz) => groundAt(a, px, pz), x, z, wide, deep, footing)
+);
+/** How something that isn't solid stands at (x, z) (see ground.ts), turned by `yaw`. `wide` is for what comes in several sizes: for a tree, its trunk's radius. */
+export function standAt(a: Pick<Arena, 'hills'>, item: GroundItem, x: number, z: number, yaw = 0, wide = 0): Rest {
+  const { way, foot = [wide, wide], round, roots } = STANDS[item];
+  if (way === 'leans') return restAt(a, x, z, foot[0], foot[1], { yaw: round ? 0 : yaw, round, roots });
+  return { y: way === 'upright' ? trunkFoot(a, x, z, wide) : groundAt(a, x, z), up: UPRIGHT };
+}
+/** How low the foot of a tree's trunk goes at (x, z). It stays upright. */
+export const trunkFoot = (a: Pick<Arena, 'hills'>, x: number, z: number, radius: number): number => (
+  a.hills.length === 0 ? 0 : footOn((px, pz) => groundAt(a, px, pz), x, z, radius * 1.2)
+);
+
+/**
+ * How high each marking is drawn over the plain ground, so it shows. On a map with hills the plain ground is a mesh
+ * they lie on, and otherwise it's a big flat sheet `BARE` below 0, which is as far apart.
+ */
+export const RAISE: Record<Strip['look'], number> = { lawn: 0.005, sand: 0.01, path: 0.01, road: 0.02, sidewalk: 0.04 };
+const BARE = 0.02;
+/** Where two roads cross, the one along z is this much higher, so they don't flicker through each other. */
+const CROSSING = 0.004;
+export const raiseOf = (a: Pick<Arena, 'hills'>, s: Strip): number => (
+  RAISE[s.look] + (s.look === 'road' && s.z1 - s.z0 > s.x1 - s.x0 ? CROSSING : 0) + (a.hills.length > 0 ? BARE : 0)
+);
+/** The same for the plain ground, `away` from the middle: an Island's sand is a bit lower than its grass. */
+const raiseOfBare = (a: Pick<Arena, 'hills' | 'round'>, away: number): number => ((a.round ? away < INLAND : a.hills.length > 0) ? 0 : -BARE);
+
+/** How far over the real ground its surface is drawn at (x, z): a road, a sidewalk, a lawn or whatever's there. Things are drawn standing on that. */
+export function raiseAt(a: Pick<Arena, 'hills' | 'round' | 'strips'>, x: number, z: number): number {
+  let most = raiseOfBare(a, Math.sqrt(x * x + z * z));
+  for (const s of a.strips) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) most = Math.max(most, raiseOf(a, s));
+  return most;
+}
+
+/** The least and the most of that anywhere under a rectangle. Something across a curb stands on the lower side, so there's no gap under it. */
+export function raiseUnder(a: Pick<Arena, 'hills' | 'round' | 'strips'>, x0: number, x1: number, z0: number, z1: number): [least: number, most: number] {
+  const on = a.strips.filter((s) => s.x0 < x1 && s.x1 > x0 && s.z0 < z1 && s.z1 > z0);
+  // It only changes at the edge of a marking, so once in each piece those cut it into is enough.
+  const cuts = (from: number, to: number, edges: number[]) => [from, ...edges.filter((n) => n > from && n < to).sort((p, q) => p - q), to];
+  const [xs, zs] = [cuts(x0, x1, on.flatMap((s) => [s.x0, s.x1])), cuts(z0, z1, on.flatMap((s) => [s.z0, s.z1]))];
+  let [least, most] = [Infinity, -Infinity];
+  if (a.round) {
+    const [nx, nz] = [clamp(0, x0, x1), clamp(0, z0, z1)];
+    const [fx, fz] = [Math.max(-x0, x1), Math.max(-z0, z1)];
+    [least, most] = [raiseOfBare(a, Math.sqrt(fx * fx + fz * fz)), raiseOfBare(a, Math.sqrt(nx * nx + nz * nz))];
+    if (on.length === 0) return [least, most];
+  }
+  for (let i = 1; i < xs.length; i++) for (let k = 1; k < zs.length; k++) {
+    const up = raiseAt({ ...a, strips: on }, (xs[i - 1]! + xs[i]!) / 2, (zs[k - 1]! + zs[k]!) / 2);
+    least = Math.min(least, up);
+    most = Math.max(most, up);
+  }
+  return [least, most];
+}
+
 /**
  * The hills for a map, from their own random numbers. They come first, so everything else can stand
  * on them: the big ones, then the rest in what's left.
  */
 function buildHills(kind: MapKind, seed: number): Hill[] {
   const spec = HILLS[kind];
-  if (!spec) return [];
+  if (!spec) return buildRises(kind, seed);
   const random = seeded(seed ^ 0x5bd1e995);
   const between = (min: number, max: number) => min + random() * (max - min);
   const bigs = Array.from({ length: spec.big }, (_, i) => bigHill(random, i === 0));
@@ -307,6 +400,59 @@ function buildHills(kind: MapKind, seed: number): Hill[] {
     if (hills.length > best.length) best = hills;
   }
   return best;
+}
+
+/** How steep a hill with nothing but a height and a radius is at its steepest, for a height the same as its radius. */
+const PLAIN_STEEP = 8 / (3 * Math.sqrt(3));
+/** How far apart two overlapping rises' ground is looked at, and how much gentler than `RISE_STEEP` it has to be there, for what's between. */
+const RISE_STEP = 4;
+const RISE_SPARE = 0.98;
+
+/**
+ * The City's and the Suburbs' rises, from their own random numbers. Every browser has to agree on which fit, so
+ * that's worked out with nothing but sums and square roots (see hills.ts).
+ */
+function buildRises(kind: MapKind, seed: number): Hill[] {
+  const spec = RISES[kind];
+  if (!spec) return [];
+  const random = seeded(seed ^ 0x5bd1e995);
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const most = RISE_STEEP * RISE_SPARE;
+  const rises: Hill[] = [];
+  /** Whether it's gentle enough all over this one, on top of the ones there are. */
+  const gentle = (rise: Hill) => {
+    const over = rises.filter((o) => (o.x - rise.x) ** 2 + (o.z - rise.z) ** 2 < (o.r + rise.r) ** 2);
+    if (over.length === 0) return true;
+    over.push(rise);
+    for (let x = rise.x - rise.r; x <= rise.x + rise.r; x += RISE_STEP) for (let z = rise.z - rise.r; z <= rise.z + rise.r; z += RISE_STEP) {
+      let [alongX, alongZ] = [0, 0];
+      for (const o of over) {
+        const [dx, dz, size] = [x - o.x, z - o.z, o.r * o.r];
+        const left = 1 - (dx * dx + dz * dz) / size;
+        if (left <= 0) continue;
+        const pull = (4 * o.h * left) / size;
+        alongX -= pull * dx;
+        alongZ -= pull * dz;
+      }
+      if (alongX * alongX + alongZ * alongZ > most * most) return false;
+    }
+    return true;
+  };
+  for (let i = 0; i < spec.count * 30 && rises.length < spec.count; i++) {
+    const main = rises.length === 0;
+    const r = exact(between(main ? MAIN_RISE.radius : spec.radius[0], spec.radius[1]));
+    const h = exact(between(main ? MAIN_RISE.high : spec.high[0], Math.min(spec.high[1], (most * r) / PLAIN_STEEP)));
+    const room = HALF - RISE_EDGE - r;
+    const rise: Hill = { x: exact(between(-room, room)), z: exact(between(-room, room)), r, h };
+    if (main) {
+      // Somewhere a street goes near enough its top.
+      const near = Math.min(...streetsOf(kind).map(({ alongX, at }) => Math.abs(at - (alongX ? rise.z : rise.x))));
+      if (h * (1 - (near * near) / (r * r)) ** 2 < MAIN_RISE.climb) continue;
+    }
+    if (rises.some((o) => (o.x - rise.x) ** 2 + (o.z - rise.z) ** 2 < (RISE_APART * (o.r + r)) ** 2)) continue;
+    if (gentle(rise)) rises.push(rise);
+  }
+  return rises;
 }
 
 /** The highest the ground gets, found by looking all over the map, with a little to spare. */
@@ -342,8 +488,9 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
   return isClear(a, x - radius, x + radius, z - radius, z + radius, 0);
 }
 
-export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena {
-  const hills = buildHills(kind, seed);
+/** Builds a map. `land` is other hills than its own, for the tests. */
+export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?: Hill[]): Arena {
+  const hills = land ?? buildHills(kind, seed);
   const a: Arena = {
     kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, peak: 0,
   };
@@ -353,7 +500,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
     return [Math.min(...heights), Math.max(...heights)];
   };
-  /** The same for a hut or a cabin, but all of it and FLOOR_ROUND past its walls. */
+  /** The same for a building, but all of it and FLOOR_ROUND past its walls. */
   const groundRound = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
     let [low, high] = [Infinity, -Infinity];
     const [nx, nz] = [Math.ceil((x1 - x0 + FLOOR_ROUND * 2) / FLOOR_STEP), Math.ceil((z1 - z0 + FLOOR_ROUND * 2) / FLOOR_STEP)];
@@ -370,17 +517,29 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
 
   /** Adds a box centered on (x, z) if there's room, keeping `gap` from everything else. */
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
-    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
+    // Every box has the same fields in the same order, used or not: they're looked at thousands of times a tick, and that keeps it quick.
+    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint(), y: 0, foot: undefined, roof: undefined, lean: undefined, run: undefined };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
-    // On a hill it stands on the lowest ground under it, and only where it's not too steep.
+    // On a hill, only where it's not too steep.
+    const { way, tilt = Math.min(BOX_TILT, h / 2) } = STANDS[look];
     const [low, high] = groundUnder(b.x0, b.x1, b.z0, b.z1);
-    if (high - low > Math.min(BOX_TILT, h / 2)) return false;
+    if (high - low > tilt) return false;
     b.y = low;
-    if (hills.length > 0 && FOUNDED.includes(look)) {
-      const [foot, floor] = groundRound(b.x0, b.x1, b.z0, b.z1);
-      if (floor > foot) [b.y, b.foot] = [floor + FLOOR_CLEAR, foot - FOOT_DEEP];
+    b.h = low + h;
+    if (hills.length > 0) {
+      if (way === 'level') {
+        const [foot, floor] = groundRound(b.x0, b.x1, b.z0, b.z1);
+        if (floor > foot) [b.y, b.foot] = [floor + FLOOR_CLEAR, foot - FOOT_DEEP];
+      } else if (way === 'leans') {
+        const rest = restAt(a, x, z, width, depth);
+        b.y = rest.y;
+        if (rest.up !== UPRIGHT) b.lean = leanBox(x, z, rest, width, depth, h);
+      } else if (way === 'along') {
+        const run = runOn((px, pz) => groundAt(a, px, pz), b, h);
+        if (run) [b.y, b.run] = [Math.min(...run.feet), run];
+      }
+      b.h = (b.run ? Math.max(...b.run.feet) : b.y) + h;
     }
-    b.h = (b.y ?? low) + h;
     const roof = roofFor(b);
     if (roof) b.roof = roof;
     a.boxes.push(b);
@@ -476,9 +635,9 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     if (!isClear(a, x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
     if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_SPREAD)) continue;
     if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
-    // A pad lies flat, so it needs flat ground.
+    // A pad's ground has to be level enough.
     const [low, high] = groundUnder(x - 2, x + 2, z - 2, z + 2);
-    if (high - low > 0.2) continue;
+    if (high - low > (RISES[kind] ? PAD_TILT_RISE : PAD_TILT)) continue;
     a.pads.push({ x, z, y: groundAt(a, x, z) });
   }
 
@@ -525,8 +684,8 @@ function placeLoot(a: Arena, random: () => number) {
   for (let i = 0; i < 20000 && a.loot.length < LOOT_COUNT; i++) {
     const x = between(-HALF, HALF);
     const z = between(-HALF, HALF);
-    // Level ground is patchy with hills about, so there the first four go one to each quarter of the map.
-    if (a.hills.length > 0 && a.loot.length < 4 && i < 8000 && (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) !== a.loot.length) continue;
+    // Level ground is patchy with hills about, so there the first four go one to each quarter of the map. Rises are level enough anywhere.
+    if (HILLS[a.kind] && a.loot.length < 4 && i < 8000 && (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) !== a.loot.length) continue;
     if (!isInside(a, x, z, 12) || !isClear(a, x - 1, x + 1, z - 1, z + 1, LOOT_ROOM)) continue;
     if (near(a.loot, x, z, LOOT_SPREAD) || near(a.pickups, x, z, 3) || near(a.pads, x, z, PAD_RADIUS + 4) || near(a.gnomes, x, z, 2)) continue;
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => groundAt(a, x + dx!, z + dz!));
@@ -612,10 +771,12 @@ function placeVehicles(a: Arena, random: () => number) {
 type Place = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number) => boolean;
 type Plant = (x: number, z: number, size: number, kind: Tree['kind'], spacing: number) => boolean;
 
+/** Where the City's streets run, both ways. */
+const CITY_STREETS = [-180, -140, -100, -60, -20, 20, 60, 100, 140, 180];
 function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crate: (x: number, z: number) => boolean) {
   const between = (min: number, max: number) => min + random() * (max - min);
   // Ten streets each way, 40 apart, with a block in the very middle.
-  const lines = [-180, -140, -100, -60, -20, 20, 60, 100, 140, 180];
+  const lines = CITY_STREETS;
   const ROAD = 10;
   for (const at of lines) {
     a.strips.push({ x0: -HALF, x1: HALF, z0: at - ROAD / 2, z1: at + ROAD / 2, look: 'road' });
@@ -671,6 +832,13 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
 
 /** Where the Suburbs' streets run across the map, along x. */
 const STREETS = [-160, -96, -32, 32, 96, 160];
+/** And its avenues, along z. */
+const AVENUES = [-140, -70, 0, 70, 140];
+/** Every street on a map, and where it is across the way it runs. */
+const streetsOf = (kind: MapKind): { alongX: boolean; at: number }[] => {
+  const [alongX, alongZ] = kind === 'city' ? [CITY_STREETS, CITY_STREETS] : kind === 'suburbs' ? [STREETS, AVENUES] : [[], []];
+  return [...alongX.map((at) => ({ alongX: true, at })), ...alongZ.map((at) => ({ alongX: false, at }))];
+};
 /** The share of Suburbs houses with a garden gnome in the front or back yard. */
 const GNOME_SHARE = 0.55;
 
@@ -696,7 +864,7 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
   const between = (min: number, max: number) => min + random() * (max - min);
   const ROAD = 9;
   const streets = STREETS;
-  const avenues = [-140, -70, 0, 70, 140];
+  const avenues = AVENUES;
   for (const z of streets) a.strips.push({ x0: -HALF, x1: HALF, z0: z - ROAD / 2, z1: z + ROAD / 2, look: 'road' });
   for (const x of avenues) a.strips.push({ x0: x - ROAD / 2, x1: x + ROAD / 2, z0: -HALF, z1: HALF, look: 'road' });
 
@@ -731,6 +899,12 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 
 // --- Bumping into things ---
 
+/** You step up onto a ledge this high by yourself. No leaning top rises more than this in a step (MOST_STEP in physics.ts). */
+const LEDGE = 0.3;
+
+/** How high the top of something that's level, or that follows the ground, is at (x, z), or at the nearest place along it. */
+const flatTop = (s: Box, x: number, z: number): number => (s.run ? runFoot(s, s.run, x, z) + s.run.tall : s.h);
+
 /**
  * The height of the floor: the top of a box if you're above one, otherwise the ground. With
  * `crowns` (people only), a tree's flat top counts too once you're at or above it.
@@ -738,17 +912,28 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 export function floorAt(a: Arena, x: number, z: number, y: number, crowns = false): number {
   let floor = groundAt(a, x, z);
   for (const s of a.boxes) {
+    if (s.lean) {
+      if (x < s.lean.x0 || x > s.lean.x1 || z < s.lean.z0 || z > s.lean.z1) continue;
+      const top = leanTop(s.lean, x, z);
+      if (top > floor && y >= top - LEDGE) floor = top;
+      continue;
+    }
     if (s.roof) {
       // A slope is walked up and down, so it lifts you a little further than a ledge does.
       const top = roofAt(s.roof, x, z);
       if (top > floor && y >= top - ROOF_STEP) floor = top;
     }
-    if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
+    if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) {
+      const top = flatTop(s, x, z);
+      if (top > floor && y >= top - LEDGE) floor = top;
+    }
   }
   if (crowns) {
     for (const t of a.trees) {
       const top = t.y + crownTop(t);
-      if (top > floor && y >= top - 0.3 && Math.hypot(x - t.x, z - t.z) < crownRadius(t)) floor = top;
+      if (top <= floor || y < top - 0.3) continue;
+      const [sx, sz] = t.lean ? [t.x + t.lean[0] * crownTop(t), t.z + t.lean[1] * crownTop(t)] : [t.x, t.z];
+      if (Math.hypot(x - sx, z - sz) < crownRadius(t)) floor = top;
     }
   }
   return floor;
@@ -757,15 +942,32 @@ export function floorAt(a: Arena, x: number, z: number, y: number, crowns = fals
 /** How far up a roof's slope one step can lift you. */
 const ROOF_STEP = 0.6;
 
+/** Which way is up for something lying on whatever is under (x, z) at height `y`: the ground, a roof or a leaning top, or the top of something level. */
+export function upAt(a: Arena, x: number, z: number, y: number): Up {
+  for (const s of a.boxes) {
+    if (s.lean && Math.abs(leanTop(s.lean, x, z) - y) < LEDGE) return s.lean.up;
+    if (s.roof && Math.abs(roofAt(s.roof, x, z) - y) < LEDGE) {
+      const [nx, nz] = s.roof.slopes.reduce((low, c) => (c[2] - c[0] * x - c[1] * z < low[2] - low[0] * x - low[1] * z ? c : low));
+      return upOf(-nx, -nz);
+    }
+    if (s.run && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && Math.abs(flatTop(s, x, z) - y) < LEDGE) {
+      const [dx, dz] = s.run.alongX ? [0.3, 0] : [0, 0.3];
+      const rise = (flatTop(s, x + dx, z + dz) - flatTop(s, x - dx, z - dz)) / 0.6;
+      return s.run.alongX ? upOf(rise, 0) : upOf(0, rise);
+    }
+  }
+  return y - groundAt(a, x, z) < LEDGE ? upOf(...slopeAt(a, x, z)) : UPRIGHT;
+}
+
 /**
- * If you were standing on a roof and its surface now drops away under (x, z) by no more than a
+ * If you were standing on a roof or a leaning top and its surface now drops away under (x, z) by no more than a
  * step, the height to follow it down to. Otherwise -1.
  */
 export function roofBelow(a: Arena, x: number, z: number, y: number): number {
   let best = -1;
   for (const s of a.boxes) {
-    if (!s.roof) continue;
-    const top = roofAt(s.roof, x, z);
+    if (!s.roof && !s.lean && !s.run) continue;
+    const top = s.lean ? leanTop(s.lean, x, z) : s.roof ? roofAt(s.roof, x, z) : x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 ? flatTop(s, x, z) : -1;
     if (top >= 0 && top <= y && top >= y - ROOF_STEP && top > best) best = top;
   }
   return best;
@@ -783,17 +985,31 @@ export function slopeBelow(a: Arena, x: number, z: number, y: number): number {
   return ground;
 }
 
+/** Anything that gets pushed out of something leaning is taken to be about as tall as a person. */
+const BESIDE = 1.8;
+
 /** Moves something out of walls and trees, and back onto the map. Returns true if it got pushed. */
 export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius: number): boolean {
   let pushed = false;
   for (const s of a.boxes) {
+    if (s.lean) {
+      const l = s.lean;
+      if (b.y >= l.top - LEDGE || b.x < l.x0 - radius || b.x > l.x1 + radius || b.z < l.z0 - radius || b.z > l.z1 + radius) continue;
+      // Level with its top where it's nearest, you're up on it, or about to be.
+      if (b.y >= leanTop(l, b.x, b.z, true) - LEDGE) continue;
+      const out = leanOut(l, b.x, b.y, b.z, radius, BESIDE);
+      if (!out) continue;
+      [b.x, b.z] = out;
+      pushed = true;
+      continue;
+    }
     if (b.y >= s.h - 0.3 || b.x < s.x0 - radius || b.x > s.x1 + radius || b.z < s.z0 - radius || b.z > s.z1 + radius) continue;
     const nearX = clamp(b.x, s.x0, s.x1);
     const nearZ = clamp(b.z, s.z0, s.z1);
     const dx = b.x - nearX;
     const dz = b.z - nearZ;
     const distance = Math.hypot(dx, dz);
-    if (distance >= radius) continue;
+    if (distance >= radius || (s.run && b.y >= flatTop(s, nearX, nearZ) - 0.3)) continue;
     pushed = true;
     if (distance > 0) {
       b.x = nearX + (dx / distance) * radius;
@@ -958,8 +1174,16 @@ export function rayHit(
   const [ex, ez] = [ox + dx * best, oz + dz * best];
   const [minX, maxX, minZ, maxZ] = [Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez)];
   for (const s of a.boxes) {
-    const reach = s.roof ?? s;
+    const reach = s.lean ?? s.roof ?? s;
     if (reach.x1 < minX || reach.x0 > maxX || reach.z1 < minZ || reach.z0 > maxZ) continue;
+    if (s.lean) {
+      best = Math.min(best, leanHit(s.lean, ox, oy, oz, dx, dy, dz, best));
+      continue;
+    }
+    if (s.run) {
+      best = Math.min(best, runHit(s, s.run, ox, oy, oz, dx, dy, dz, best));
+      continue;
+    }
     let from = 0;
     let to = best;
     const bottom = s.foot ?? s.y ?? 0;

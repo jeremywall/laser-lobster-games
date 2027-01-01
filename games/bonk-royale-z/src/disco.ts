@@ -12,6 +12,8 @@ import { MAX_HP, MAX_SHIELD } from './shared.ts';
 export const DISCO_CHANCE = 1 / 5;
 /** Which zone stages (index into ZONE_STAGES) it can take over: the 2nd and the 3rd. */
 export const DISCO_STAGES = [1, 2];
+/** With the storm turned off (a beta test option) there are no stages, so a forced one lasts this long: what's left of the first stage in a normal game. Then it heals everyone, wherever they are. */
+export const DISCO_LASTS = 95;
 /** Outside the safe circle while it's on, health and shield a second. */
 export const DISCO_HEAL = 5;
 export const DISCO_SHIELD = 3;

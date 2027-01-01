@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { groundAt, HALF, isFree, seeded } from './arena.ts';
+import { groundAt, HALF, isFree, raiseUnder, seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { BUMP } from './bumps.ts';
+import type { World } from './world.ts';
 
 /**
  * How the Forest's nightfall looks, besides the sky and the light (those are in world.ts):
@@ -29,6 +29,9 @@ export const FIREFLY_FADE: [number, number] = [60, 110];
 export const FIREFLY_COLOR = 0xc8ff6a;
 /** The glow each cluster makes on the ground: how wide, how bright, and out to how far it's drawn. */
 export const POOL_SIZE = 8;
+/** How far over the ground it lies, and how far apart its corners are. */
+const POOL_LIFT = 0.06;
+const POOL_CELL = 1;
 export const POOL_STRENGTH = 0.28;
 export const POOL_RANGE = 70;
 /** A person's glow at night, close up, and the share left far away. */
@@ -82,7 +85,7 @@ export interface Fireflies {
 }
 
 /** The Forest's fireflies, in clusters spread over the map from its seed. Hidden until dark. */
-export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
+export function createFireflies(scene: THREE.Scene, arena: Arena, world: Pick<World, 'over' | 'fineness'> | null = null): Fireflies {
   const random = seeded(arena.seed + 21);
   const centers: { x: number; y: number; z: number }[] = [];
   for (let tries = 0; centers.length < FIREFLY_CLUSTERS && tries < FIREFLY_CLUSTERS * 20; tries++) {
@@ -153,25 +156,51 @@ export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
   flies.visible = false;
   flies.renderOrder = 2;
 
-  // The glow they make on the ground under each cluster, tilted to lie on the hills.
-  const pools = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(POOL_SIZE, POOL_SIZE).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }),
-    centers.length,
-  );
-  const place = new THREE.Object3D();
-  const up = new THREE.Vector3(0, 1, 0);
-  const normal = new THREE.Vector3();
+  // The glow they make on the ground under each cluster, lying over the hills. They're all one mesh, each as bright as its corners' color.
+  const across = POOL_SIZE / POOL_CELL + 1;
+  const each = across * across;
+  const spots = new Float32Array(centers.length * each * 3);
+  const uvs: number[] = [];
+  const index: number[] = [];
   centers.forEach((c, i) => {
-    normal.set(groundAt(arena, c.x - 1, c.z) - groundAt(arena, c.x + 1, c.z), 2, groundAt(arena, c.x, c.z - 1) - groundAt(arena, c.x, c.z + 1)).normalize();
-    // Clear of the big hills' bumps (see bumps.ts).
-    const onBig = arena.hills.some((h) => h.big && Math.hypot(h.x - c.x, h.z - c.z) < h.r);
-    place.position.set(c.x, c.y + (onBig ? 0.12 + BUMP : 0.12), c.z);
-    place.quaternion.setFromUnitVectors(up, normal);
-    place.updateMatrix();
-    pools.setMatrixAt(i, place.matrix);
-    pools.setColorAt(i, new THREE.Color(0));
+    for (let n = 0; n < each; n++) {
+      const [u, v] = [(n % across) / (across - 1), Math.floor(n / across) / (across - 1)];
+      spots.set([c.x + (u - 0.5) * POOL_SIZE, 0, c.z + (v - 0.5) * POOL_SIZE], (i * each + n) * 3);
+      uvs.push(u, 1 - v);
+      if (u === 1 || v === 1) continue;
+      const a = i * each + n;
+      index.push(a, a + across, a + 1, a + across, a + across + 1, a + 1);
+    }
   });
+  const sheet = new THREE.BufferGeometry();
+  sheet.setAttribute('position', new THREE.BufferAttribute(spots, 3));
+  sheet.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const glows = new THREE.BufferAttribute(new Float32Array(spots.length), 3);
+  sheet.setAttribute('color', glows);
+  sheet.setIndex(index);
+  const pools = new THREE.Mesh(
+    sheet, new THREE.MeshBasicMaterial({ map: glowTexture(), vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }),
+  );
+  pools.name = 'glow';
+  /** How finely the ground was drawn when they were laid. It's only done again when that changes. */
+  let laidOn: World['fineness'] | undefined;
+  const lay = () => {
+    const fineness = world?.fineness ?? null;
+    if (laidOn === fineness) return;
+    laidOn = fineness;
+    centers.forEach((c, i) => {
+      const r = POOL_SIZE / 2;
+      const raise = raiseUnder(arena, c.x - r, c.x + r, c.z - r, c.z + r)[1];
+      for (let n = i * each; n < (i + 1) * each; n++) {
+        const [x, z] = [spots[n * 3]!, spots[n * 3 + 2]!];
+        spots[n * 3 + 1] = groundAt(arena, x, z) + (world?.over(x, z) ?? 0) + raise + POOL_LIFT;
+      }
+    });
+    sheet.getAttribute('position').needsUpdate = true;
+  };
+  lay();
+  /** Which of them are lit at all. */
+  const lit = centers.map(() => false);
   pools.visible = false;
   pools.frustumCulled = false;
   scene.add(flies, pools);
@@ -187,21 +216,24 @@ export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
       uniforms.strength.value = dark;
       uniforms.pixels.value = pixels;
       if (!pools.visible) return;
+      lay();
       centers.forEach((c, i) => {
         const far = Math.hypot(c.x - viewer.x, c.z - viewer.z);
+        if (far > POOL_RANGE && !lit[i]) return;
+        lit[i] = far <= POOL_RANGE;
         const fade = far > POOL_RANGE ? 0 : 1 - far / POOL_RANGE;
         const pulse = 0.8 + 0.2 * Math.sin(time * 0.9 + i * 1.7);
-        pools.setColorAt(i, shade.copy(glow).multiplyScalar(POOL_STRENGTH * dark * fade * pulse));
+        shade.copy(glow).multiplyScalar(POOL_STRENGTH * dark * fade * pulse);
+        for (let n = i * each; n < (i + 1) * each; n++) glows.setXYZ(n, shade.r, shade.g, shade.b);
       });
-      pools.instanceColor!.needsUpdate = true;
+      glows.needsUpdate = true;
     },
     dispose() {
       scene.remove(flies, pools);
       shape.dispose();
       (flies.material as THREE.Material).dispose();
-      pools.geometry.dispose();
-      (pools.material as THREE.Material).dispose();
-      pools.dispose();
+      sheet.dispose();
+      pools.material.dispose();
     },
   };
 }

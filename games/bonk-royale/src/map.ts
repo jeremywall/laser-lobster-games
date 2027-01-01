@@ -1,4 +1,4 @@
-import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
+import { groundAt, HALF, INLAND, isGentle, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
@@ -49,8 +49,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
   }
-  // Hills are lighter the higher they go, so you can find high ground.
-  if (arena.hills.length > 0) {
+  // Hills are lighter the higher they go, so you can find high ground. The City's and the Suburbs' rises are too gentle to be worth finding.
+  if (arena.hills.length > 0 && !isGentle(arena)) {
     const cell = 4;
     for (let px = 0; px < SIZE; px += cell) {
       for (let pz = 0; pz < SIZE; pz += cell) {
@@ -130,10 +130,15 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.setLineDash([]);
         }
       }
+      // With the storm off there's no circle, and a disco storm is everywhere.
+      if (!zone && disco) {
+        g.fillStyle = `hsla(${hue}, 100%, 60%, 0.35)`;
+        g.fillRect(0, 0, SIZE, SIZE);
+      }
       // The disco ball hangs over the middle of the safe circle: a silver ball with a pulsing rainbow ring.
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
-      if (zone && disco) {
-        const [x, z] = [at(zone.x), at(zone.z)];
+      if (disco) {
+        const [x, z] = [at(zone?.x ?? 0), at(zone?.z ?? 0)];
         g.fillStyle = '#d8dde6';
         g.strokeStyle = '#33334a';
         g.lineWidth = 2;

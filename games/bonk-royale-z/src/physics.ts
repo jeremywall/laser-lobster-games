@@ -1,6 +1,6 @@
 import { floorAt, groundAt, padAt, pushOut, rayHit, roofBelow, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { CAP_LAUNCH, CAP_RADIUS, CAP_TOP } from './mushrooms.ts';
+import { CAP_LAUNCH, capTopAt, isAtCap } from './mushrooms.ts';
 
 /**
  * How people move. The browser runs the same code for your own player, so it
@@ -132,9 +132,10 @@ export function stepFlight(
     f.gliding = true;
   }
   if (pads && !f.rising && now >= f.padReady && b.vy <= 0) {
-    const cap = caps.find((c) => Math.hypot(b.x - c.x, b.z - c.z) < CAP_RADIUS && b.y <= c.y + CAP_TOP + 0.05 && b.y >= c.y - 0.5);
-    if (cap) {
-      b.y = cap.y + CAP_TOP;
+    for (const cap of caps) {
+      const top = capTopAt(a, cap, b.x, b.z);
+      if (!isAtCap(top, b.y)) continue;
+      b.y = top;
       b.vy = capSpeed(gravity);
       f.gliding = false;
       f.rising = true;

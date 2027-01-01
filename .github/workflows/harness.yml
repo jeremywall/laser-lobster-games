@@ -185,7 +185,9 @@ jobs:
                commit the work here, then finish with outcome "failed" and say in the summary what's done,
                what you checked and what's left. A second session with new access pushes it and opens the
                pull request.
-            4. Run `pnpm typecheck`, `pnpm test` and `pnpm build`, and fix what fails.
+            4. Run `pnpm typecheck`, `pnpm test --changed` and `pnpm build`, and fix what fails. `--changed` tests
+               the packages you changed and the ones that use them, committed or not. That's enough: `checks.yml`
+               tests the same ones again on the pull request, so don't run all of `pnpm test` as well.
             5. Commit, then `git push -u origin ${{ steps.pick.outputs.branch }}`.
             6. If no pull request exists for this branch (`gh pr list --head ${{ steps.pick.outputs.branch }}`),
                open one with `gh pr create --base main`. Its body says what changed and how you checked it,
@@ -200,7 +202,7 @@ jobs:
             --permission-mode auto
             --disallowedTools "Agent"
             --add-dir "${{ runner.temp }}/issue"
-            --allowedTools "Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(date:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
+            --allowedTools "Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(date:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm test --changed),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
             --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["done","blocked","failed"]},"questions":{"type":"string","description":"Markdown list of what you need answered. Only when blocked."},"summary":{"type":"string","description":"One or two sentences on what you did."}},"required":["outcome","summary"]}'
 
       # A session that failed within 3 minutes never got going: a usage limit, or the action itself.
@@ -262,7 +264,8 @@ jobs:
                can finish well in this session, don't open a pull request, because it would be merged
                unfinished: finish with outcome "failed" and say in the summary what's done and what's left,
                for the next run.
-            4. Run `pnpm typecheck`, `pnpm test` and `pnpm build`, and fix what fails. Don't run commands in the
+            4. Run `pnpm typecheck`, `pnpm test --changed` (it tests the packages this branch changed and the ones
+               that use them, which is enough) and `pnpm build`, and fix what fails. Don't run commands in the
                background. Commit and push.
             5. If no pull request exists, open one with `gh pr create --base main`. Its body says what changed and
                how you checked it, notes anything a person should play-test, and ends with
@@ -276,7 +279,7 @@ jobs:
             --permission-mode auto
             --disallowedTools "Agent"
             --add-dir "${{ runner.temp }}/issue"
-            --allowedTools "Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(date:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
+            --allowedTools "Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(date:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm test --changed),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
             --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["done","failed"]},"summary":{"type":"string","description":"One or two sentences on what you did, and what is left if anything."}},"required":["outcome","summary"]}'
 
       # The backup that doesn't need Claude, for a usage limit, a crash or a timeout. This job's

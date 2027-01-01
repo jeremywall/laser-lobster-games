@@ -180,6 +180,7 @@ test('a wall behind you pulls the camera in at once, and it eases back out', () 
 function field(): Arena {
   const a = buildArena('suburbs', 1);
   a.boxes = [];
+  a.hills = [];
   a.trees = [];
   return a;
 }

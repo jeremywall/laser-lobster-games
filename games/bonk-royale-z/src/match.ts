@@ -1,10 +1,12 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
 import { bitsOf, DISGUISE_AGAIN, DISGUISE_NOTICE, DISGUISE_NUDGE, DISGUISES, isDisguise, propFor } from './disguise.ts';
-import type { DisguiseKind, Prop } from './disguise.ts';
+import type { DisguiseKind, Prop, PropView } from './disguise.ts';
 import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, nearestFree, pushOut, rayHit } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import { ammoSpec, freshRounds, gunsCarried, GUNS_RANKED, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
 import type { AmmoMode, AmmoSpec, Rounds } from './ammo.ts';
+import { axesOf, withinOf } from './lean.ts';
+import type { Up } from './lean.ts';
 import {
   BUBBLE_GUN, BUBBLE_RADIUS, BUBBLE_SPEED, bubbleAt, CATCH_AGAIN, CATCH_RADIUS, fallDamage, floatAt, lastsFor, middleOf,
 } from './bubble.ts';
@@ -45,7 +47,7 @@ import {
   moveChicken, scare,
 } from './chickens.ts';
 import type { Chicken, Egg } from './chickens.ts';
-import { discoHeal, discoStage, stageEnds } from './disco.ts';
+import { DISCO_LASTS, discoHeal, discoStage, stageEnds } from './disco.ts';
 import { darkAt, nightMoment } from './nightfall.ts';
 import {
   areGone, areUp, EAT_REACH, mushroomMoment, rollSize, SIZE_DEALS, SIZE_LASTS, SIZE_SCALE, SIZE_SPEED, SIZE_TAKES,
@@ -60,6 +62,12 @@ import {
 import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
 import type { Usable, UseKind } from './use.ts';
+import { hitBuildings, packHits } from './cracks.ts';
+import type { Hits } from './cracks.ts';
+import { isMarkGone, scorchOn, SCORCH_MOST } from './scorch.ts';
+import type { Scorch } from './scorch.ts';
+import { blastThings, packIds, packSinged, ruin, thingOf } from './smash.ts';
+import type { Singed } from './smash.ts';
 import { MALLET_SHOVE, MALLET_SHOVE_UP, malletHit } from './mallet.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import {
@@ -121,6 +129,11 @@ export const ZONE_STAGES: [number, number, number, number][] = [
 /** How far from the middle the zone can end up. */
 export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 6.25;
+/**
+ * With the storm turned off (a beta test option), everything that asks where the zone is gets this:
+ * nowhere is outside it, and even what only picks a place in the middle 0.6 of it can pick the corners.
+ */
+const WHOLE_MAP: Readonly<Zone> = { x: 0, z: 0, r: 430, nx: 0, nz: 0, nr: 430, shrinking: false, wait: 0, hurts: 0 };
 
 const DT = TICK_MS / 1000;
 
@@ -246,6 +259,8 @@ export interface Drop {
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+/** For which way something leans, where a hundredth would show. */
+const finely = (n: number) => Math.round(n * 1e4) / 1e4;
 
 /** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity, zoo breakout, nightfall or mushroom ring (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
@@ -254,6 +269,8 @@ export const TEST_SOON = 10;
 export interface TestPicks {
   /** Skip the vote and use this map. */
   map?: MapKind;
+  /** No storm and no time limit: it goes on until every real person is out. */
+  stormOff?: boolean;
   /** 0 for no UFOs, or how many come, TEST_SOON seconds in. */
   ufos?: number;
   /** Whether a Forest game has a sasquatch. If it does, it comes out TEST_SOON seconds in. */
@@ -270,7 +287,7 @@ export interface TestPicks {
   kraken?: boolean;
   /** Whether the game has chicken rain. If it does, it starts TEST_SOON seconds in. */
   chickens?: boolean;
-  /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
+  /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage, or DISCO_LASTS with the storm off. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
   gravity?: boolean;
@@ -287,6 +304,7 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   const picks: TestPicks = {};
   const map = options.map;
   if (map && (MAP_KINDS as string[]).includes(map)) picks.map = map as MapKind;
+  if (options.storm === 'off') picks.stormOff = true;
   if (options.ufos === 'never') picks.ufos = 0;
   else if (['1', '2', '3'].includes(options.ufos ?? '')) picks.ufos = Number(options.ufos);
   if (options.sasquatch === 'never') picks.sasquatch = false;
@@ -430,6 +448,15 @@ export class Match {
   private swings: string[] = [];
   private bonks: [string, string, number, number, number][] = [];
   private booms: [number, number, number, string][] = [];
+  /** The burnt marks rockets have left this match, oldest first (see scorch.ts). Only for looks: nothing here asks about them. */
+  private scorches: Scorch[] = [];
+  /** What rockets have destroyed this match, and the trees they've left leaning (see smash.ts), and both as states send them. */
+  private smashed: number[] = [];
+  private singed: Singed[] = [];
+  private ruins = { smashed: '', singed: '' };
+  /** Where rockets have hit each building this match (see cracks.ts), and the same as states send it. Only for looks too: nothing here asks about it. */
+  private hitBuildings: Hits = new Map();
+  private cracked = '';
   private outs: [string, string, number][] = [];
   /** Who a bubble caught this tick, and the bubbles that popped. */
   private catches: [string, string][] = [];
@@ -483,12 +510,15 @@ export class Match {
   private nextId = 1;
   /** The host's test options, if any (beta only). */
   readonly test: TestPicks;
+  /** Whether the host turned the storm and the time limit off (beta only). */
+  readonly stormOff: boolean;
   /** Whether guns run out and need reloading: the host's Ammo option (see ammo.ts). */
   readonly limited: boolean;
 
   constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}, ammo: AmmoMode = 'limited', teams: TeamMode = 'none', bots: readonly string[] = []) {
     this.random = random;
     this.test = test;
+    this.stormOff = test.stormOff === true;
     this.limited = ammo === 'limited';
     this.solo = ids.length === 1;
     for (const id of bots) this.bots.add(id);
@@ -817,8 +847,11 @@ export class Match {
 
     // With teams, it's how many teams have anyone standing.
     const alive = this.teamed ? teamsStanding(this.players).size : this.players.filter((p) => p.alive).length;
-    const over = this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
-    if (!over && this.now < this.phaseEnds - 1e-6) return;
+    // With the storm off it goes on while any real person is in it, however long that is.
+    const endless = this.stormOff && this.phase === 'play';
+    const over = endless ? !this.players.some((p) => (p.alive || p.down) && !this.bots.has(p.id))
+      : this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
+    if (!over && (endless || this.now < this.phaseEnds - 1e-6)) return;
     if (this.phase === 'ready') {
       // The ride's over: anyone still on is dropped off, and the fight's on.
       for (const p of this.players) if (p.riding) this.letGo(p, RIDE_SECONDS);
@@ -910,7 +943,7 @@ export class Match {
     if (tsunami !== undefined) this.tsunamiAt = tsunami && kind === 'island' ? TEST_SOON : Infinity;
     if (kraken !== undefined) this.krakenAt = kraken && kind === 'island' ? TEST_SOON : Infinity;
     if (chickens !== undefined) this.chickenAt = chickens ? TEST_SOON : Infinity;
-    if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
+    if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, this.stormOff ? TEST_SOON + DISCO_LASTS : stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
     if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
@@ -1583,6 +1616,39 @@ export class Match {
       }));
       if (far <= BLAST_RADIUS) this.hurtTentacle(t, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+    // Last, so whatever it breaks still shielded whoever was behind it.
+    this.smash(r);
+    if (hitBuildings(arena, this.hitBuildings, r.x, r.y, r.z)) this.cracked = packHits(this.hitBuildings);
+    const marked = scorchOn(arena, r.x, r.y, r.z);
+    if (marked !== null) this.scorches = [...this.scorches, [(this.scorches.at(-1)?.[0] ?? 0) + 1, round(r.x), round(r.y), round(r.z), marked] as const].slice(-SCORCH_MOST);
+  }
+
+  /** Breaks the trees and smaller things a rocket's blast gets to (see smash.ts). From then on they're gone for everything here. */
+  private smash(r: Rocket): void {
+    const arena = this.arena!;
+    const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
+    const broken = blastThings(arena, r, [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3], BLAST_RADIUS, (x, z) => groundAt(arena, x, z));
+    // An uprising's gnome that has frozen is just for show again, wherever it stopped.
+    const frozen = this.gnomes.filter((g) => g.mode === 2 && Math.hypot(g.x - r.x, g.y + GNOME_HEIGHT / 2 - r.y, g.z - r.z) <= BLAST_RADIUS
+      && canSee(arena, r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3, g.x, g.y + GNOME_HEIGHT / 2, g.z));
+    if (frozen.length > 0) {
+      this.gnomes = this.gnomes.filter((g) => !frozen.includes(g));
+      for (const g of frozen) this.confetti.push(['gnome', round(g.x), round(g.y), round(g.z)]);
+    }
+    // One that came alive isn't on its spot any more, so there's nothing there to break.
+    const gone = broken.gone.filter((id) => {
+      const thing = thingOf(arena, id);
+      return thing.kind !== 'gnome' || !this.gnomeSpots.includes(thing.index);
+    });
+    if (gone.length + broken.singed.length === 0) return;
+    this.smashed.push(...gone);
+    this.singed = [...this.singed.filter(([id]) => !gone.includes(id)), ...broken.singed];
+    ruin(arena, this.smashed, this.singed);
+    this.ruins = { smashed: packIds(this.smashed), singed: packSinged(this.singed) };
+    // The marks on it go with it, and whatever was resting on it falls. Everyone and everything else moves every tick anyway.
+    this.scorches = this.scorches.filter((mark) => !isMarkGone(arena, mark[4]));
+    for (const v of this.vehicles) if (v.asleep && !onGround(arena, v)) this.stir(v);
+    for (const e of this.eggs) e.y = Math.min(e.y, floorAt(arena, e.x, e.z, e.y));
   }
 
   // --- Vehicles (see vehicles.ts) ---
@@ -2235,7 +2301,7 @@ export class Match {
     pigeonLoot(this.random).forEach((kind, i, all) => {
       const a = (i / all.length) * Math.PI * 2;
       const spot = nearestFree(this.arena!, g.loot.x + Math.sin(a) * 1.6, g.loot.z + Math.cos(a) * 1.6, 0.6);
-      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
+      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: groundAt(this.arena!, spot.x, spot.z), z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
     });
   }
 
@@ -2793,7 +2859,9 @@ export class Match {
     });
   }
 
+  /** The safe circle. With the storm off it's the whole map, and then some. */
   zone(): Zone {
+    if (this.stormOff) return WHOLE_MAP;
     const t = this.phase === 'play' || this.phase === 'done' ? this.playTime : 0;
     let r = ZONE_START;
     let next = ZONE_START;
@@ -2836,6 +2904,11 @@ export class Match {
     const zone = this.zone();
     // In a disco storm the zone heals instead, and hurts nobody.
     const disco = this.discoLeft() > 0;
+    if (this.stormOff) {
+      // No storm to hurt anyone, and a disco storm has no outside, so it heals everyone.
+      if (disco) for (const p of this.players) if (p.alive) discoHeal(p, DT);
+      return;
+    }
     for (const p of this.players) {
       if (!p.alive || Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.r) continue;
       if (disco) {
@@ -3127,10 +3200,11 @@ export class Match {
       ups: this.ups,
       // In the order they were made, which says nothing about whose they are.
       props: this.players.flatMap((p) => (p.hiding ? [p.hiding] : [])).sort((a, b) => a.id - b.id)
-        .map((h) => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw)]),
+        .map((h): PropView => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw), ...(h.up ? [finely(h.up[0]), finely(h.up[2])] as const : [] as const)]),
       changes: this.changes,
       ride: this.rideView(),
-      zone: this.arena && this.zone(),
+      zone: this.stormOff ? null : this.arena && this.zone(),
+      stormOff: this.stormOff,
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
       lootOpened: this.lootOpened,
       unboxed: this.unboxed,
@@ -3155,6 +3229,9 @@ export class Match {
       swings: this.swings,
       bonks: this.bonks,
       booms: this.booms,
+      scorches: this.scorches,
+      ...this.ruins,
+      cracked: this.cracked,
       outs: this.outs,
       ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),
       aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.caught ? 3 : a.mode]),
@@ -3220,12 +3297,25 @@ export class Match {
 }
 
 /** Something shots can hit: a cylinder, standing at `at`, or a square block, `radius` from its middle to each side. */
-interface Shape { at: readonly [number, number, number]; height: number; radius: number; square?: boolean }
+interface Shape { at: readonly [number, number, number]; height: number; radius: number; square?: boolean; lean?: Leaning }
+/** Something leaning on a slope is where it would be standing upright, tipped about its foot, with its sides pointing these ways (see lean.ts). */
+interface Leaning { x: number; y: number; z: number; axes: readonly [Up, Up, Up] }
 
 /** Every bit of something someone has turned into (see disguise.ts). */
-export const shapesOfProp = ({ kind, x, y, z }: Pick<Prop, 'kind' | 'x' | 'y' | 'z'>): Shape[] => (
-  bitsOf(kind).map((b) => ({ at: [x, y + b.up, z], height: b.height, radius: b.radius, ...(b.square ? { square: true } : {}) }))
-);
+export const shapesOfProp = ({ kind, x, y, z, up }: Pick<Prop, 'kind' | 'x' | 'y' | 'z' | 'up'>): Shape[] => {
+  const lean = up && { x, y, z, axes: axesOf(up) };
+  return bitsOf(kind).map((b) => ({ at: [x, y + b.up, z], height: b.height, radius: b.radius, ...(b.square ? { square: true } : {}), ...(lean ? { lean } : {}) }));
+};
+/** Where something is for a shape that leans, as if it were the shape that's upright. */
+const uprightFor = (l: Leaning, x: number, y: number, z: number): [number, number, number] => {
+  const [u, v, w] = withinOf(l, l.axes, x, y, z);
+  return [l.x + u, l.y + v, l.z + w];
+};
+const besideOf = (shape: Shape, b: { x: number; y: number; z: number }) => {
+  if (!shape.lean) return b;
+  const [x, y, z] = uprightFor(shape.lean, b.x, b.y, b.z);
+  return { x, y, z };
+};
 
 /** A bubble round someone whose feet are at `at`. */
 const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: number, radius: number): Shape => (
@@ -3233,17 +3323,19 @@ const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: numbe
 );
 
 /** Whether something this wide, here, touches a shape. */
-const isTouching = (shape: Shape, b: { x: number; y: number; z: number }, wide: number) => (
-  acrossTo(shape, b) < wide && b.y > shape.at[1] - wide && b.y < shape.at[1] + shape.height + wide
-);
+const isTouching = (shape: Shape, where: { x: number; y: number; z: number }, wide: number) => {
+  const b = besideOf(shape, where);
+  return acrossTo(shape, b) < wide && b.y > shape.at[1] - wide && b.y < shape.at[1] + shape.height + wide;
+};
 /** How far something is from a shape's side, across the ground: 0 or less inside it. */
 const acrossTo = ({ at, radius, square }: Shape, b: { x: number; z: number }) => (
   square ? Math.hypot(Math.max(0, Math.abs(at[0] - b.x) - radius), Math.max(0, Math.abs(at[2] - b.z) - radius)) : Math.hypot(at[0] - b.x, at[2] - b.z) - radius
 );
 /** How far something is from the nearest bit of a shape. */
-const farFrom = (shape: Shape, b: { x: number; y: number; z: number }) => (
-  Math.hypot(Math.max(0, acrossTo(shape, b)), Math.max(0, shape.at[1] - b.y, b.y - shape.at[1] - shape.height))
-);
+const farFrom = (shape: Shape, where: { x: number; y: number; z: number }) => {
+  const b = besideOf(shape, where);
+  return Math.hypot(Math.max(0, acrossTo(shape, b)), Math.max(0, shape.at[1] - b.y, b.y - shape.at[1] - shape.height));
+};
 
 /** How tall a player is right now: about half height while sliding (see slide.ts), and scaled when tiny or giant (see mushrooms.ts). */
 export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
@@ -3251,7 +3343,12 @@ export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE
 export const eyeOf = (p: { slide: Slide; size: Size; passenger?: number }) => ((p.passenger ?? -1) >= 0 ? SEATED_EYE : p.slide.on ? SLIDE_EYE : EYE) * SIZE_SCALE[p.size];
 
 /** How far along a ray it first touches a shape, or null if it misses. */
-export function hitShape(eye: readonly [number, number, number], dir: readonly [number, number, number], { at, height, radius, square }: Shape): number | null {
+export function hitShape(eye: readonly [number, number, number], dir: readonly [number, number, number], { at, height, radius, square, lean }: Shape): number | null {
+  if (lean) {
+    const from = uprightFor(lean, ...eye);
+    const to = uprightFor(lean, eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]);
+    return hitShape(from, [to[0] - from[0], to[1] - from[1], to[2] - from[2]], { at, height, radius, ...(square ? { square } : {}) });
+  }
   if (!square) return hitPerson(eye, dir, at, height, radius);
   let enter = 0;
   let exit = Infinity;

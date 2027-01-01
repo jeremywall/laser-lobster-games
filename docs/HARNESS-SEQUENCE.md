@@ -34,7 +34,7 @@ sequenceDiagram
       I-->>N: priority:high, then none, then priority:low,<br/>oldest first, skipping planning
       N->>H: Build that one issue
       H->>I: Label harness:in-progress
-      Note over H: Claude builds it on harness/issue-n<br/>and runs typecheck, test and build
+      Note over H: Claude builds it on harness/issue-n<br/>and runs typecheck, the tests of what changed and build
       H->>P: Push the branch and open the pull request
       H->>I: Label harness:pr-review-ready
       P->>C: Starts the checks

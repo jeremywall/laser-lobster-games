@@ -4,6 +4,7 @@ import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
 import type { DisguiseKind, PropView } from './disguise.ts';
 import type { RideView } from './ride.ts';
+import type { Scorch } from './scorch.ts';
 import type { TeamMode } from './teams.ts';
 import type { Using } from './use.ts';
 import type { VehicleView } from './vehicles.ts';
@@ -219,7 +220,7 @@ export interface State {
    * space states by this rather than by counting them or by when they arrived.
    */
   at: number;
-  /** Seconds left in this phase. While playing, it's seconds left before time runs out. */
+  /** Seconds left in this phase. While playing, it's seconds left before time runs out; with `stormOff`, it stops at 0 and nothing happens. */
   clock: number;
   /** Index into CHOICES for each player who has voted. */
   votes: Record<string, number>;
@@ -236,7 +237,10 @@ export interface State {
   ups: [string, string][];
   /** The giant pigeon everyone rides in on, from when it sets off until it has flown out of sight (see ride.ts); null otherwise. */
   ride: RideView | null;
+  /** The storm, or null before there's a map, and all through a match without one. */
   zone: Zone | null;
+  /** The host turned the storm and the time limit off (a beta test option). */
+  stormOff: boolean;
   /** Which of the map's pickup spots are empty right now. */
   gone: number[];
   /** Which of the map's loot boxes have been opened (see loot.ts). They stay open. */
@@ -290,6 +294,16 @@ export interface State {
   bonks: [string, string, number, number, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
+  /** The burnt marks rockets have left, oldest first: at most `SCORCH_MOST` of them (see scorch.ts). They stay until the match is over. */
+  scorches: Scorch[];
+  /**
+   * Which of the map's trees and smaller things rockets have destroyed, as a short text of ids (`unpackIds` in smash.ts), and the
+   * big trees that have had one rocket and lean (`unpackSinged`). Every browser takes the same ones out of its map.
+   */
+  smashed: string;
+  singed: string;
+  /** Which buildings rockets have damaged, and where each was hit, as a short text (`unpackHits` in cracks.ts). It's only a look: they're as solid as ever. */
+  cracked: string;
   /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it, or -2 (RUN_OVER) for driving into them. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
@@ -342,7 +356,7 @@ export interface State {
   looted: [string, number] | null;
   /**
    * Seconds left of the disco storm while it's on, or null. Outside the safe circle heals
-   * instead of hurting while it's on (see disco.ts).
+   * instead of hurting while it's on (see disco.ts), or with `stormOff`, everywhere does.
    */
   disco: number | null;
   /**

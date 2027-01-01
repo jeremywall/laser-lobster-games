@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, FOUNDED, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, MAP_KINDS, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
+  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
 } from '../src/arena.ts';
 import type { Arena, Hill } from '../src/arena.ts';
 import { shoulderOffset } from '../src/camera.ts';
+import { STANDS } from '../src/ground.ts';
 import { UFO_HEIGHT } from '../src/invasion.ts';
 import { aimSlam, KRAKEN_OUT, KRAKEN_SLAM_HIGH, slamArc } from '../src/kraken.ts';
 import type { Tentacle } from '../src/kraken.ts';
@@ -35,15 +36,10 @@ function oneHill(h = 8, r = 40): Arena {
   return a;
 }
 
-test('the Island and the Forest have hills, the same every time; the City and the Suburbs stay flat', () => {
-  for (const kind of MAP_KINDS) {
+test('the Island and the Forest have hills, the same every time', () => {
+  for (const kind of ['island', 'forest'] as const) {
     for (const seed of SEEDS) {
       const a = buildArena(kind, seed);
-      if (kind === 'city' || kind === 'suburbs') {
-        assert.equal(a.hills.length, 0, kind);
-        assert.equal(groundAt(a, 10, 10), 0);
-        continue;
-      }
       assert.equal(a.hills.length, HILLS[kind]!.count, kind);
       assert.deepEqual(buildArena(kind, seed).hills, a.hills, 'built the same from the seed');
       let top = 0;
@@ -79,10 +75,11 @@ test('everything stands on the ground: boxes, trees, pickups and pads', () => {
       for (const b of a.boxes) {
         const y = b.y ?? 0;
         const under = [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]].map(([x, z]) => groundAt(a, x!, z!));
-        assert.ok((b.foot ?? y) <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
+        // What leans lies along the ground instead, which lean.test.ts checks.
+        if (!b.lean) assert.ok((b.foot ?? y) <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
         assert.ok(Math.max(...under) - Math.min(...under) <= 0.8 + 1e-9, `${kind} ${b.look} isn't too tilted`);
         // A hut or a cabin stands above the ground on its foundation (see drape.test.ts), and everything else on its lowest corner or lower.
-        if (!FOUNDED.includes(b.look)) assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
+        if (!b.lean && STANDS[b.look].way !== 'level') assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
         assert.ok(b.h > y, 'its top is above its bottom');
         if (y > 1) raised++;
       }

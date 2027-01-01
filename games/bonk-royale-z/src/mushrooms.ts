@@ -1,5 +1,6 @@
-import { floorAt, isFree, isInside, steepAt } from './arena.ts';
+import { floorAt, isFree, isInside, standAt, steepAt } from './arena.ts';
 import type { Arena } from './arena.ts';
+import type { Rest } from './lean.ts';
 
 /**
  * The Forest's magic mushroom ring: in some Forest games a fairy ring of giant glowing mushrooms
@@ -44,6 +45,27 @@ export const CAP_TOP = 1.4;
  * over the treetops. A bounce pad throws you about twice as high.
  */
 export const CAP_LAUNCH = 26;
+
+/** How wide a big mushroom's cap is drawn, and a small one's, from the middle out. A stem is about a third of that. */
+export const CAP_WIDE = [CAP_RADIUS + 0.2, 0.38] as const;
+export const STEM_WIDE = [CAP_WIDE[0] * 0.32, CAP_WIDE[1] * 0.35] as const;
+/** How a mushroom stands here. They lean with the slope they're on. */
+export const shroomAt = (a: Pick<Arena, 'hills'>, { x, z }: { x: number; z: number }, kind: ShroomKind = 0): Rest => standAt(a, 'mushroom', x, z, 0, STEM_WIDE[kind] * 2);
+/**
+ * How high the top of a big mushroom's cap is at (x, z), or null if that's further from its middle than a bounce reaches, and
+ * `wide` more. So it bounces you where it's drawn, leaning or not.
+ */
+export function capTopAt(a: Pick<Arena, 'hills'>, c: { x: number; z: number }, x: number, z: number, wide = 0): number | null {
+  const [dx, dz] = [x - c.x, z - c.z];
+  if (Math.hypot(dx, dz) > CAP_RADIUS + wide + CAP_TOP) return null;
+  const { y, up } = shroomAt(a, c);
+  // From the middle of its top, across its slant.
+  const [mx, mz] = [dx - up[0] * CAP_TOP, dz - up[2] * CAP_TOP];
+  const rise = -(mx * up[0] + mz * up[2]) / up[1];
+  return Math.hypot(mx, mz, rise) < CAP_RADIUS + wide ? y + up[1] * CAP_TOP + rise : null;
+}
+/** Whether something with its foot at `y` is at a cap whose top is this high there: up on it, or walking into it. */
+export const isAtCap = (top: number | null, y: number): top is number => top !== null && y <= top + 0.05 && y >= top - CAP_TOP - 0.5;
 
 /** How close you must get to eat a small mushroom. */
 export const EAT_REACH = 1.6;

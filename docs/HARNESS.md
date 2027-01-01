@@ -29,7 +29,8 @@ repository was public.
 4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
    what people with write access wrote and the harness's own comments (see "Whose words Claude
    reads" below). It follows CLAUDE.md, bumps the version of the platform or game
-   it changes (see "Versions" in CLAUDE.md), runs typecheck, tests and build, pushes, and opens
+   it changes (see "Versions" in CLAUDE.md), runs typecheck, the tests of what it changed
+   (`pnpm test --changed`) and build, pushes, and opens
    a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
 5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
@@ -160,7 +161,10 @@ approve, because `github-actions[bot]` opens them, and showed an "Approve workfl
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
 use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's, Bonk
 Royale X's and Bonk Royale Z's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
-touch them checks in well under a minute.
+touch them checks in well under a minute. Claude does the same before it opens the pull request, with
+`pnpm test --changed`, so a small change doesn't wait for every game's tests. That also counts
+files not committed yet. The list of root setup files is in both `checks.yml` and
+`tools/test-runner/src/changed.ts`; keep the two the same.
 
 **Following the tests in a log.** Every finished test's line says how far along the run is, such as
 `[ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)`, the same in a harness run, in
@@ -343,7 +347,7 @@ Done once, by the repo owner:
   run that hits the limit fails and is labeled `harness:failed`, and if it hit it right at the start
   the harness stops picking issues (see "When it stops"). Opus, the default, uses the
   limits up faster than Sonnet; label small jobs `model:sonnet` to save them.
-- **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
+- **No browser checks yet.** Claude checks with typecheck, the tests of what it changed, and build only. Playing the
   game is up to the reviewer.
 - **No helper agents in harness runs.** The session ends when Claude's turn does, so work
   handed to background agents was lost when it stopped to wait for them (#172).

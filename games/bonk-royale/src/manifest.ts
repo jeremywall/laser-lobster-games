@@ -48,7 +48,7 @@ export const manifest: GameManifest = {
       ],
     },
   ],
-  // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
+  // Beta only: the host can turn the storm off and force the rare events. Read in server.ts; see testPicks in match.ts.
   // Map comes first: the events that only happen on one map stay hidden until that map is picked.
   testOptions: [
     {
@@ -60,6 +60,14 @@ export const manifest: GameManifest = {
         { value: 'island', label: 'Island' },
         { value: 'suburbs', label: 'Suburbs' },
         { value: 'forest', label: 'Forest' },
+      ],
+    },
+    {
+      key: 'storm',
+      label: 'Storm',
+      choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'off', label: 'Off, and no time limit' },
       ],
     },
     {
@@ -215,7 +223,7 @@ export const manifest: GameManifest = {
     { action: '1st or 3rd person view', keys: 'V', pad: '△ (Y)', touch: '"View" button, bottom left' },
     { action: 'Swap shoulders (3rd person)', keys: 'X' },
     { action: 'Easy controls on or off', touch: '"Easy controls" button, bottom left' },
-    { action: 'Quality: Auto, Low, Medium, High (Bonk Royale only)', pad: 'Share (Create; Back or View on Xbox)', touch: '"Quality" button, bottom left' },
+    { action: 'Quality: Auto, Low, Medium, High', pad: 'Share (Create; Back or View on Xbox)', touch: '"Quality" button, bottom left' },
     { action: 'Open or close the dance wheel', keys: 'B', pad: 'D-pad ↑ (opens)', touch: '💃 button (shows while you can dance)' },
     { action: 'Pick a dance (wheel open)', keys: '1–4 (Q and E pick 4 and 2)', pad: 'D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2)', touch: 'Tap or click a dance' },
     { action: 'Map vote: move along the maps', keys: '← and →, or Q and E', pad: 'L1 (LB) and R1 (RB), or d-pad ← and →' },

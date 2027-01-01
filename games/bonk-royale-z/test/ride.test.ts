@@ -156,6 +156,7 @@ test('steering the whole way down reaches a good way out from its path', () => {
   const side = match.ride!;
   const yaw = Math.atan2(side.x1 - side.x0, side.z1 - side.z0) + Math.PI / 2;
   match.arena!.boxes = [];
+  match.arena!.hills = [];
   while (who(match, 'a').gliding) {
     match.input('a', [Math.sin(yaw), Math.cos(yaw)], [yaw, 0], false, 0, 0);
     tick(match);
@@ -204,6 +205,7 @@ test('on the Island nobody can land in the sea, however hard they steer for it',
 test('nobody can be hurt until the ride ends, but you can pick things up once you have landed', () => {
   const match = aboard('city', ['a', 'b', 'c']);
   match.arena!.boxes = [];
+  match.arena!.hills = [];
   const [gun] = match.arena!.pickups.filter((p) => p.kind === 'smg');
   for (const [i, id] of ['a', 'b'].entries()) {
     Object.assign(who(match, id), { riding: false, gliding: true, x: gun!.x, z: gun!.z + i * 2, y: 1, vy: -1, yaw: Math.PI });

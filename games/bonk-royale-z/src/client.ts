@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE, slopeAt } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, raiseUnder, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -21,7 +21,7 @@ import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { MALLET_SHOVE_UP, SWING_LASTS, swingAt } from './mallet.ts';
 import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
-import { ammoChange, cuesFor, dancing, engineAt, gravityChange, honkAt } from './cues.ts';
+import { ammoChange, cuesFor, dancing, EARSHOT, engineAt, gravityChange, honkAt } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propOf } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
@@ -34,7 +34,7 @@ import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from '.
 import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
-import { layDown } from './drape.ts';
+import { drawnRest, layDown, layRing, raiseFor, standLoot, standOn, standPad, turnOn, UP } from './drape.ts';
 import { dropFacings } from './facing.ts';
 import { dropHillsides } from './hillside.ts';
 import { createTentacle, floodLook, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveLook, waveShape } from './spectacles.ts';
@@ -53,6 +53,8 @@ import {
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
 import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
+import { UPRIGHT } from './lean.ts';
+import type { Rest } from './lean.ts';
 import { LOOT_OPEN_SECONDS, lootToUse } from './loot.ts';
 import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from './use.ts';
 import type { Device as PlayingWith, Usable } from './use.ts';
@@ -63,7 +65,7 @@ import type { Seen } from './vehicles.ts';
 import { AT } from './skeleton.ts';
 import { angleTo, CAP_HIT, clamp, EYE, GRAVITY, HEIGHT, isGrounded } from './physics.ts';
 import type { Cap } from './physics.ts';
-import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
+import { areUp, CAP_TOP, CAP_WIDE, grownAt, MUSHROOM_LASTS, shroomAt, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { ANIMALS, ZOO_KINDS } from './zoo.ts';
@@ -73,6 +75,7 @@ import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { DriveSelf, GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
+import { isGnomeGone } from './smash.ts';
 import { GHOST_EYE, giftToast, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf, slamArc,
@@ -94,6 +97,9 @@ import {
 import type { Choice, Device, Settled } from './quality.ts';
 import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
+import { createCrackwork } from './crackwork.ts';
+import { createRubble } from './rubble.ts';
+import { createScorches } from './scorches.ts';
 import { createWorld, disposeAll } from './world.ts';
 import { createFireflies, createPersonGlow, personGlow } from './night.ts';
 import type { Fireflies } from './night.ts';
@@ -232,17 +238,27 @@ function targetOf(at: Spot, height: number, scale = 1): [readonly [number, numbe
   return at.caught ? [[at.x, at.y + height / 2 - radius, at.z], radius * 2, radius] : [[at.x, at.y, at.z], height, 0.75 * scale];
 }
 
-/** The map being drawn, for standing things on its ground as it's drawn, which on a big hill isn't quite where it really is (see bumps.ts). */
+/** The map being drawn, for standing things on its ground as it's drawn, which isn't quite where it really is on a road, a sidewalk or a lawn (`raiseAt` in arena.ts), or on a big hill (bumps.ts). */
 let onMap: { arena: Arena; world: World } | null = null;
 /** How far to raise (or lower) something standing at (x, y, z) so it's on the ground as it's drawn: about even over `reach` round it. Nothing for anything in the air or up on something. */
 function bumpUnder(x: number, y: number, z: number, reach = 0.2): number {
   if (!onMap) return 0;
   const { arena, world } = onMap;
-  if (world.bumpMost(x, z) <= 0 || y - groundAt(arena, x, z) > 0.3) return 0;
+  if (y - groundAt(arena, x, z) > 0.3) return 0;
+  return raiseUnder(arena, x - reach, x + reach, z - reach, z + reach)[0] + roughUnder(world, x, z, reach);
+}
+/** The part of that the big hills' rough ground makes. */
+function roughUnder(world: World, x: number, z: number, reach = 0.2): number {
+  if (world.bumpMost(x, z) <= 0) return 0;
   return (world.bump(x, z) * 2 + world.bump(x + reach, z) + world.bump(x - reach, z) + world.bump(x, z + reach) + world.bump(x, z - reach)) / 6;
 }
 /** Eases how far something's been raised toward how far it should be, so nobody jolts up and down as they run. */
 const easeBump = (from: number, to: number, dt: number): number => from + (to - from) * (1 - Math.exp(-12 * dt));
+
+/** The same for something small that comes down out of the air, so it doesn't jump as it lands. */
+function bumpBelow(x: number, y: number, z: number): number {
+  return onMap ? bumpUnder(x, y, z) * clamp(1 - (y - groundAt(onMap.arena, x, z)) / 0.3, 0, 1) : 0;
+}
 
 /** How far apart the ground's felt under someone, to see which way it leans: about where their feet land. */
 const LEAN_REACH = 0.5;
@@ -528,13 +544,18 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
   const ornaments = createCrowd(scene, createGnomeGeometry, material, arena.gnomes.length + MOST_GNOME_PROPS);
   const live = createCrowd(scene, createGnomeGeometry, material, GNOME_COUNT[1], { shadow: true });
   const hidden = new Set<number>();
-  const walks = new Map<number, { x: number; z: number; stride: number; pace: number; version?: Detail }>();
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number; version?: Detail; /** How it stands once it's frozen. */ rest?: Rest }>();
   /** Where the ornaments near you were last worked out from, and the versions they were drawn in. */
   let from: { x: number; z: number } | null = null;
   let versions = new Map<string, Detail>();
   /** Who was disguised as one then, and the best version there was. */
   let faked = '';
   return {
+    /** Takes these off their spots for good: a rocket's destroyed them. */
+    remove(spots: readonly number[]) {
+      for (const i of spots) hidden.add(i);
+      from = null;
+    },
     /**
      * Draws the ornaments within GNOME_SHOW of (x, z), except at these spots, whose gnomes came
      * alive, and anyone disguised as one. It only works them out again once you've moved a few steps,
@@ -551,22 +572,23 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
       }
       if (!changed && from && Math.hypot(x - from.x, z - from.z) < (best === 'simple' ? 4 : GNOME_STEP)) return;
       from = { x, z };
-      const near: { name: string; x: number; y: number; z: number; yaw: number }[] = [];
+      const near: { name: string; x: number; y: number; z: number; yaw: number; up: Rest['up'] }[] = [];
       arena.gnomes.forEach((g, i) => {
         if (hidden.has(i) || Math.hypot(g.x - x, g.z - z) > GNOME_SHOW + 4) return;
-        near.push({ name: `lawn ${i}`, x: g.x, y: 0, z: g.z, yaw: g.yaw });
+        near.push({ name: `lawn ${i}`, x: g.x, z: g.z, yaw: g.yaw, ...drawnRest(arena, 'gnome', g.x, g.z) });
       });
       // Anyone disguised as one, just the same.
       for (const f of fakes.slice(0, MOST_GNOME_PROPS)) {
         if (Math.hypot(f.x - x, f.z - z) > GNOME_SHOW + 4) continue;
-        near.push({ name: `fake ${f.id}`, x: f.x, y: f.y, z: f.z, yaw: f.yaw });
+        const grounded = f.y - groundAt(arena, f.x, f.z) < 0.1;
+        near.push({ name: `fake ${f.id}`, x: f.x, y: f.y + (grounded ? raiseFor(arena, 'gnome', f.x, f.z) : 0), z: f.z, yaw: f.yaw, up: f.up ?? UPRIGHT });
       }
       const picked = detail(near, ornaments.cost, near.map((g) => versions.get(g.name)));
       versions = new Map(near.map((g, i) => [g.name, picked[i]!]));
       ornaments.start();
       near.forEach((g, i) => {
         place.position.set(g.x, g.y, g.z);
-        place.rotation.set(0, g.yaw, 0);
+        turnOn(place, g, g.yaw);
         place.updateMatrix();
         ornaments.put(picked[i]!, place.matrix);
       });
@@ -581,6 +603,7 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         const walk: NonNullable<ReturnType<typeof walks.get>> = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
         walk.version = picked[i];
         const moved = Math.hypot(at.x - walk.x, at.z - walk.z);
+        if (at.mode !== 2 || moved > 0) walk.rest = undefined;
         walk.stride += moved;
         walk.pace += ((moved / Math.max(dt, 0.001) > 0.5 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
         walk.x = at.x;
@@ -588,8 +611,15 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         walks.set(id, walk);
         const rock = at.mode === 2 ? 0 : at.mode === 0 ? Math.sin(time * 28) * 0.12 : Math.sin(walk.stride * 5) * 0.28 * walk.pace;
         const bob = at.mode === 1 ? Math.abs(Math.sin(walk.stride * 5)) * 0.08 * walk.pace : 0;
-        place.position.set(at.x, at.y + bob, at.z);
-        place.rotation.set(0, at.yaw, rock, 'YXZ');
+        // Frozen on the ground, it stands like any other lawn ornament.
+        if (at.mode === 2 && at.y - groundAt(arena, at.x, at.z) < 0.1) {
+          walk.rest ??= drawnRest(arena, 'gnome', at.x, at.z);
+          place.position.set(at.x, walk.rest.y, at.z);
+          turnOn(place, walk.rest, at.yaw);
+        } else {
+          place.position.set(at.x, at.y + bob + bumpBelow(at.x, at.y, at.z), at.z);
+          place.rotation.set(0, at.yaw, rock, 'YXZ');
+        }
         place.updateMatrix();
         live.put(picked[i]!, place.matrix);
       }
@@ -1175,10 +1205,10 @@ function createSquatchActor(scene: THREE.Scene) {
  * The Forest's magic mushroom ring: big bouncy caps and small ones to eat, popping up with an
  * overshoot, wobbling when someone bounces, regrowing, and shrinking back into the ground.
  */
-function createMushroomRing(scene: THREE.Scene) {
+function createMushroomRing(scene: THREE.Scene, arena: Arena) {
   const root = new THREE.Group();
   scene.add(root);
-  const models = new Map<number, ReturnType<typeof createMushroom> & { big: boolean; squash: number; back: number; there: boolean }>();
+  const models = new Map<number, ReturnType<typeof createMushroom> & { big: boolean; squash: number; back: number; there: boolean; rest: Rest }>();
   /** A springy pop: overshoots past full size, then settles. */
   const pop = (t: number) => (t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2);
   return {
@@ -1190,12 +1220,13 @@ function createMushroomRing(scene: THREE.Scene) {
         let m = models.get(id);
         if (!m) {
           const big = kind === 0;
-          const model = big ? createMushroom(true, MUSHROOM_COLORS[(id / 2) % MUSHROOM_COLORS.length]!, CAP_RADIUS + 0.2, CAP_TOP + 0.05)
-            : createMushroom(false, MUSHROOM_COLORS[(id + 3) % MUSHROOM_COLORS.length]!, 0.38, 0.6);
-          model.group.position.set(x, y, z);
-          model.group.rotation.y = id * 1.7;
+          const model = big ? createMushroom(true, MUSHROOM_COLORS[(id / 2) % MUSHROOM_COLORS.length]!, CAP_WIDE[0], CAP_TOP + 0.05)
+            : createMushroom(false, MUSHROOM_COLORS[(id + 3) % MUSHROOM_COLORS.length]!, CAP_WIDE[1], 0.6);
+          const rest = shroomAt(arena, { x, z }, big ? 0 : 1);
+          model.group.position.set(x, rest.y, z);
+          turnOn(model.group, rest, id * 1.7);
           root.add(model.group);
-          m = { ...model, big, squash: 0, back: 1, there: true };
+          m = { ...model, big, squash: 0, back: 1, there: true, rest };
           models.set(id, m);
         }
         seen.add(id);
@@ -1211,10 +1242,10 @@ function createMushroomRing(scene: THREE.Scene) {
         m.group.scale.setScalar(Math.max(0.001, size));
         m.cap.scale.set(1 + 0.25 * wobble, 1 - 0.45 * wobble, 1 + 0.25 * wobble);
         // The small ones bob and turn, so they look tasty.
-        m.group.position.y = y + bumpUnder(x, y, z);
+        m.group.position.y = m.rest.y + bumpUnder(x, y, z);
         if (!m.big) {
           m.group.position.y += 0.08 + 0.08 * Math.sin(time * 3 + id);
-          m.group.rotation.y = id * 1.7 + time * 0.8;
+          turnOn(m.group, m.rest, id * 1.7 + time * 0.8);
         }
       }
       for (const [id, m] of models) {
@@ -1331,13 +1362,6 @@ function createPigeonActor(scene: THREE.Scene) {
   };
 }
 
-const UP = new THREE.Vector3(0, 1, 0);
-const upward = new THREE.Vector3();
-/** Tips something flat to lie along the ground at (x, z), up a hillside or not. */
-function leanTo(thing: THREE.Object3D, arena: Arena, x: number, z: number): void {
-  const [along, across] = slopeAt(arena, x, z);
-  thing.quaternion.setFromUnitVectors(UP, upward.set(-along, 1, -across).normalize());
-}
 /**
  * The Island's pirates: the ship rocking as it sails round, smoke from its cannons when they
  * fire, the cannonballs in the air with a marker where each will land, and the treasure chest.
@@ -1357,6 +1381,8 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
   let shipAt: { x: number; z: number } | null = null;
   let shipVersion: Detail = 'simple';
   let chestVersion: Detail = 'simple';
+  /** Where the chest was last, and how it lies on the ground there: the tsunami can wash it up a hill. */
+  let chestAt: { x: number; z: number; rest: Rest } | null = null;
   return {
     /** Where the ship is right now, for the minimap, or null. */
     get ship() {
@@ -1427,9 +1453,10 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
       chest.visible = !!box;
       if (box) {
         const y = groundAt(arena, box[0], box[1]);
-        chest.position.set(box[0], y + bumpUnder(box[0], y, box[1], 0.6), box[1]);
+        if (chestAt?.x !== box[0] || chestAt.z !== box[1]) chestAt = { x: box[0], z: box[1], rest: standOn(chest, arena, 'chest', box[0], box[1]) };
+        chest.position.y = chestAt.rest.y + (onMap ? roughUnder(onMap.world, box[0], box[1], 0.6) : 0);
         chest.userData.detail(chestVersion = detail(box[0], y + 0.5, box[1], BIG.chest, chestVersion));
-        chest.rotation.y = Math.sin(time * 0.8) * 0.3;
+        turnOn(chest, chestAt.rest, Math.sin(time * 0.8) * 0.3);
         if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
       }
     },
@@ -1695,7 +1722,7 @@ function createChickens(scene: THREE.Scene, arena: Arena) {
         const peck = Math.max(0, Math.sin(time * 3 + id * 1.7)) ** 6 * 0.6 * (1 - walk.pace);
         const bob = mode === 1 ? Math.abs(Math.sin(walk.stride * 6)) * 0.04 * walk.pace : 0;
         const tilt = mode === 0 ? -0.25 : mode === 2 ? -0.35 : peck + Math.sin(walk.stride * 6) * 0.08 * walk.pace;
-        place.position.set(x, y + bob, z);
+        place.position.set(x, y + bob + bumpBelow(x, y, z), z);
         place.rotation.set(tilt, yaw, mode === 0 ? Math.sin(time * 3 + id) * 0.2 : 0, 'YXZ');
         place.updateMatrix();
         body.copy(place.matrix);
@@ -1725,7 +1752,7 @@ function createChickens(scene: THREE.Scene, arena: Arena) {
         const was = a.eggs.find((o) => o[0] === id);
         const soon = 1 - clamp((was ? mix(was[4], left, k) : left) / EGG_FUSE, 0, 1);
         const wobble = Math.sin(time * (10 + 25 * soon) + id) * (0.12 + 0.4 * soon);
-        place.position.set(x, y, z);
+        place.position.set(x, y + bumpBelow(x, y, z), z);
         place.rotation.set(0, id, wobble, 'YXZ');
         place.updateMatrix();
         const flash = soon > 0.4 ? Math.abs(Math.sin(time * (6 + 18 * soon))) * soon : 0;
@@ -2012,6 +2039,12 @@ export const game: ClientGame<State, Action> = {
     /** The finishing pass (finish.ts), made only while the \`finish\` step is on. */
     let pipeline: Pipeline | null = null;
     const effects = createEffects(scene);
+    /** The buildings rockets have damaged: cracks, broken windows, rubble and smoke. */
+    const crackwork = createCrackwork(scene, levelAt(rung));
+    /** The burnt marks rockets leave, and the bits that fly off what they hit. */
+    const scorches = createScorches(scene, levelAt(rung));
+    /** Trees and smaller things breaking when a rocket destroys them, and taking them off the map. */
+    const rubble = createRubble(scene, levelAt(rung));
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene, bestDetail(rung))]));
     const rocketModels = new Map<number, THREE.Group>();
     const bubbles = createBubbles(scene);
@@ -2129,24 +2162,23 @@ export const game: ClientGame<State, Action> = {
       map = createMap(mapCanvas, arena);
       garage = createGarage(scene, arena, (x, y, z, was) => detailAt(rung, awayFromView(x, y, z) / BIG.vehicle, was, viewZoom()), () => bestDetail(rung), bumpUnder);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
-      if (kind === 'forest') fireflies = createFireflies(scene, arena);
+      if (kind === 'forest') fireflies = createFireflies(scene, arena, world);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind, goodsDetail());
         model.position.set(p.x, p.y + 1, p.z);
-        leanTo(model.getObjectByName('ring')!, arena!, p.x, p.z);
+        layRing(model, arena!, world, p.x, p.y, p.z);
         scene.add(model);
         return model;
       });
       lootModels = arena.loot.map((b) => {
         const model = createLootBox(goodsDetail());
-        model.group.position.set(b.x, b.y, b.z);
-        model.group.rotation.y = b.yaw;
+        standLoot(model, arena!, world, b);
         scene.add(model.group);
         return model;
       });
       padModels = arena.pads.map((p) => {
         const model = createPad(PAD_RADIUS, goodsDetail());
-        model.position.set(p.x, p.y ?? 0, p.z);
+        standPad(model, arena!, world, p);
         scene.add(model);
         return { model, bouncedAt: -Infinity };
       });
@@ -3306,6 +3338,9 @@ export const game: ClientGame<State, Action> = {
       rung = next;
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
+      crackwork.setLevel(levelAt(rung));
+      scorches.setLevel(levelAt(rung));
+      rubble.setLevel(levelAt(rung));
       setCladding(claddingAt(rung));
       detailHands();
       for (const model of [...pickupModels, ...dropModels.values()]) detailPickup(model, goodsDetail());
@@ -3483,7 +3518,7 @@ export const game: ClientGame<State, Action> = {
 
       // The magic mushroom ring, growing and shrinking on the server's clock.
       const sprouted = state.mushrooms;
-      if (sprouted !== null) shroomRing ??= createMushroomRing(scene);
+      if (sprouted !== null) shroomRing ??= createMushroomRing(scene, arena!);
       shroomRing?.show(state.shrooms, sprouted === null ? 0 : grownAt((playback(now) - sprouted) / 1000), dark, dt, time, watchingSpot ?? shown, goodsDetail);
 
       // And the garden gnomes that have come alive, gliding between updates like the aliens.
@@ -3867,10 +3902,7 @@ export const game: ClientGame<State, Action> = {
           dropModels.set(id, model);
         }
         model.position.set(x, y + 1, z);
-        const ring = model.getObjectByName('ring')!;
-        ring.userData.up ??= ring.position.y;
-        ring.position.y = ring.userData.up + world.bumpMost(x, z);
-        if (arena) leanTo(ring, arena, x, z);
+        if (arena) layRing(model, arena, world, x, y, z);
         detailPickup(model, goodsDetail(Math.hypot(x - near.x, y - near.y, z - near.z)));
         model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
       }
@@ -3904,6 +3936,8 @@ export const game: ClientGame<State, Action> = {
 
       drawInvasion(moment, aliens, dt, time);
       effects.update(dt);
+      scorches.update(dt);
+      rubble.update(dt);
       moveCamera(state, mine, others, dt, now);
 
       // The zone's wall.
@@ -3919,24 +3953,27 @@ export const game: ClientGame<State, Action> = {
         const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
         (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75);
       }
-      // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
-      const disco = state.phase === 'play' && !!state.disco && !!zone;
+      // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle,
+      // or with the storm off, over the middle of the map.
+      const disco = state.phase === 'play' && !!state.disco && (!!zone || state.stormOff);
       const wallColor = (zoneWall.mesh.material as THREE.MeshBasicMaterial).color;
       if (disco) wallColor.setHSL((time * 0.25) % 1, 1, 0.6);
       else wallColor.set(0x9a6bff);
-      if (disco && zone) {
+      if (disco) {
+        const [ballX, ballZ] = [zone?.x ?? 0, zone?.z ?? 0];
         if (!discoBall) {
           discoBall = createDiscoBall();
           scene.add(discoBall.group);
         }
         discoBall.group.visible = true;
-        discoBall.group.position.set(zone.x, DISCO_BALL_HEIGHT, zone.z);
-        discoBall.detail(discoVersion = bigDetail(zone.x, DISCO_BALL_HEIGHT, zone.z, BIG.disco, discoVersion));
+        discoBall.group.position.set(ballX, DISCO_BALL_HEIGHT, ballZ);
+        discoBall.detail(discoVersion = bigDetail(ballX, DISCO_BALL_HEIGHT, ballZ, BIG.disco, discoVersion));
         discoBall.pose(time);
       } else if (discoBall) {
         discoBall.group.visible = false;
       }
-      const outside = !!zone && !!self && state.phase === 'play' && Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r;
+      // With the storm off nowhere's outside, but a disco storm is everywhere.
+      const outside = !!self && state.phase === 'play' && (zone ? Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r : disco);
       outsideTint.classList.toggle('is-on', outside);
       outsideTint.classList.toggle('is-disco', outside && disco);
       // Out dancing, the glow at the screen's edge changes color on every beat.
@@ -3947,7 +3984,7 @@ export const game: ClientGame<State, Action> = {
       }
       meDancing = outside && disco;
       // The dance music: loudest out in the storm, quieter further inside the circle.
-      const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : 0;
+      const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : -1;
       sounds.music(disco ? (fromEdge < 0 ? 1 : clamp(1 - fromEdge / 80, 0.3, 1)) : 0);
 
       // Up high there's further to see.
@@ -3956,6 +3993,7 @@ export const game: ClientGame<State, Action> = {
       world.update(time);
       world.night(dark, sunset, scene);
       effects.setNight(dark);
+      crackwork.update(dt, camera, dark);
       fireflies?.update(dark, time, watchingSpot ?? shown, (renderer.domElement.height || 1) / (2 * Math.tan((camera.fov * Math.PI) / 360)), rung > 0);
       squatchActor?.eyes(dark);
       // The gun in your hands darkens too, a little less than the world so it stays clear.
@@ -4636,7 +4674,8 @@ export const game: ClientGame<State, Action> = {
       }
       if (state.phase !== 'play' || !self) return '';
       if (state.clock <= GAME_SECONDS - 15) return '';
-      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? (state.limited ? 'Grab guns, ammo and gear! Stay inside the zone.' : 'Grab weapons and gear! Stay inside the zone.')
+      const stay = state.stormOff ? '' : ' Stay inside the zone.';
+      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? `${state.limited ? 'Grab guns, ammo and gear!' : 'Grab weapons and gear!'}${stay}`
         : 'All you have is your mallet. Go and find a gun!';
     }
 
@@ -4770,6 +4809,20 @@ export const game: ClientGame<State, Action> = {
         const before = latest;
         latest = state;
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed, state.limited);
+        if (arena && world) {
+          // Before anything else looks at the map, so your own steps, aim and camera go by what's still there.
+          const { changed, heard } = rubble.show(state, arena, world);
+          if (changed.length > 0) {
+            map?.remove(changed);
+            gnomeView?.remove(arena.gnomes.flatMap((_, i) => (isGnomeGone(arena!, i) ? [i] : [])));
+          }
+          const mine = state.players.find((p) => p.id === me);
+          const near = (spots: [number, number][]) => !!mine && spots.some(([x, z]) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT);
+          if (near(heard.breaks)) sounds.play('smash');
+          if (near(heard.falls)) sounds.play('timber');
+          crackwork.show(state, arena, world);
+          scorches.show(state.scorches, arena, world);
+        }
         updateVote(state);
 
         // A state can only arrive late, never early, so trust the earliest ones and
@@ -5033,11 +5086,11 @@ export const game: ClientGame<State, Action> = {
               pops.lastElementChild?.classList.add('is-shrug');
             }
           }
-          if (state.disco && !before.disco) showToast('🪩 Disco storm! The zone heals you. Go dance in it!');
+          if (state.disco && !before.disco) showToast(state.stormOff ? '🪩 Disco storm! It heals everyone, wherever you are. Dance!' : '🪩 Disco storm! The zone heals you. Go dance in it!');
           if (state.disco && before.disco && state.disco <= DISCO_WARN && before.disco > DISCO_WARN) {
-            showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
+            showToast(`🪩 The disco ends in ${DISCO_WARN} s.${state.stormOff ? '' : ' Get back in the circle!'}`);
           }
-          if (!state.disco && before.disco && state.phase === 'play') showToast('🪩 The disco is over. The zone hurts again!');
+          if (!state.disco && before.disco && state.phase === 'play') showToast(`🪩 The disco is over.${state.stormOff ? '' : ' The zone hurts again!'}`);
           const gravity = gravityChange(before, state);
           if (gravity === 'start') showToast('🌙 Low gravity! Jump!');
           if (gravity === 'end') showToast('🌍 Gravity is back!');
@@ -5227,7 +5280,8 @@ export const game: ClientGame<State, Action> = {
         setText(aliveLabel, solo ? '🎯 Survive!' : state.teams && !state.teams.off ? `👥 ${teamsLeft} team${teamsLeft === 1 ? '' : 's'} left` : `👥 ${alive} left`);
         const zone = state.zone;
         zoneLabel.classList.toggle('is-closing', !!zone?.shrinking);
-        const zoneText = !zone || state.phase !== 'play' ? ''
+        zoneLabel.classList.toggle('is-off', state.stormOff);
+        const zoneText = state.phase !== 'play' ? '' : state.stormOff ? 'Storm off' : !zone ? ''
           : zone.shrinking ? '⚠️ Zone closing!'
             : zone.nr < zone.r ? `Zone shrinks in ${clock(zone.wait)}` : '';
         setText(zoneLabel, zoneText);

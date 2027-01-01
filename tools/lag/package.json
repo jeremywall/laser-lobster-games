@@ -1,0 +1,13 @@
+{
+  "name": "@lobster/lag",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node ../../tools/test-runner/src/main.ts"
+  },
+  "devDependencies": {
+    "ws": "8.23.4"
+  }
+}

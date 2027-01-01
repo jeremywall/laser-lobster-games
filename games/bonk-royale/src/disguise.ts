@@ -79,7 +79,7 @@ export const bitsOf = (kind: DisguiseKind): readonly Bit[] => BITS[kind];
 
 /** How far out from its middle its foot reaches, to stand it on a slope the way the real ones stand. */
 const FOOT: Record<DisguiseKind, number> = {
-  bush: 0.5, tree: trunkRadius(PINE) * 1.2, gnome: 0, crate: CRATE_SIZE / 2, trashcan: 0.3, palm: trunkRadius(PALM) * 1.2,
+  bush: 0.5, tree: trunkRadius(PINE) * 1.2, gnome: 0.2, crate: CRATE_SIZE / 2, trashcan: 0.3, palm: trunkRadius(PALM) * 1.2,
 };
 
 /** Which way a real tree standing here is turned. */

@@ -45,7 +45,7 @@ import {
   moveChicken, scare,
 } from './chickens.ts';
 import type { Chicken, Egg } from './chickens.ts';
-import { discoHeal, discoStage, stageEnds } from './disco.ts';
+import { DISCO_LASTS, discoHeal, discoStage, stageEnds } from './disco.ts';
 import { darkAt, nightMoment } from './nightfall.ts';
 import {
   areGone, areUp, EAT_REACH, mushroomMoment, rollSize, SIZE_DEALS, SIZE_LASTS, SIZE_SCALE, SIZE_SPEED, SIZE_TAKES,
@@ -97,7 +97,7 @@ const PICKUP_REACH = 1.7;
 /** How wide a person is to a shot. A little generous, so hits feel fair. */
 const HIT_RADIUS = 0.75;
 /** The furthest back in time a shot is checked, to make up for the shooter's delay. */
-const MAX_REWIND = 0.35;
+export const MAX_REWIND = 0.35;
 /** Keep still and stop firing if a player's browser goes quiet. */
 const INPUT_LASTS = 1;
 /** What a knocked-out player leaves is tossed out sideways this fast, and up this fast, then falls. */
@@ -121,6 +121,11 @@ export const ZONE_STAGES: [number, number, number, number][] = [
 /** How far from the middle the zone can end up. */
 export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 6.25;
+/**
+ * With the storm turned off (a beta test option), everything that asks where the zone is gets this:
+ * nowhere is outside it, and even what only picks a place in the middle 0.6 of it can pick the corners.
+ */
+const WHOLE_MAP: Readonly<Zone> = { x: 0, z: 0, r: 430, nx: 0, nz: 0, nr: 430, shrinking: false, wait: 0, hurts: 0 };
 
 const DT = TICK_MS / 1000;
 
@@ -254,6 +259,8 @@ export const TEST_SOON = 10;
 export interface TestPicks {
   /** Skip the vote and use this map. */
   map?: MapKind;
+  /** No storm and no time limit: it goes on until every real person is out. */
+  stormOff?: boolean;
   /** 0 for no UFOs, or how many come, TEST_SOON seconds in. */
   ufos?: number;
   /** Whether a Forest game has a sasquatch. If it does, it comes out TEST_SOON seconds in. */
@@ -270,7 +277,7 @@ export interface TestPicks {
   kraken?: boolean;
   /** Whether the game has chicken rain. If it does, it starts TEST_SOON seconds in. */
   chickens?: boolean;
-  /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
+  /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage, or DISCO_LASTS with the storm off. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
   gravity?: boolean;
@@ -287,6 +294,7 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   const picks: TestPicks = {};
   const map = options.map;
   if (map && (MAP_KINDS as string[]).includes(map)) picks.map = map as MapKind;
+  if (options.storm === 'off') picks.stormOff = true;
   if (options.ufos === 'never') picks.ufos = 0;
   else if (['1', '2', '3'].includes(options.ufos ?? '')) picks.ufos = Number(options.ufos);
   if (options.sasquatch === 'never') picks.sasquatch = false;
@@ -483,12 +491,15 @@ export class Match {
   private nextId = 1;
   /** The host's test options, if any (beta only). */
   readonly test: TestPicks;
+  /** Whether the host turned the storm and the time limit off (beta only). */
+  readonly stormOff: boolean;
   /** Whether guns run out and need reloading: the host's Ammo option (see ammo.ts). */
   readonly limited: boolean;
 
   constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}, ammo: AmmoMode = 'limited', teams: TeamMode = 'none', bots: readonly string[] = []) {
     this.random = random;
     this.test = test;
+    this.stormOff = test.stormOff === true;
     this.limited = ammo === 'limited';
     this.solo = ids.length === 1;
     for (const id of bots) this.bots.add(id);
@@ -817,8 +828,11 @@ export class Match {
 
     // With teams, it's how many teams have anyone standing.
     const alive = this.teamed ? teamsStanding(this.players).size : this.players.filter((p) => p.alive).length;
-    const over = this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
-    if (!over && this.now < this.phaseEnds - 1e-6) return;
+    // With the storm off it goes on while any real person is in it, however long that is.
+    const endless = this.stormOff && this.phase === 'play';
+    const over = endless ? !this.players.some((p) => (p.alive || p.down) && !this.bots.has(p.id))
+      : this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
+    if (!over && (endless || this.now < this.phaseEnds - 1e-6)) return;
     if (this.phase === 'ready') {
       // The ride's over: anyone still on is dropped off, and the fight's on.
       for (const p of this.players) if (p.riding) this.letGo(p, RIDE_SECONDS);
@@ -910,7 +924,7 @@ export class Match {
     if (tsunami !== undefined) this.tsunamiAt = tsunami && kind === 'island' ? TEST_SOON : Infinity;
     if (kraken !== undefined) this.krakenAt = kraken && kind === 'island' ? TEST_SOON : Infinity;
     if (chickens !== undefined) this.chickenAt = chickens ? TEST_SOON : Infinity;
-    if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
+    if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, this.stormOff ? TEST_SOON + DISCO_LASTS : stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
     if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
@@ -2235,7 +2249,7 @@ export class Match {
     pigeonLoot(this.random).forEach((kind, i, all) => {
       const a = (i / all.length) * Math.PI * 2;
       const spot = nearestFree(this.arena!, g.loot.x + Math.sin(a) * 1.6, g.loot.z + Math.cos(a) * 1.6, 0.6);
-      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
+      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: groundAt(this.arena!, spot.x, spot.z), z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
     });
   }
 
@@ -2793,7 +2807,9 @@ export class Match {
     });
   }
 
+  /** The safe circle. With the storm off it's the whole map, and then some. */
   zone(): Zone {
+    if (this.stormOff) return WHOLE_MAP;
     const t = this.phase === 'play' || this.phase === 'done' ? this.playTime : 0;
     let r = ZONE_START;
     let next = ZONE_START;
@@ -2836,6 +2852,11 @@ export class Match {
     const zone = this.zone();
     // In a disco storm the zone heals instead, and hurts nobody.
     const disco = this.discoLeft() > 0;
+    if (this.stormOff) {
+      // No storm to hurt anyone, and a disco storm has no outside, so it heals everyone.
+      if (disco) for (const p of this.players) if (p.alive) discoHeal(p, DT);
+      return;
+    }
     for (const p of this.players) {
       if (!p.alive || Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.r) continue;
       if (disco) {
@@ -3130,7 +3151,8 @@ export class Match {
         .map((h) => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw)]),
       changes: this.changes,
       ride: this.rideView(),
-      zone: this.arena && this.zone(),
+      zone: this.stormOff ? null : this.arena && this.zone(),
+      stormOff: this.stormOff,
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
       lootOpened: this.lootOpened,
       unboxed: this.unboxed,

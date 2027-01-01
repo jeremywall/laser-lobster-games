@@ -69,7 +69,7 @@ export const PAD_RADIUS = 1.7;
 /**
  * Change these to tune the hills on the Island and in the Forest: how many each map gets, how
  * wide they are (the radius, picked at random in this range) and how steep (each one's height is
- * its radius times a share picked in this range). The other maps stay flat.
+ * its radius times a share picked in this range). The City and the Suburbs have `RISES` instead.
  */
 export const HILLS: Partial<Record<MapKind, { count: number; radius: [number, number] }>> = {
   island: { count: 9, radius: [26, 50] },
@@ -80,8 +80,25 @@ export const HILL_STEEP: [number, number] = [0.1, 0.19];
 const HILL_APART = 0.7;
 /** Island hills stay this far inside the grass, so the beach stays flat. */
 const HILL_BEACH = 8;
-/** Forest hills stay this far inside the map's edge, so the low wall round it stays on flat ground. */
+/** Forest hills, and the City's and the Suburbs' rises, stay this far inside the map's edge, so the low wall round it stays on flat ground. */
 const HILL_EDGE = 12;
+/**
+ * Change these to tune the gentle rises in the City and the Suburbs: how many each map tries for,
+ * how wide they are (the radius) and how high, each picked at random in its range. They're wide and
+ * low, so you notice a street climbing or dipping, not a hill.
+ */
+export const RISES: Partial<Record<MapKind, { count: number; radius: [number, number]; height: [number, number] }>> = {
+  city: { count: 8, radius: [60, 110], height: [1.5, 4] },
+  suburbs: { count: 8, radius: [60, 110], height: [1.5, 4] },
+};
+/** The ground is never steeper than this on those maps, even where two rises overlap. */
+export const RISE_STEEPEST = 0.06;
+/** The first rise is a big one, at least this wide and high, so every map has somewhere to look up at. */
+const RISE_FIRST = { radius: 88, height: 2.9 };
+/** Two rises' middles stay at least this share of their radii added together apart. */
+const RISE_APART = 0.45;
+/** Whether a map's ground only rises gently, so buildings go anywhere on it, on foundations. */
+export const isGentle = (a: { kind: MapKind }) => RISES[a.kind] !== undefined;
 /** Walking downhill follows the ground down, rather than hopping off it, for drops up to this much a step. */
 const SLOPE_STEP = 1;
 /** How much higher one side of a box's ground can be than the other: no more than this, or half its height. */
@@ -104,11 +121,29 @@ export interface Roof {
   slopes: [nx: number, nz: number, d: number][];
 }
 /**
- * Everything solid is a box standing on the ground. `y` is where its walls start (the lowest
- * ground under it, or 0 if left out, as on flat maps) and `h` is how high they reach, from y = 0
- * like everything else. A roof sits on top.
+ * Everything solid is a box standing on the ground. `y` is where it starts (the lowest ground
+ * under it, or 0 if left out) and `h` is how high it reaches, from y = 0 like everything else. A
+ * roof sits on top.
+ *
+ * With a `floor`, it stands level on a foundation: the foundation goes from `y` up to `floor` (the
+ * highest ground under it), and its walls start there. With a `lean`, its bottom and top lie along
+ * the slope instead, rising this much for each unit along x and z, and `y` and `h` are at its middle.
  */
-export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; look: Look; tint: number; roof?: Roof }
+export interface Box {
+  x0: number; x1: number; z0: number; z1: number; h: number; y?: number; look: Look; tint: number; roof?: Roof;
+  floor?: number;
+  lean?: [x: number, z: number];
+}
+
+/** How a box stands on a gentle slope: these lie along it, everything else but crates is level on a foundation. */
+const LEANS: ReadonlySet<Look> = new Set<Look>(['car', 'fence', 'hedge', 'bench']);
+/** Ground that's within this much of level needs no foundation. */
+const LEVEL = 0.02;
+
+/** How much higher than at its middle a leaning box is at (x, z). */
+export const leanAt = (b: Pick<Box, 'x0' | 'x1' | 'z0' | 'z1' | 'lean'>, x: number, z: number) => (
+  b.lean ? b.lean[0] * (x - (b.x0 + b.x1) / 2) + b.lean[1] * (z - (b.z0 + b.z1) / 2) : 0
+);
 
 /** The pitched roofs: how high each rises, how far it hangs over the walls, and its shape. */
 export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyramid: boolean }>> = {
@@ -152,7 +187,7 @@ export interface Strip { x0: number; x1: number; z0: number; z1: number; look: '
 export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind }
 /** A loot box standing on the ground, turned by `yaw`. It isn't solid. */
 export interface LootBox { x: number; z: number; y: number; yaw: number }
-/** A bounce pad, flat on the ground at `y` (0 if left out). */
+/** A bounce pad, lying on the ground at `y` (0 if left out). */
 export interface Pad { x: number; z: number; y?: number }
 /** A round hill: `h` high in the middle, easing smoothly down to nothing `r` from it. */
 export interface Hill { x: number; z: number; r: number; h: number }
@@ -179,7 +214,7 @@ export interface Arena {
   trashcans: Ornament[];
   /** Where the vehicles start. */
   vehicles: VehicleSpot[];
-  /** The Island's and the Forest's hills. The other maps are flat, so they have none. */
+  /** The Island's and the Forest's hills, or the City's and the Suburbs' gentle rises. */
   hills: Hill[];
   /** No ground anywhere is higher than this. */
   peak: number;
@@ -208,7 +243,7 @@ export function seeded(seed: number) {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-/** How high the ground is at (x, z): 0, except on a hill. */
+/** How high the ground is at (x, z): 0, except on a hill or a rise. */
 export function groundAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
   let y = 0;
   for (const hill of a.hills) {
@@ -221,8 +256,59 @@ export function groundAt(a: Pick<Arena, 'hills'>, x: number, z: number): number 
   return y;
 }
 
+/** How much the ground rises for each unit along x and along z, at (x, z). */
+export function slopeAt(a: Pick<Arena, 'hills'>, x: number, z: number): [number, number] {
+  let [sx, sz] = [0, 0];
+  for (const hill of a.hills) {
+    const dx = x - hill.x;
+    const dz = z - hill.z;
+    const near = (dx * dx + dz * dz) / (hill.r * hill.r);
+    if (near >= 1) continue;
+    const k = (-4 * hill.h * (1 - near)) / (hill.r * hill.r);
+    sx += k * dx;
+    sz += k * dz;
+  }
+  return [sx, sz];
+}
+
+/**
+ * How much something lying at (x, y, z) should tip to lie along the ground there: [along x, along
+ * z]. That's only in the City and the Suburbs, where the ground is gentle enough, and not up on a roof.
+ */
+export function tipAt(a: Pick<Arena, 'hills' | 'kind'>, x: number, y: number, z: number): [number, number] {
+  return isGentle(a) && y - groundAt(a, x, z) < 0.3 ? slopeAt(a, x, z) : [0, 0];
+}
+
+/** The City's and the Suburbs' gentle rises: a big one, then more wherever the ground stays gentle enough. */
+function buildRises(spec: NonNullable<(typeof RISES)[MapKind]>, seed: number): Hill[] {
+  const random = seeded(seed ^ 0x5bd1e995);
+  const between = (min: number, max: number) => min + random() * (max - min);
+  // A rise on its own is at its steepest 1.54 times its height over its radius. This is a touch
+  // under the most allowed, as the check below only looks every few units.
+  const steepest = RISE_STEEPEST * 0.98;
+  const highest = (r: number) => Math.min(spec.height[1], (r * steepest) / 1.5397);
+  const rises: Hill[] = [];
+  for (let i = 0; i < spec.count * 40 && rises.length < spec.count; i++) {
+    const first = rises.length === 0;
+    const r = between(first ? RISE_FIRST.radius : spec.radius[0], spec.radius[1]);
+    const h = between(first ? RISE_FIRST.height : spec.height[0], highest(r));
+    const room = HALF - HILL_EDGE - r;
+    const rise: Hill = { x: between(-room, room), z: between(-room, room), r, h };
+    if (rises.some((o) => Math.hypot(o.x - rise.x, o.z - rise.z) < (o.r + rise.r) * RISE_APART)) continue;
+    const hills = [...rises, rise];
+    let gentle = true;
+    for (let x = rise.x - r; gentle && x <= rise.x + r; x += 4) {
+      for (let z = rise.z - r; gentle && z <= rise.z + r; z += 4) gentle = Math.hypot(...slopeAt({ hills }, x, z)) <= steepest;
+    }
+    if (gentle) rises.push(rise);
+  }
+  return rises;
+}
+
 /** The hills for a map, from their own random numbers. They come first, so everything else can stand on them. */
 function buildHills(kind: MapKind, seed: number): Hill[] {
+  const rises = RISES[kind];
+  if (rises) return buildRises(rises, seed);
   const spec = HILLS[kind];
   if (!spec) return [];
   const random = seeded(seed ^ 0x5bd1e995);
@@ -291,21 +377,53 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
     return [Math.min(...heights), Math.max(...heights)];
   };
+  /**
+   * Stands a box on a gentle slope, `h` tall. It goes wherever it would on flat ground: things that
+   * lie along the ground lean with it, buildings and the like are level on a foundation, and crates
+   * are so small that they just stand on the lowest ground under them.
+   */
+  const settle = (b: Box, h: number) => {
+    const [mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+    if (LEANS.has(b.look)) {
+      b.lean = [
+        (groundAt(a, b.x1, mz) - groundAt(a, b.x0, mz)) / (b.x1 - b.x0), (groundAt(a, mx, b.z1) - groundAt(a, mx, b.z0)) / (b.z1 - b.z0),
+      ];
+    }
+    // All over under it, as the ground can be highest or lowest anywhere.
+    let [low, high] = [Infinity, -Infinity];
+    const [nx, nz] = [Math.ceil((b.x1 - b.x0) / 2), Math.ceil((b.z1 - b.z0) / 2)];
+    for (let i = 0; i <= nx; i++) {
+      for (let k = 0; k <= nz; k++) {
+        const [x, z] = [b.x0 + ((b.x1 - b.x0) * i) / nx, b.z0 + ((b.z1 - b.z0) * k) / nz];
+        const y = groundAt(a, x, z) - leanAt(b, x, z);
+        [low, high] = [Math.min(low, y), Math.max(high, y)];
+      }
+    }
+    b.y = low;
+    if (!b.lean && b.look !== 'crate' && high - low > LEVEL) b.floor = high;
+    b.h = (b.floor ?? low) + h;
+  };
   const random = seeded(seed);
   const between = (min: number, max: number) => min + random() * (max - min);
   const tint = () => Math.floor(random() * 1000);
 
   /** Adds a box centered on (x, z) if there's room, keeping `gap` from everything else. */
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
-    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
+    // Every box has all of these from the start, even if they're left undefined: looking things up in a list of
+    // boxes that aren't all alike is half as fast, and everyone moving about does that all the time.
+    const b: Box = {
+      x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, y: 0, look, tint: tint(), roof: undefined, floor: undefined, lean: undefined,
+    };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
-    // On a hill it stands on the lowest ground under it, and only where it's not too steep.
-    const [low, high] = groundUnder(b.x0, b.x1, b.z0, b.z1);
-    if (high - low > Math.min(BOX_TILT, h / 2)) return false;
-    b.y = low;
-    b.h = low + h;
-    const roof = roofFor(b);
-    if (roof) b.roof = roof;
+    if (isGentle(a)) settle(b, h);
+    else {
+      // On a hill it stands on the lowest ground under it, and only where it's not too steep.
+      const [low, high] = groundUnder(b.x0, b.x1, b.z0, b.z1);
+      if (high - low > Math.min(BOX_TILT, h / 2)) return false;
+      b.y = low;
+      b.h = low + h;
+    }
+    b.roof = roofFor(b);
     a.boxes.push(b);
     return true;
   };
@@ -390,9 +508,9 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     if (!isClear(a, x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
     if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_SPREAD)) continue;
     if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
-    // A pad lies flat, so it needs flat ground.
+    // A pad needs ground that's flat enough to lie on. On a gentle slope it tilts with it.
     const [low, high] = groundUnder(x - 2, x + 2, z - 2, z + 2);
-    if (high - low > 0.2) continue;
+    if (!isGentle(a) && high - low > 0.2) continue;
     a.pads.push({ x, z, y: groundAt(a, x, z) });
   }
 
@@ -654,7 +772,11 @@ export function floorAt(a: Arena, x: number, z: number, y: number, crowns = fals
       const top = roofAt(s.roof, x, z);
       if (top > floor && y >= top - ROOF_STEP) floor = top;
     }
-    if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
+    if (s.lean) {
+      if (x <= s.x0 || x >= s.x1 || z <= s.z0 || z >= s.z1) continue;
+      const top = s.h + leanAt(s, x, z);
+      if (top > floor && y >= top - 0.3) floor = top;
+    } else if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
   }
   if (crowns) {
     for (const t of a.trees) {
@@ -698,9 +820,10 @@ export function slopeBelow(a: Arena, x: number, z: number, y: number): number {
 export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius: number): boolean {
   let pushed = false;
   for (const s of a.boxes) {
-    if (b.y >= s.h - 0.3 || b.x < s.x0 - radius || b.x > s.x1 + radius || b.z < s.z0 - radius || b.z > s.z1 + radius) continue;
+    if (b.x < s.x0 - radius || b.x > s.x1 + radius || b.z < s.z0 - radius || b.z > s.z1 + radius) continue;
     const nearX = clamp(b.x, s.x0, s.x1);
     const nearZ = clamp(b.z, s.z0, s.z1);
+    if (b.y >= (s.lean ? s.h + leanAt(s, nearX, nearZ) : s.h) - 0.3) continue;
     const dx = b.x - nearX;
     const dz = b.z - nearZ;
     const distance = Math.hypot(dx, dz);
@@ -794,8 +917,10 @@ function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy:
   let was = above(from);
   // Starting right in the ground and heading down, it's stopped at once, as on flat ground.
   if (from === 0 && was < 0 && dy < 0) return 0;
+  // Over gentle ground it can't come down on it any faster than this, so it takes as long a step as it's sure of.
+  const fall = isGentle(a) ? RISE_STEEPEST * Math.hypot(dx, dz) - dy : Infinity;
   for (let t = from; t < to;) {
-    const next = Math.min(to, t + GROUND_STEP);
+    const next = fall <= 0 ? to : Math.min(to, t + Math.max(GROUND_STEP, was / fall));
     const now = above(next);
     if (was >= 0 && now < 0) {
       let [lo, hi] = [t, next];
@@ -830,7 +955,10 @@ export function rayHit(
     let from = 0;
     let to = best;
     const bottom = s.y ?? 0;
-    for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [oy, dy, bottom, s.h], [oz, dz, s.z0, s.z1]] as const) {
+    // A leaning box is an upright one to a ray that's been tipped back by as much.
+    const sy = s.lean ? oy - leanAt(s, ox, oz) : oy;
+    const sdy = s.lean ? dy - s.lean[0] * dx - s.lean[1] * dz : dy;
+    for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [sy, sdy, bottom, s.h], [oz, dz, s.z0, s.z1]] as const) {
       if (Math.abs(d) < 1e-9) {
         if (o < min || o > maxV) to = -1;
         continue;
@@ -841,7 +969,7 @@ export function rayHit(
       to = Math.min(to, Math.max(t0, t1));
     }
     // Starting inside a box (pressed up against it) shouldn't stop every shot.
-    const inside = ox > s.x0 && ox < s.x1 && oz > s.z0 && oz < s.z1 && oy < s.h && (bottom === 0 || oy > bottom);
+    const inside = ox > s.x0 && ox < s.x1 && oz > s.z0 && oz < s.z1 && sy < s.h && (bottom === 0 || sy > bottom);
     if (from <= to && !inside) best = Math.min(best, from);
     if (s.roof) best = Math.min(best, roofHit(s.roof, ox, oy, oz, dx, dy, dz, best));
   }

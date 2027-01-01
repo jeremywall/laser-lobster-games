@@ -76,7 +76,7 @@ are branches, pull requests and sites. The orange path is auto-merge.
    someone with write access, and `harness.yml` marks it `harness:in-progress`. Claude
    reads only the issue and comments from people with write access, and the harness's own.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for every kind of ticket, unless a
-   `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
+   `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, the tests of what it changed and build, and
    opens a pull request.
 4. **Blocked or failed?** If it has questions it changes nothing and labels the issue
    `harness:blocked`. Answer, then add `harness:ready` again; the next run builds on whatever the
