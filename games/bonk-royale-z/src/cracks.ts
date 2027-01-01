@@ -19,13 +19,15 @@ export const WRECKED = 5;
 /** A rocket counts against a building if it goes off this close to its walls, its roof or its foundation. */
 export const HIT_NEAR = 1.5;
 /** How far the cracks reach round where a rocket hit, in each look, and how much further for each more that hit the same place, which is anywhere within `SAME`. */
-export const CRACK_SIZE = { damaged: 3.1, bad: 4.6, more: 0.35 } as const;
+export const CRACK_SIZE = { damaged: 3, bad: 3.8, more: 0.35 } as const;
+/** That's for a building at least this wide. On a narrower one they're smaller, down to this share of it, so there's still some wall to see. */
+const CRACK_FULL = { wide: 9, least: 0.68 } as const;
 const SAME = 1.6;
 /** Windows this close to where one hit are broken: at most so many in a building, and always the nearest. */
-const WINDOWS_NEAR = { damaged: 2.9, bad: 4.8 } as const;
+const WINDOWS_NEAR = { damaged: 2.8, bad: 4.2 } as const;
 export const WINDOWS_MOST = 16;
 /** How much trim is missing round where one hit, and round the eaves over it. */
-export const TRIM_GONE = { damaged: 0.85, bad: 1.4 } as const;
+export const TRIM_GONE = { damaged: 0.75, bad: 1.05 } as const;
 /** How high a piece of rubble can be, and how far out from the wall it lies. */
 export const RUBBLE_HIGH = 0.34;
 const RUBBLE_OUT = 1.9;
@@ -203,15 +205,20 @@ export function layCracks(a: Arena, index: number, spots: string, glass: boolean
     for (let i = 2; i < corners.length; i++) laid.triangles.push(first, first + i - 1, first + i);
   };
 
+  const narrow = Math.max(CRACK_FULL.least, Math.min(1, Math.min(b.x1 - b.x0, b.z1 - b.z0) / CRACK_FULL.wide));
   places.forEach(({ at, many }, n) => {
-    const size = CRACK_SIZE[wear] + CRACK_SIZE.more * (many - 1);
+    const size = (CRACK_SIZE[wear] + CRACK_SIZE.more * (many - 1)) * narrow;
     faces.forEach(({ flat, stands }, k) => {
       const { out, pieces: [piece] } = flat;
       const off = out[0] * (at[0] - flat.at[0]) + out[1] * (at[1] - flat.at[1]) + out[2] * (at[2] - flat.at[2]);
       let middle: Vec = [at[0] - out[0] * off, at[1] - out[1] * off, at[2] - out[2] * off];
       for (const e of piece!) {
         const over = past(e, ...middle);
-        if (over > 0) middle = [middle[0] - e[0] * over, middle[1] - e[1] * over, middle[2] - e[2] * over];
+        if (over <= 0) continue;
+        // Along the face, as an edge isn't always square to it.
+        const lean = e[0] * out[0] + e[1] * out[1] + e[2] * out[2];
+        const way = [0, 1, 2].map((i) => (e[i]! - out[i]! * lean) / (1 - lean * lean)) as unknown as Vec;
+        middle = [middle[0] - way[0] * over, middle[1] - way[1] * over, middle[2] - way[2] * over];
       }
       // Further from it they're smaller, as if it was a ball of cracks with the building through it.
       const away = far(at, middle) / size;

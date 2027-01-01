@@ -30,7 +30,7 @@ export const CRACK_PIXELS: Record<Level, number> = { low: 256, medium: 512, high
 /** It's drawn this much nearer to you for each unit it's off, so nothing flickers far away. Scorch marks are the same, and go on top. */
 const NEARER = 0.002;
 /** A trail of smoke: how many puffs are in it, how long each lasts in seconds, how far it rises and drifts, its size at first and by the end, how much of it shows, and how close to one you have to be. */
-const SMOKE = { puffs: 12, lasts: 6.5, rises: 8, drifts: [2.4, 1.1], size: [0.45, 2.1], shows: 0.5, near: 130, color: 0x3b3835, comes: 1.5 } as const;
+const SMOKE = { puffs: 16, lasts: 7, rises: 9, drifts: [2.6, 1.2], size: [0.95, 2.7], shows: 0.7, near: 130, color: 0x3b3835, comes: 1.5 } as const;
 /** One that's smoking already counts as this much nearer, so they don't keep changing places. */
 const SMOKE_HOLD = 0.75;
 
@@ -105,7 +105,7 @@ function chip(g: Pen, edge: readonly Spot[], fill: () => void, lip: string) {
 }
 
 const stone: Draw = (g, r, bad) => {
-  if (bad) soot(g, r, 9, 0.62);
+  if (bad) soot(g, r, 7, 0.4);
   const bricks = () => {
     g.fillStyle = '#4a3a33';
     g.fillRect(-1, -1, 2, 2);
@@ -123,23 +123,23 @@ const stone: Draw = (g, r, bad) => {
   const cracks = bad ? 11 : 7;
   for (let i = 0; i < cracks; i++) {
     const way = ((i + r() * 0.7) / cracks) * TAU;
-    crack(g, r, Math.cos(way) * 0.13, Math.sin(way) * 0.13, way, (bad ? 0.55 : 0.45) + r() * 0.4, bad ? 0.034 : 0.022);
+    crack(g, r, Math.cos(way) * 0.13, Math.sin(way) * 0.13, way, (bad ? 0.55 : 0.45) + r() * 0.4, bad ? 0.026 : 0.019);
   }
-  if (bad) soot(g, r, 3, 0.25);
+  if (bad) soot(g, r, 2, 0.14);
 };
 
 const wood: Draw = (g, r, bad) => {
-  if (bad) soot(g, r, 9, 0.66);
+  if (bad) soot(g, r, 7, 0.4);
   // Boards snapped off in the middle, with more boards behind them, the other way.
   const high = 0.105;
-  const rows = bad ? 5 : 3;
+  const rows = bad ? 4 : 2;
   for (let i = 0; i < rows; i++) {
     const row = i - (rows - 1) / 2;
     const y = row * high - high / 2;
-    const long = (bad ? 0.42 : 0.28) * (1 - Math.abs(row) / (rows * 0.85)) * (0.75 + r() * 0.5);
+    const long = (bad ? 0.34 : 0.25) * (1 - Math.abs(row) / (rows * 0.9)) * (0.7 + r() * 0.6);
     const middle = (r() - 0.5) * 0.16;
     // Long splinters at both ends.
-    const end = (s: number): Spot[] => Array.from({ length: 5 }, (_, k) => [middle + s * (long + (k % 2 ? 0.1 : -0.02) * (0.5 + r())), y + (s > 0 ? k / 4 : 1 - k / 4) * high * 0.94]);
+    const end = (s: number): Spot[] => Array.from({ length: 5 }, (_, k) => [middle + s * (long + (k % 2 ? 0.07 : 0) * r()), y + (s > 0 ? k / 4 : 1 - k / 4) * high * 0.94]);
     chip(g, [...end(1), ...end(-1)], () => {
       g.fillStyle = '#3d2c1e';
       g.fillRect(-1, -1, 2, 2);
@@ -148,19 +148,19 @@ const wood: Draw = (g, r, bad) => {
         g.fillStyle = `rgb(${Math.round(104 * light)},${Math.round(77 * light)},${Math.round(53 * light)})`;
         g.fillRect(-1 + k * 0.092, -1, 0.084, 2);
       }
-    }, 'rgba(226,196,150,0.9)');
+    }, 'rgba(214,184,140,0.55)');
   }
   const cracks = bad ? 13 : 7;
   for (let i = 0; i < cracks; i++) {
     const s = i % 2 ? 1 : -1;
-    crack(g, r, s * 0.12, (r() - 0.5) * (bad ? 0.9 : 0.6), s > 0 ? 0 : Math.PI, 0.4 + r() * 0.45, bad ? 0.026 : 0.018, 0.65);
+    crack(g, r, s * 0.12, (r() - 0.5) * (bad ? 0.9 : 0.6), s > 0 ? 0 : Math.PI, 0.4 + r() * 0.45, bad ? 0.019 : 0.015, 0.65);
   }
-  for (let i = 0; i < (bad ? 5 : 3); i++) crack(g, r, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, (r() < 0.5 ? 1 : -1) * (Math.PI / 2 + (r() - 0.5) * 0.6), 0.45 + r() * 0.35, bad ? 0.026 : 0.018);
-  if (bad) soot(g, r, 3, 0.25);
+  for (let i = 0; i < (bad ? 5 : 3); i++) crack(g, r, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, (r() < 0.5 ? 1 : -1) * (Math.PI / 2 + (r() - 0.5) * 0.6), 0.45 + r() * 0.35, bad ? 0.02 : 0.015);
+  if (bad) soot(g, r, 2, 0.14);
 };
 
 const tiles: Draw = (g, r, bad) => {
-  if (bad) soot(g, r, 9, 0.6);
+  if (bad) soot(g, r, 7, 0.38);
   const [wide, high] = [0.15, 0.11];
   for (let row = -8; row < 8; row++) for (let i = -7; i < 7; i++) {
     const [x, y] = [(i + (row % 2 ? 0.5 : 0)) * wide, row * high];
@@ -187,51 +187,53 @@ const tiles: Draw = (g, r, bad) => {
     const way = ((i + r() * 0.7) / cracks) * TAU;
     crack(g, r, Math.cos(way) * 0.15, Math.sin(way) * 0.15, way, 0.4 + r() * 0.35, bad ? 0.028 : 0.018);
   }
-  if (bad) soot(g, r, 3, 0.25);
+  if (bad) soot(g, r, 2, 0.14);
 };
 
 /** A broken window fills its whole picture: what's left of the glass, and boards nailed up right behind it, so nobody takes it for a way in. */
 const pane: Draw = (g, r) => {
-  g.fillStyle = '#2a2018';
+  g.fillStyle = '#1d1712';
   g.fillRect(-1, -1, 2, 2);
   for (let i = 0; i < 5; i++) {
-    const light = 0.8 + r() * 0.4;
+    const light = 0.75 + r() * 0.4;
     const y = -1 + i * 0.4;
-    g.fillStyle = `rgb(${Math.round(132 * light)},${Math.round(99 * light)},${Math.round(64 * light)})`;
-    g.fillRect(-1, y + 0.015, 2, 0.37);
-    g.strokeStyle = 'rgba(60,40,22,0.45)';
-    g.lineWidth = 0.012;
+    g.fillStyle = `rgb(${Math.round(104 * light)},${Math.round(80 * light)},${Math.round(56 * light)})`;
+    g.fillRect(-1, y + 0.02, 2, 0.36);
+    g.strokeStyle = 'rgba(40,27,16,0.5)';
+    g.lineWidth = 0.014;
     for (let k = 0; k < 3; k++) {
       const at = y + 0.08 + r() * 0.24;
       path(g, [[-1, at], [-0.3, at + (r() - 0.5) * 0.04], [0.4, at + (r() - 0.5) * 0.04], [1, at]], false);
       g.stroke();
     }
-    g.fillStyle = '#2b2b2d';
-    for (const x of [-0.86, 0.86]) for (const over of [0.1, 0.28]) g.fillRect(x, y + over, 0.035, 0.035);
+    g.fillStyle = '#232325';
+    for (const x of [-0.84, 0.8]) for (const over of [0.1, 0.27]) g.fillRect(x, y + over, 0.04, 0.03);
   }
-  // Jagged glass all round where something went through it.
-  const [cx, cy] = [(r() - 0.5) * 0.5, (r() - 0.5) * 0.5];
-  const count = 13;
-  const rim: Spot[] = Array.from({ length: count }, (_, i) => {
-    const [c, s] = [Math.cos((i / count) * TAU), Math.sin((i / count) * TAU)];
-    const out = 1.02 / Math.max(Math.abs(c), Math.abs(s));
-    return [c * out, s * out];
-  });
+  // Jagged glass all round where something went through it: some pieces long, some nearly gone, and all cracked.
+  const [cx, cy] = [(r() - 0.5) * 0.7, (r() - 0.5) * 0.7];
+  const count = 11;
+  const ways = Array.from({ length: count }, (_, i) => ((i + 0.75 * (r() - 0.5)) / count) * TAU);
+  const rim = ways.map((way): Spot => [cx + Math.cos(way) * 2.6, cy + Math.sin(way) * 2.6]);
   for (let i = 0; i < count; i++) {
     const [a, b] = [rim[i]!, rim[(i + 1) % count]!];
-    const keep = 0.12 + r() * 0.62;
-    const tip: Spot = [cx + ((a[0] + b[0]) / 2 - cx) * keep, cy + ((a[1] + b[1]) / 2 - cy) * keep];
-    const light = 0.75 + r() * 0.5;
-    g.fillStyle = `rgba(${Math.round(92 * light)},${Math.round(128 * light)},${Math.round(148 * light)},0.93)`;
-    // Out past the corner of the pane too.
-    path(g, [a, [Math.sign(a[0] + b[0]) * 1.1, Math.sign(a[1] + b[1]) * 1.1], b, tip]);
+    // From what went through it, out to the frame.
+    const inner = (spot: Spot, much: number): Spot => [cx + (spot[0] - cx) * much, cy + (spot[1] - cy) * much];
+    const [p, q] = [0.09 + r() * 0.13, 0.09 + r() * 0.13];
+    const tip = inner([a[0] + (b[0] - a[0]) * (0.25 + r() * 0.5), a[1] + (b[1] - a[1]) * (0.25 + r() * 0.5)], r() < 0.35 ? 0.24 + r() * 0.1 : 0.04 + r() * 0.1);
+    const light = 0.7 + r() * 0.55;
+    g.fillStyle = `rgba(${Math.round(62 * light)},${Math.round(86 * light)},${Math.round(98 * light)},0.95)`;
+    path(g, [a, inner(a, p), tip, inner(b, q), b]);
     g.fill();
-    g.strokeStyle = 'rgba(235,246,250,0.85)';
-    g.lineWidth = 0.018;
-    path(g, [a, tip, b], false);
+    g.strokeStyle = 'rgba(205,222,228,0.6)';
+    g.lineWidth = 0.014;
+    path(g, [a, inner(a, p), tip, inner(b, q)], false);
     g.stroke();
   }
-  soot(g, r, 3, 0.35);
+  soot(g, r, 3, 0.3);
+  // Its frame, in case the one that's there is gone.
+  g.strokeStyle = '#2b2723';
+  g.lineWidth = 0.11;
+  g.strokeRect(-1, -1, 2, 2);
 };
 
 /** Every picture on one sheet, `pixels` across each: see `LOOKS` in cracks.ts for which is where. */
