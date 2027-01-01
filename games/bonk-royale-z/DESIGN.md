@@ -258,7 +258,7 @@ The City and the Suburbs go gently up and down, so you notice a street climbing 
 - **Nothing moved:** everything is where it was on the flat map from the same seed, only higher or lower. Nothing keeps off a rise for being too steep: bounce pads lean with it
   (`PAD_TILT_RISE`), and the loot boxes don't have to be shared out between the quarters of the map, as they do where level ground is patchy.
 - **Everything stands on them** by the one rule below. Buildings have a stone foundation: on the low side it's up to about 2 high under the biggest office blocks and 1 under a house.
-- **Walking and sprinting** are just as fast as on the flat. Slides go further down a street and not as far up it, as on any hill.
+- **Walking and sprinting** are just as fast as on the flat. Slides go further down a street and not as far up it, as on any hill: down the steepest stretches, up to about three times as far as on the flat.
 - **Driving** feels as it did: a vehicle feels only a quarter of a rise's slope (`RISE_FELT`), so none is more than about 4% faster or slower than on the flat, except the shopping cart, which is up to
   about 10% faster downhill. Counting all of it, the shopping cart would be over 40% faster. Hills on the Island and in the Forest are felt as before.
 - **The minimap** doesn't show them: they're too low to be worth finding.
@@ -3973,7 +3973,7 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
 - **Rises** in the City and the Suburbs have tests (`rises.test.ts`: how steep and how high, flat edges, nothing moved, what's drawn on top, walking, sliding, every vehicle's speed, the pigeon, the zoo, the gnomes, and bots finishing whole games) and were
-  looked at as still frames in a headless browser, where the real client also ran two minutes of a round on each with bots and events without an error, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
+  looked at as still frames in a headless browser, where the real client also ran about two minutes of a City round and one and a half of a Suburbs one with bots and events, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
