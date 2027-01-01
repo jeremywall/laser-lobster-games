@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, raiseAt, raiseOf, raiseUnder, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, raiseAt, raiseOf, raiseUnder, RISES, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, STANDS_AS, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
@@ -257,6 +257,21 @@ class Faces {
     this.color.set(color).multiplyScalar(shade);
   }
 
+  /** The mesh for the chunk (x, z) is in. */
+  private partAt(x: number, z: number): Part {
+    const key = chunkOf(x, z);
+    let part = this.parts.get(key);
+    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [], runs: [] }));
+    return part;
+  }
+
+  /** Notes down whose the next corners in it are. */
+  private run(part: Part, corners: number) {
+    const last = part.runs.at(-1);
+    if (last?.[0] === owner) last[1] += corners;
+    else part.runs.push([owner, corners]);
+  }
+
   /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats, or `uv` where each corner is on it. */
   quad(flat: number[][], u = 1, v = 1, uv = [[0, 0], [u, 0], [u, v], [0, v]]) {
     const c = tip ? flat.map(([x, y, z]) => new THREE.Vector3(x, y, z).applyMatrix4(tip!).toArray()) : flat;
@@ -267,13 +282,9 @@ class Faces {
       )
       .normalize();
     // Each face goes in the chunk its middle is in.
-    const key = chunkOf(c.reduce((sum, p) => sum + p[0]!, 0) / c.length, c.reduce((sum, p) => sum + p[2]!, 0) / c.length);
-    let part = this.parts.get(key);
-    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [], runs: [] }));
+    const part = this.partAt(c.reduce((sum, p) => sum + p[0]!, 0) / c.length, c.reduce((sum, p) => sum + p[2]!, 0) / c.length);
     const corners = c.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3];
-    const last = part.runs.at(-1);
-    if (last?.[0] === owner) last[1] += corners.length;
-    else part.runs.push([owner, corners.length]);
+    this.run(part, corners.length);
     for (const i of corners) {
       part.positions.push(c[i]![0]!, c[i]![1]! + lift, c[i]![2]!);
       part.normals.push(normal.x, normal.y, normal.z);
@@ -294,15 +305,22 @@ class Faces {
 
   /**
    * Flat ground marking laid over the hills, everywhere `y` above the ground as it's drawn. It's cut out of the very
-   * triangles the ground's mesh is made of (see `GROUND_CELL`), so neither ever shows through the other.
+   * triangles the ground's mesh is made of (`cell` is how big its squares are), so neither ever shows through the other. Squares of it
+   * that are `hidden` under something else aren't drawn.
    */
-  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, drawn: (x: number, z: number) => number) {
-    const cell = GROUND_CELL;
+  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, drawn: (x: number, z: number) => number, cell: number, start: number, hidden?: (x: number, z: number) => boolean) {
     const first = (from: number) => Math.floor((from + HALF) / cell) * cell - HALF;
     for (let a = first(x0); a < x1; a += cell) for (let c = first(z0); c < z1; c += cell) {
-      for (const triangle of [[[a, c], [a, c + cell], [a + cell, c]], [[a, c + cell], [a + cell, c + cell], [a + cell, c]]]) {
+      if (hidden?.(a, c)) continue;
+      const part = this.partAt(a + cell / 2, c + cell / 2);
+      const whole = a >= x0 && a + cell <= x1 && c >= z0 && c + cell <= z1;
+      const [near, left, right, far] = [drawn(a, c), drawn(a, c + cell), drawn(a + cell, c), drawn(a + cell, c + cell)];
+      // The square's two triangles, and how much each rises along x and along z.
+      for (const [triangle, alongX, alongZ] of [
+        [[[a, c], [a, c + cell], [a + cell, c]], (right - near) / cell, (left - near) / cell], [[[a, c + cell], [a + cell, c + cell], [a + cell, c]], (far - left) / cell, (far - right) / cell],
+      ] as [number[][], number, number][]) {
         let spots = triangle;
-        for (const [k, edge, way] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]] as const) {
+        if (!whole) for (const [k, edge, way] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]] as const) {
           // What's left of it on this side of the edge.
           spots = spots.flatMap((p, i) => {
             const before = spots[(i + spots.length - 1) % spots.length]!;
@@ -311,9 +329,18 @@ class Faces {
             return now > 0 ? [...cut, p] : cut;
           });
         }
-        const corners = spots.map(([x, z]) => [x!, drawn(x!, z!) + y, z!]);
-        const uv = spots.map(([x, z]) => [(x! - x0) / tile, (z1 - z!) / tile]);
-        for (let i = 2; i < corners.length; i++) this.quad([corners[0]!, corners[i - 1]!, corners[i]!], 1, 1, [uv[0]!, uv[i - 1]!, uv[i]!]);
+        if (spots.length < 3) continue;
+        // It's all in the plane of the triangle it's cut from, which has the corners at `left` and `right`.
+        const long = Math.sqrt(alongX * alongX + 1 + alongZ * alongZ);
+        const heights = spots.map(([x, z]) => left + (x! - a) * alongX + (z! - c - cell) * alongZ + y);
+        this.run(part, (spots.length - 2) * 3);
+        for (let i = 2; i < spots.length; i++) for (const n of [0, i - 1, i]) {
+          const [x, z] = spots[n] as [number, number];
+          part.positions.push(x, heights[n]!, z);
+          part.normals.push(-alongX / long, 1 / long, -alongZ / long);
+          part.colors.push(this.color.r, this.color.g, this.color.b);
+          part.uvs.push((x - start) / tile, (z1 - z) / tile);
+        }
       }
     }
   }
@@ -622,8 +649,22 @@ export interface World {
 /** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
 const FOG_HIGH = 300;
 
-/** How far apart the corners of a hilly square map's ground are. Roads and lawns are cut to match. */
+/**
+ * How far apart the corners of a hilly square map's ground are. Roads and lawns are cut to match. Rises are gentler, so theirs can be
+ * further apart, and the City's streets and blocks fit this exactly.
+ */
 const GROUND_CELL = 2;
+const RISE_CELL = 2.5;
+/**
+ * On a map with rises, what's laid on the ground hides what's under it all but this far in from its edges, where the two
+ * overlap so there's no crack between them.
+ */
+const LAP = 0.05;
+/**
+ * And what's on top is nudged this many of the depth buffer's own steps toward you, and the land past the map's edge away from you,
+ * so that however far off they are nothing flickers through what lies on it.
+ */
+const NUDGE = { base: 2, lawn: -1, sand: -1, path: -1, road: -2, sidewalk: -2, paint: -4 };
 /** How high the paint on a road is over it, and how far down the low wall round the map goes into the ground. */
 const PAINT_RAISE = 0.016;
 const EDGE_DEEP = 0.05;
@@ -724,7 +765,21 @@ export function createWorld(arena: Arena, rung: number): World {
     plainGround = new THREE.Mesh(geometry, material(repeat));
     plainGround.receiveShadow = true;
     world.add(plainGround);
-    makeHillside = () => createHillside(arena, material(1), { wide, color: (x, z) => look(x, height(x, z), z, steepAt(arena, x, z)) });
+    // Without big hills there's no fine detail to draw, so the plain mesh is all there is at every level.
+    if (arena.hills.some((hill) => hill.big)) makeHillside = () => createHillside(arena, material(1), { wide, color: (x, z) => look(x, height(x, z), z, steepAt(arena, x, z)) });
+  };
+  /** A map with rises instead of hills: nearly all of it is under a road, a sidewalk or a lawn. */
+  const rises = !!RISES[arena.kind] && arena.hills.length > 0;
+  const cell = rises ? RISE_CELL : GROUND_CELL;
+  /** Tells whether a whole square of the ground's mesh is under a marking higher than `y`, on a map with rises. Most of it is, and it's a lot to draw for nothing. */
+  const buriedAt = (y: number): ((x: number, z: number) => boolean) | undefined => {
+    if (!rises) return undefined;
+    const over = arena.strips.filter((s) => raiseOf(arena, s) > y);
+    return (x, z) => over.some((s) => x >= s.x0 + LAP && x + cell <= s.x1 - LAP && z >= s.z0 + LAP && z + cell <= s.z1 - LAP);
+  };
+  const nudged = <M extends THREE.Material>(material: M, by: number): M => {
+    if (rises) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: by });
+    return material;
   };
   const far = 700;
   let water: THREE.Mesh | null = null;
@@ -809,18 +864,34 @@ export function createWorld(arena: Arena, rung: number): World {
     ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
-      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / GROUND_CELL, (HALF * 2) / GROUND_CELL).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
+      const sheet = new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / cell, (HALF * 2) / cell);
+      hilly(sheet.rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
+      const hidden = buriedAt(0);
+      if (hidden) {
+        const index = sheet.getIndex()!.array;
+        const position = sheet.getAttribute('position');
+        // Each square of it is six corners in a row, and the first of those is the one nearest the map's first corner.
+        const shown: number[] = [];
+        for (let i = 0; i < index.length; i += 6) if (!hidden(position.getX(index[i]!), position.getZ(index[i]!))) shown.push(...index.slice(i, i + 6));
+        sheet.setIndex(shown);
+      }
     }
   }
   const STRIPS = { road: 0x5a5d62, sidewalk: 0xbdb8ad, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0xa8946f };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
   for (const s of arena.strips) {
     ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
-    mark(ground[s.look], s.x0, s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look]);
+    // Where a road crosses others that are a hair higher, it stops at the edge of each and goes on past it, or the two would flicker from high up.
+    const across = rises && s.look === 'road' ? arena.strips.filter((o) => o.look === 'road' && raiseOf(arena, o) > raiseOf(arena, s)).sort((a, b) => a.x0 - b.x0) : [];
+    let from = s.x0;
+    for (const to of [...across, null]) {
+      mark(ground[s.look], from, to ? to.x0 + LAP : s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look], s.x0);
+      if (to) from = to.x1 - LAP;
+    }
   }
-  /** Lays a marking over the ground. */
-  function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0) {
-    if (arena.hills.length > 0) faces.draped(x0, x1, y, z0, z1, tile || 1, drawnHeight);
+  /** Lays a marking over the ground. Its surface repeats every `tile` units from `start`. */
+  function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0, start = x0) {
+    if (arena.hills.length > 0) faces.draped(x0, x1, y, z0, z1, tile || 1, drawnHeight, cell, start, buriedAt(y));
     else faces.top(x0, x1, y, z0, z1, tile);
   }
   // Dashes down the middle of the roads.
@@ -842,13 +913,13 @@ export function createWorld(arena: Arena, rung: number): World {
   for (const edge of edges) alongGround(edge, (x0, x1, z0, z1) => ground.paint.box(x0, x1, -EDGE_DEEP, 1.1, z0, z1));
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
-    for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind]))) {
+    for (const mesh of ground[kind].meshes(nudged(surfaceMaterial(groundSurface[kind]), NUDGE[kind]))) {
       mesh.castShadow = false;
       addPart(mesh);
     }
   }
   if (!ground.paint.empty) {
-    for (const paint of ground.paint.meshes(clayMaterial(), { rough: 0.7, stuff: 'stone' })) {
+    for (const paint of ground.paint.meshes(nudged(clayMaterial(), NUDGE.paint), { rough: 0.7, stuff: 'stone' })) {
       paint.castShadow = false;
       addPart(paint);
     }
@@ -1767,7 +1838,7 @@ export function createWorld(arena: Arena, rung: number): World {
     const fineness = bumpsAt(now);
     if (fineness && !hillside && makeHillside) world.add((hillside = makeHillside()).group);
     hillside?.setFineness(fineness);
-    if (plainGround) plainGround.visible = !fineness;
+    if (plainGround) plainGround.visible = !fineness || !hillside;
     if (hillside) standTufts(!!fineness);
     // These switch off, but only come back on if the map was built with them.
     wind.strength.value = on('wind') ? 1 : 0;

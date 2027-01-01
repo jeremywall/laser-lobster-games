@@ -1,4 +1,4 @@
-import { floorAt, HALF, padAt, pushOut, roofBelow, SHORE, slopeBelow } from './arena.ts';
+import { floorAt, groundAt, HALF, padAt, pushOut, RISE_FELT, RISES, roofBelow, SHORE, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { capTopAt, isAtCap } from './mushrooms.ts';
 import { clamp, GRAVITY, HEIGHT, LOW_PAD_TOP, MOST_STEP, RADIUS } from './physics.ts';
@@ -96,7 +96,7 @@ const TURN_AIR = 0.35;
 export const GAS_FULL = 0.55;
 /** And less than this far forward or back is neither, so a stick held to one side doesn't brake. */
 const STICK_FLAT = 0.2;
-/** Going up a slope takes this much off its top speed, for a slope of 1 in 1, but never more than this. Down one steeper than this it goes as fast as it can (`downhill`). */
+/** Going up a slope (or what's felt of one, on a rise: see `RISE_FELT` in arena.ts) takes this much off its top speed, for a slope of 1 in 1, but never more than this. Down one steeper than this it goes as fast as it can (`downhill`). */
 const HILL_DRAG = 1.1;
 const HILL_SLOWEST = 0.6;
 const HILL_STEEP = 0.136;
@@ -280,7 +280,10 @@ export function stepDrive(
   let [sin, cos] = [Math.sin(d.yaw), Math.cos(d.yaw)];
   if (grounded) {
     side *= Math.exp(-spec.grip * dt);
-    const slope = (floorAt(a, d.x + sin * 0.6, d.z + cos * 0.6, d.y) - floorAt(a, d.x - sin * 0.6, d.z - cos * 0.6, d.y)) / 1.2;
+    const [x0, z0, x1, z1] = [d.x - sin * 0.6, d.z - cos * 0.6, d.x + sin * 0.6, d.z + cos * 0.6];
+    let slope = (floorAt(a, x1, z1, d.y) - floorAt(a, x0, z0, d.y)) / 1.2;
+    // The City's and the Suburbs' rises are hardly felt, so a street drives as if it was flat.
+    if (RISES[a.kind]) slope -= ((1 - RISE_FELT) * (groundAt(a, x1, z1) - groundAt(a, x0, z0))) / 1.2;
     const hill = hillPace(slope, spec.downhill);
     const want = gas > 0 ? spec.top * gas * hill : gas < 0 ? spec.reverse * gas : 0;
     // The brakes, when it's asked to go the other way; the engine, to go faster; and otherwise it slows down by itself.

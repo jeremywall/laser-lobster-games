@@ -23,7 +23,7 @@ export const PIGEON_FLY_FROM = 120;
 export const PIGEON_FLY_UP = 50;
 /** If nobody scares it off, it leaves by itself this long after landing. */
 export const PIGEON_STAYS = 60;
-/** It only lands on buildings with a roof between these heights. */
+/** It only lands on buildings between these heights, from the foot of their walls. */
 export const PIGEON_ROOFS: [number, number] = [6, 32];
 /** It picks a roof within this distance of someone still in, if there is one in the safe zone. */
 export const PIGEON_NEAR = 70;
@@ -99,7 +99,8 @@ export const isHittable = (p: Pigeon) => p.stage <= 2;
 export function perchFor(
   arena: Arena, zone: Circle, people: { x: number; z: number }[], random: () => number,
 ): { perch: Point; yaw: number; loot: { x: number; z: number } } | null {
-  const roofs = arena.boxes.filter((b) => b.look === 'building' && b.h >= PIGEON_ROOFS[0] && b.h <= PIGEON_ROOFS[1]);
+  const tall = (b: Box) => b.h - (b.y ?? 0);
+  const roofs = arena.boxes.filter((b) => b.look === 'building' && tall(b) >= PIGEON_ROOFS[0] && tall(b) <= PIGEON_ROOFS[1]);
   if (roofs.length === 0) return null;
   const mid = (b: Box) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
   const fromZone = (b: Box) => Math.hypot(mid(b).x - zone.nx, mid(b).z - zone.nz);

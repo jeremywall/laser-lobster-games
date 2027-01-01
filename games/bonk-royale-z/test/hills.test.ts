@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, MAP_KINDS, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
+  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
 } from '../src/arena.ts';
 import type { Arena, Hill } from '../src/arena.ts';
 import { shoulderOffset } from '../src/camera.ts';
@@ -36,15 +36,10 @@ function oneHill(h = 8, r = 40): Arena {
   return a;
 }
 
-test('the Island and the Forest have hills, the same every time; the City and the Suburbs stay flat', () => {
-  for (const kind of MAP_KINDS) {
+test('the Island and the Forest have hills, the same every time', () => {
+  for (const kind of ['island', 'forest'] as const) {
     for (const seed of SEEDS) {
       const a = buildArena(kind, seed);
-      if (kind === 'city' || kind === 'suburbs') {
-        assert.equal(a.hills.length, 0, kind);
-        assert.equal(groundAt(a, 10, 10), 0);
-        continue;
-      }
       assert.equal(a.hills.length, HILLS[kind]!.count, kind);
       assert.deepEqual(buildArena(kind, seed).hills, a.hills, 'built the same from the seed');
       let top = 0;

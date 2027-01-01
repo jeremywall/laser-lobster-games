@@ -11,10 +11,10 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
   hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
   creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
-- **Only the looks change, with one exception.** The rules, weapons, bots, controls and sounds stay as they
-  were copied, and what you see is still what you hit. The exception is the **big hills** on the Island and in the
-  Forest (issue #539, version 1.7.0): a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
-  "Big hills". At Medium and High those hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
+- **Only the looks change, apart from the land.** The rules, weapons, bots, controls and sounds stay as they
+  were copied, and what you see is still what you hit. The **big hills** on the Island and in the
+  Forest (issue #539, version 1.7.0) are a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
+  "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
 - **The trees are fractal** (issue #541, version 1.9.0): grown by rules that repeat themselves, down to the twigs and leaves. See "Fractal trees". That's only a look too.
 - **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0), then every other
   way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
@@ -177,7 +177,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
-- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
+- **Hills:** the Island and the Forest have hills, and the City and the Suburbs have low rises instead (see "Rises"). Each map
   gets its own from its seed, like everything else, and everything else stands on them (`Hill` and `groundAt` in
   `arena.ts`). The Island has 9 and the Forest 16 (`HILLS`), of which 3 and 5 are big ones (see "Big hills"). The rest are
   round and smooth, highest in the middle and easing off to nothing at the edge: 26–50 units across their radius on
@@ -191,7 +191,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
 - **One rule for everything on the ground** (`ground.ts`), on all four maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
-  through it, so a new map, or hills on a map that had none, need nothing more. The City and the Suburbs have no hills yet, but the rule is ready for them: it's tested with made-up ones.
+  through it, so a new map, or hills on a map that had none, need nothing more. It's also tested with made-up hills in the City and the Suburbs, much steeper than their rises.
 
   | How it stands | What does |
   | --- | --- |
@@ -215,7 +215,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   dropped, which also lie along a leaning top or a roof. Beams of light still go straight up. Trees stay upright, with their trunks down to the lowest ground round them. Everything's in the same place as before 1.12.2, and on
   flat ground nothing changed. `stills/slopes.jpg` shows a crate, a log, a rock and a loot box before and after, at Low and High.
 - **Foundations:** a building on a slope stands level on a foundation, of upright boards under a hut and stone blocks under anything else (`FOUNDATION` in `world.ts`).
-  That was huts and cabins until 1.12.3, and now it's the lighthouse too, and anything in the City and the Suburbs once they have slopes. Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
+  That was huts and cabins until 1.12.3, and now it's the lighthouse too, and the City's and the Suburbs' buildings, sheds and fountains on their rises. Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
   their doors are never buried, and the foundation goes 0.3 down into the ground all the way round (`FOOT_DEEP`), so there's never a gap under it. The walls, the roof and
   anyone on it are that much higher up than before 1.12.1: by about 1 at most on the 8 seeds of each map tried. The foundation is as solid as the walls (`Box.foot`), to shots and to people. On flat ground there
   isn't one, and about three in four huts and cabins are on flat ground. At Medium and High the doorstep stands on the ground, so on the downhill side it's below the door. Nobody goes in, so
@@ -246,6 +246,24 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
   "Bounce pads" below.
 
+### Rises
+
+The City and the Suburbs go gently up and down, so you notice a street climbing or dipping, not a hill (`RISES` in `arena.ts`). They were flat until 1.13.0.
+`stills/rises.jpg` shows a street on each before and after.
+
+- **How big:** up to 8 on a map (7 or 8 on most), 60–110 across their radius and 1.5–4 high, in the same round shape as the Island's ordinary hills. Nowhere is steeper than 0.06
+  (`RISE_STEEP`, about 3.5 degrees), even where two overlap: one that would make it steeper goes somewhere else. About half of each map is still just about level.
+- **Different every game,** from the map's seed, with their own random numbers. The first is always at least 80 across its radius and 2.8 high, where a street goes near enough its top to climb at least 2 (`MAIN_RISE`).
+- **Flat at the edge:** the last 12 units (`RISE_EDGE`) are level, so the wall round the map and the land past it are where they were.
+- **Nothing moved:** everything is where it was on the flat map from the same seed, only higher or lower. Nothing keeps off a rise for being too steep: bounce pads lean with it
+  (`PAD_TILT_RISE`), and the loot boxes don't have to be shared out between the quarters of the map, as they do where level ground is patchy.
+- **Everything stands on them** by the one rule below. Buildings have a stone foundation: on the low side it's up to about 2 high under the biggest office blocks and 1 under a house.
+- **Walking and sprinting** are just as fast as on the flat. Slides go further down a street and not as far up it, as on any hill: down the steepest stretches, up to about three times as far as on the flat.
+- **Driving** feels as it did: a vehicle feels only a quarter of a rise's slope (`RISE_FELT`), so none is more than about 4% faster or slower than on the flat, except the shopping cart, which is up to
+  about 10% faster downhill. Counting all of it, the shopping cart would be over 40% faster. Hills on the Island and in the Forest are felt as before.
+- **The minimap** doesn't show them: they're too low to be worth finding.
+- **The giant pigeon** picks from the same roofs as before (`PIGEON_ROOFS` counts from the foot of a building's walls).
+
 ### Big hills
 
 Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hills.jpg` shows both maps before and after.
@@ -266,7 +284,7 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
   the way up away from the gullies.
 - **Looks:** the steep sides are bare earth, ridges are lighter and gullies darker (`HILL_LOOK` in `world.ts`), so the shape reads from far off. High up
   a hill never fades into the fog completely (a tenth of it always shows), so its outline is there from right across the map, even in the Forest's fog.
-  On the minimap, higher ground is lighter.
+  On the minimap, higher ground is lighter (not on the City's and the Suburbs' rises).
 - **Rough ground:** at Medium and High roots, stones and mossy clumps stand up out of the Forest's big hills, and slabs of cracked rock, clumps of grass and
   loose stones out of the Island's, up close and against the sky. `stills/bumps.jpg` shows them before and after. It's only a look: the ground you walk on and that stops shots
   hasn't changed, and what you see is never more than 0.2 from it (`BUMP`), and mostly within 0.1. It fades out at a big hill's foot and round huts, cabins, rocks, trees, bushes, pads, pickups,
@@ -2381,7 +2399,10 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
-| `arena.ts` | `HILLS` (how many / big ones / the others' radius) | Island 9 / 3 / 26–50, Forest 16 / 5 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILLS` (how many / big ones / the others' radius) | Island 9 / 3 / 26–50, Forest 16 / 5 / 26–58; the City and the Suburbs have `RISES` |
+| `arena.ts` | `RISES` (how many / radius / how high) / `RISE_STEEP` | City and Suburbs up to 8 / 60–110 / 1.5–4 / never steeper than 0.06 |
+| `arena.ts` | `MAIN_RISE` / `RISE_APART` / `RISE_EDGE` | the first is at least 80 in radius and 2.8 high, and a street climbs 2 on it / middles at least 0.45 of their radii added together apart / 12 inside the map's edge |
+| `arena.ts` | `RISE_FELT` / `PAD_TILT` / `PAD_TILT_RISE` | vehicles feel a quarter of a rise's slope / a pad's ground is within 0.2 of level on a map with hills, and 0.4 on one with rises |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
 | `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
 | `arena.ts` | `BIG_APART` / `BIG_CLEARING` | big hills' middles at least 0.8 of their radii added together apart / 16 clear in the middle of the Forest |
@@ -2403,7 +2424,8 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `RAISE` / `BARE` / `CROSSING` | drawn over the plain ground: lawns 0.005, sand and paths 0.01, roads 0.02, sidewalks 0.04 / which is itself 0.02 under 0 where it's flat, sand on the beach too / where two roads cross, one is 0.004 higher |
 | `ground.ts` | `STANDS` | how each kind of thing stands, how big its foot is, and how much higher one side of its ground can be: 2.5 for office buildings, 1.5 for houses, 0.8 for fountains, 3 for fences, 1.2 for hedges, and `BOX_TILT` for the rest |
 | `lean.ts` | `RUN_STEP` | a fence or a hedge follows the ground in steps of at most 2.5 |
-| `world.ts` | `GROUND_CELL` / `PAINT_RAISE` / `EDGE_DEEP` | a hilly square map's ground has corners every 2 units / paint is 0.016 over its road / the low wall round the map goes 0.05 into the ground |
+| `world.ts` | `GROUND_CELL` / `RISE_CELL` / `PAINT_RAISE` / `EDGE_DEEP` | the Forest's ground has corners every 2 units / the City's and the Suburbs' every 2.5 / paint is 0.016 over its road / the low wall round the map goes 0.05 into the ground |
+| `world.ts` | `LAP` / `NUDGE` | on a rise, the ground under a road or a lawn isn't drawn, except 0.05 in from its edges / how many of the depth buffer's steps each layer is nudged, so none flickers through another |
 | `lean.ts` | `LOOK` / `PRESSED` / `MESH` | the ground's looked at every 0.3 under something / everything leaning is pressed 0.02 into it / and as deep as a crest 1.1 out either way could be cut off |
 | `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a building stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
 | `world.ts` | `FOUNDATION` | a cabin's stones 0.62 by 0.3, a hut's boards 0.42 wide / 0.2 and 0.16 out past the walls |
@@ -3012,6 +3034,10 @@ which is dropped last, to the top, which is dropped first:
   flat ground and then lifted to where they stand, or tipped if they lean (`tip` in `world.ts`), and tree trunks go down to the lowest ground
   round them so none float. `standLoot`, `standPad`, `standOn` and `layRing` (`drape.ts`) do the same for what isn't part of the map's own meshes, and raise
   rings clear of the ground as it's drawn.
+- **The City's and the Suburbs' rises** are drawn as one plain mesh at every quality level, as there's no rough ground on them. Nearly all of it is under a road, a sidewalk or a lawn, so what's hidden isn't
+  drawn, and neither is the lawn under a road, apart from a little way in from each edge, so there's never a crack between two of them (`LAP`). Where two roads cross, one stops at the other. Each layer is also nudged toward you a step or
+  two of what the depth buffer can tell apart (`NUDGE`), so nothing flickers through the layer over it however far off it is. Before, lawns flickered from the air. At Low a whole map is about 155,000 triangles more than when it was flat: 376,000 in the City
+  and 671,000 in the Suburbs, against the Forest's 775,000. Most of that's the ground, and the rest is foundations.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
@@ -3946,6 +3972,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
+- **Rises** in the City and the Suburbs have tests (`rises.test.ts`: how steep and how high, flat edges, nothing moved, what's drawn on top, walking, sliding, every vehicle's speed, the pigeon, the zoo, the gnomes, and bots finishing whole games) and were
+  looked at as still frames in a headless browser, where the real client also ran about two minutes of a City round and one and a half of a Suburbs one with bots and events, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
