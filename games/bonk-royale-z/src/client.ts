@@ -21,7 +21,7 @@ import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { MALLET_SHOVE_UP, SWING_LASTS, swingAt } from './mallet.ts';
 import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
-import { ammoChange, cuesFor, dancing, engineAt, gravityChange, honkAt } from './cues.ts';
+import { ammoChange, cuesFor, dancing, EARSHOT, engineAt, gravityChange, honkAt } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propOf } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
@@ -75,6 +75,7 @@ import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { DriveSelf, GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
+import { isGnomeGone } from './smash.ts';
 import { GHOST_EYE, giftToast, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf, slamArc,
@@ -96,6 +97,7 @@ import {
 import type { Choice, Device, Settled } from './quality.ts';
 import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
+import { createRubble } from './rubble.ts';
 import { createScorches } from './scorches.ts';
 import { createWorld, disposeAll } from './world.ts';
 import { createFireflies, createPersonGlow, personGlow } from './night.ts';
@@ -548,6 +550,11 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
   /** Who was disguised as one then, and the best version there was. */
   let faked = '';
   return {
+    /** Takes these off their spots for good: a rocket's destroyed them. */
+    remove(spots: readonly number[]) {
+      for (const i of spots) hidden.add(i);
+      from = null;
+    },
     /**
      * Draws the ornaments within GNOME_SHOW of (x, z), except at these spots, whose gnomes came
      * alive, and anyone disguised as one. It only works them out again once you've moved a few steps,
@@ -2033,6 +2040,8 @@ export const game: ClientGame<State, Action> = {
     const effects = createEffects(scene);
     /** The burnt marks rockets leave, and the bits that fly off what they hit. */
     const scorches = createScorches(scene, levelAt(rung));
+    /** Trees and smaller things breaking when a rocket destroys them, and taking them off the map. */
+    const rubble = createRubble(scene, levelAt(rung));
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene, bestDetail(rung))]));
     const rocketModels = new Map<number, THREE.Group>();
     const bubbles = createBubbles(scene);
@@ -3327,6 +3336,7 @@ export const game: ClientGame<State, Action> = {
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
       scorches.setLevel(levelAt(rung));
+      rubble.setLevel(levelAt(rung));
       setCladding(claddingAt(rung));
       detailHands();
       for (const model of [...pickupModels, ...dropModels.values()]) detailPickup(model, goodsDetail());
@@ -3923,6 +3933,7 @@ export const game: ClientGame<State, Action> = {
       drawInvasion(moment, aliens, dt, time);
       effects.update(dt);
       scorches.update(dt);
+      rubble.update(dt);
       moveCamera(state, mine, others, dt, now);
 
       // The zone's wall.
@@ -4789,7 +4800,19 @@ export const game: ClientGame<State, Action> = {
         const before = latest;
         latest = state;
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed, state.limited);
-        if (arena && world) scorches.show(state.scorches, arena, world);
+        if (arena && world) {
+          // Before anything else looks at the map, so your own steps, aim and camera go by what's still there.
+          const { changed, heard } = rubble.show(state, arena, world);
+          if (changed.length > 0) {
+            map?.remove(changed);
+            gnomeView?.remove(arena.gnomes.flatMap((_, i) => (isGnomeGone(arena!, i) ? [i] : [])));
+          }
+          const mine = state.players.find((p) => p.id === me);
+          const near = (spots: [number, number][]) => !!mine && spots.some(([x, z]) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT);
+          if (near(heard.breaks)) sounds.play('smash');
+          if (near(heard.falls)) sounds.play('timber');
+          scorches.show(state.scorches, arena, world);
+        }
         updateVote(state);
 
         // A state can only arrive late, never early, so trust the earliest ones and

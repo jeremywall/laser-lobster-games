@@ -829,6 +829,21 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 120, to: 45, lasts: 0.18, volume: 0.5 });
       for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: 880 - i * 25, to: 840 - i * 25, at: 0.2 + i * 0.075 * (1 - i * 0.08), lasts: 0.05, volume: 0.09 });
     },
+    /** Something wooden bursts to bits: a sharp crack, and a clatter of pieces coming down. Pretty quiet, as there's a blast on top. */
+    smash() {
+      noise(3200, 700, 0.09, 0.4);
+      tone({ wave: 'square', from: 300, to: 90, lasts: 0.07, volume: 0.14 });
+      for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: 520 - i * 50, to: 380 - i * 45, at: 0.16 + i * 0.085 * (1 - i * 0.07), lasts: 0.04, volume: 0.11 - i * 0.015 });
+    },
+    /** A tree comes down: it cracks, creaks over, and lands with a swish of leaves and a thud. */
+    timber() {
+      noise(2600, 500, 0.08, 0.35);
+      tone({ wave: 'sawtooth', from: 170, to: 95, at: 0.1, lasts: 0.45, volume: 0.1 });
+      tone({ wave: 'sawtooth', from: 240, to: 120, at: 0.45, lasts: 0.5, volume: 0.09 });
+      breath(0.55, 0.6, 700, 2600, 0.3);
+      tone({ from: 95, to: 36, at: 1.1, lasts: 0.4, volume: 0.55 });
+      breath(1.08, 0.5, 2400, 500, 0.4);
+    },
     /** One breaks down: it splutters, sags, and lets go a long puff of smoke. */
     breakdown() {
       for (let i = 0; i < 4; i++) {

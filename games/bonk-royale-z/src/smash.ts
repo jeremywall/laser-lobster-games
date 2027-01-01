@@ -45,6 +45,15 @@ export function thingOf(a: Arena, id: number): Thing {
   return { id, kind, index: id - start };
 }
 
+/** The middle of something, seen from above, whether it's still there or not. */
+export function middleOf(a: Arena, id: number): { x: number; z: number } {
+  const { kind, index } = thingOf(a, id);
+  const { boxes, trees } = builtOf(a);
+  if (kind !== 'box') return { tree: trees, bush: a.bushes, trashcan: a.trashcans, gnome: a.gnomes }[kind][index]!;
+  const b = boxes[index]!;
+  return { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
+}
+
 /** How many rockets something takes, or 0 if it never breaks. */
 export function rocketsFor(a: Arena, { kind, index }: Thing): number {
   const { boxes, trees } = builtOf(a);
