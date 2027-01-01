@@ -19,6 +19,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0), then every other
   way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
   See "Motion capture". Speeds, hits and timing are the same as before.
+- **Rockets mark the map** (issue #569, version 1.14.0): burnt marks that stay until the match is over, and flying bits. See "Scorch marks". They're only a look too.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -198,7 +199,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   | **Leans** with the slope, its whole foot on the ground | crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
   | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, and fountains, as their water's level |
   | Goes **along** the ground, with its posts upright | fences, hedges, and the low wall round a square map |
-  | Lies **draped** over the ground as it's drawn | roads and the paint on them, sidewalks, lawns, clearings, target circles, and the fireflies' glow |
+  | Lies **draped** over the ground as it's drawn | roads and the paint on them, sidewalks, lawns, clearings, target circles, the burnt marks rockets leave, and the fireflies' glow |
   | Stands **upright**, its foot down to the lowest ground round it | trees, palms, grass, and eggs |
 
 - **On a road, a sidewalk or a lawn** things stand on what's drawn there. Each is drawn a hair over the plain ground so it shows (`RAISE` in `arena.ts`: sidewalks 0.04, roads 0.02, lawns 0.005), and bare ground and sand 0.02
@@ -515,6 +516,21 @@ gun has is under "Ammo and reloading" below.
   same for its own prediction.
 - **Your own rockets** never hurt you.
 - **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
+
+### Scorch marks
+
+A rocket leaves a dark burnt mark where it goes off. It's only a look: the ground and everything solid stay as they were, there are no real craters, and bots take no notice.
+`stills/scorches.jpg` shows marks on slopes, walls, roofs and a rock, and bits flying, at Low and High.
+
+- **On the ground** it's painted to look like a shallow dip, about 4 across: a dark middle, a side in the sun and a side in the shade, a low broken rim of thrown-up dirt, and a ragged edge. It follows the slope.
+- **On anything else solid** it's a flat burst of soot about 3 across, or 2 round a tree's trunk or a log: walls, roofs, rocks, crates, parked cars, fences, hedges, benches and the lighthouse. It's cut off at the edge of a
+  wall, and at the ground.
+- **Where:** on whatever's nearest, if that's within 0.95 (`SCORCH_NEAR`). So a rocket that goes off in the air, or on someone's chest out in the open, leaves none, and one at their feet or beside a wall does.
+- **None** on the sea, the water in a fountain, vehicles you can drive, people or creatures. The pirates' cannonballs and the chickens' eggs leave none either, only rockets.
+- **Everyone sees the same marks** in the same places, and so does someone who rejoins. They stay until the match is over, and the next one starts clean.
+- **How many:** the newest 12 at Low, 30 at Medium and 60 at High. Past that the oldest fades out over 1.5 s.
+- **Flying bits** of what was hit fly out, fall, land and fade within 2 s: dirt and turf off grass, sand, stone off roads, rocks and office blocks, wood, leaves off hedges (and with the wood off trees), and bits of metal off parked cars. There are
+  10 a rocket at Low, 20 at Medium and 32 at High. Each browser throws its own.
 
 ### The bubble gun
 
@@ -2430,6 +2446,11 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a building stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
 | `world.ts` | `FOUNDATION` | a cabin's stones 0.62 by 0.3, a hut's boards 0.42 wide / 0.2 and 0.16 out past the walls |
 | `models.ts` | `MARKER_CELL` / `MARKER_LIFT` | a target circle's corners are 0.28 apart / it lies 0.06 clear of the ground |
+| `scorch.ts` | `SCORCH_NEAR` / `SCORCH_MOST` / `SCORCH_SIZE` | a rocket marks what's within 0.95 / the server keeps the newest 60 marks / how far one reaches from its middle: 2.1 on the ground, 1.6 on flat things, 1.1 round a trunk or a log |
+| `scorch.ts` | `LIFT` / `ROUGH` / `MADE_OF` | a mark is 0.03 over the ground as it's drawn / stones and roots up to 0.15 over it don't show through / what flies off each kind of thing, and how far what's drawn on it stands out |
+| `scorches.ts` | `SCORCHES_AT` / `SCORCH_FADE` / `SCORCH_FADING` | 12 marks at Low, 30 at Medium, 60 at High / the oldest fades over 1.5 s / at most 4 fading at once on top of those |
+| `scorches.ts` | `SCORCH_CELLS` / `SCORCH_PIXELS` / `NEARER` | 6 squares across at Low, 8 above, where a mark bends / each picture is 64 pixels at Low, 128 above / a mark's drawn 0.002 nearer for each unit it's off |
+| `scorches.ts` | `BITS_AT` / `BITS_MOST` / `BITS` / `BIT_LASTS` | 10, 20 and 32 bits a rocket / 128 at once / each kind's colors, shape, size and how fast it falls / 1.1–1.9 s |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
@@ -2769,6 +2790,8 @@ which is dropped last, to the top, which is dropped first:
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
   browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
   blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
+- **Scorch marks** (`scorch.ts`): `explode` asks `scorchOn` what's nearest to where a rocket went off, and adds a mark to `scorches`: an id, the spot, and a number for the side of the box, the tree or the ground it's on (`sideOf`). Every state
+  carries all of them, oldest first, so there's nothing more to send someone who rejoins. 60 are under 2 KB, next to about 5 KB for the rest of a state with 8 players. Nothing else on the server looks at them.
 - **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
   minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
   remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
@@ -3038,6 +3061,16 @@ which is dropped last, to the top, which is dropped first:
   drawn, and neither is the lawn under a road, apart from a little way in from each edge, so there's never a crack between two of them (`LAP`). Where two roads cross, one stops at the other. Each layer is also nudged toward you a step or
   two of what the depth buffer can tell apart (`NUDGE`), so nothing flickers through the layer over it however far off it is. Before, lawns flickered from the air. At Low a whole map is about 155,000 triangles more than when it was flat: 376,000 in the City
   and 671,000 in the Suburbs, against the Forest's 775,000. Most of that's the ground, and the rest is foundations.
+- **Scorch marks** are laid by `layScorch` (`scorch.ts`, plain math from the map and the state, so it's the same in every browser) and drawn by `createScorches` (`scorches.ts`).
+  - **Lying on things:** on the ground a mark is a sheet of 8 by 8 squares (6 by 6 at Low), every corner at the height the ground's drawn there, rough ground too (`World.lies`), and a bit more along a ridge so it never cuts through. On a wall or a roof
+    it's a flat square cut off at the surface's edges. Round trunks, logs and the lighthouse it bends, and on a rock it's on the rock as it's drawn (`World.rockOf`), not on the box that stops shots. It's only worked out when a mark's made, or the quality changes what's under it
+    (`World.painted`), which takes 0.2 to 0.4 ms (measured in Node, not on a phone).
+  - **No flicker, and nothing sticking through:** a shader puts each mark a little nearer to you, but only for what hides what (`stands`: 0.03 on the ground, up to 0.45 on a hut's thatch). So it goes over window frames and round logs as if it was painted on them, and it's still right on the wall, with
+    nothing to see from the side.
+  - **Pictures:** 4 dips and 4 burns on one sheet, painted in code (`scorchPicture`). The dips are all lit from where the sun is.
+  - **What it takes:** every mark is in one mesh, so they're 1 draw however many there are, and none while there aren't any. All of them on the ground, which takes the most, are 864 triangles at Low, 3,840 at Medium and 7,680 at High, and up to 4 more that are fading add 288, 512 and 512.
+    One on a wall is usually 2 to 8. The bits are 1 more draw while any are flying, of 20 triangles each. They cast no shadows.
+  - **Ready before the first rocket:** the mesh, its room for every mark, the pictures and the bits are made when the round opens, and both are drawn for 3 frames with nothing to see (`WARM_FRAMES`) when the map is built and whenever the quality changes, so the graphics card has made its shaders.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
@@ -3974,6 +4007,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   purpose, except to get out of the tsunami's way.
 - **Rises** in the City and the Suburbs have tests (`rises.test.ts`: how steep and how high, flat edges, nothing moved, what's drawn on top, walking, sliding, every vehicle's speed, the pigeon, the zoo, the gnomes, and bots finishing whole games) and were
   looked at as still frames in a headless browser, where the real client also ran about two minutes of a City round and one and a half of a Suburbs one with bots and events, but haven't been played. Whether they're too much or too little, and how the extra ground runs on a Chromebook or a phone, is untried.
+- **Scorch marks** (#569) have tests (`scorch.test.ts`: the thing that was hit, nothing floating, under the ground or over an edge, slopes and rough ground, rocks as they're drawn, the limits, the same for everyone and after a rejoin, and the pictures) and were looked at as still frames in a headless browser at
+  Low and High, on every kind of thing, where the real client also fired rockets in the Suburbs and rejoined without an error. Nobody has played with them, and they haven't been run on a slow device: whether the first rocket stutters, and how the marks look as you move, are untried. Known so far: grass tufts
+  stand up through a mark, marks are hard to make out on dark wood in the shade, and rocks and logs on a slope can have part of a mark hidden in the ground.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer

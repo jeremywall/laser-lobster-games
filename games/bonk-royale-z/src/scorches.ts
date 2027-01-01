@@ -10,8 +10,8 @@ import type { World } from './world.ts';
  * Draws what rockets do to the map: the burnt marks (see scorch.ts for where they go), and the bits that fly off.
  *
  * All the marks are one mesh with one material, so they're one draw however many there are, and the bits are one more
- * while any are flying. Nothing here is see-through to what's behind it: a mark is right on the surface it's on, and is drawn as if it was a little nearer to you
- * (`stands` in scorch.ts), over whatever stands out of the surface. So it never flickers, and there's nothing to see hanging off the wall from the side.
+ * while any are flying. A mark is right on the surface it's on, but what's nearer to you hides it as if it was a little nearer itself
+ * (`stands` in scorch.ts). So it goes over window frames and logs that stand out of a wall, never flickers, and never looks as if it floats.
  */
 
 // Change these to tune it.
@@ -193,7 +193,7 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = `attribute float nearer;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
-        // In the same place on the screen, and only as far as what hides what goes, a bit nearer.
+        // In the same place on the screen, but a bit nearer as far as what hides what goes.
         float away = length( mvPosition.xyz );
         vec4 near = projectionMatrix * vec4( mvPosition.xyz * max( 0.5, 1.0 - ( nearer + ${NEARER} * away ) / away ), 1.0 );
         gl_Position.z = near.z / near.w * gl_Position.w;
