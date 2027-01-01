@@ -675,24 +675,23 @@ const crate = (c: Clay): void => {
   });
 };
 
-/** A white garden fence, 10 long (z) and 1.25 high: pickets on a solid middle, so there's no gap to see or shoot through. */
-const fence = (c: Clay): void => {
+/** A white garden fence, `long` (z) and 1.25 high: pickets on a solid middle, so there's no gap to see or shoot through. `reach` is how far from its middle its last posts are. */
+const fenceOf = (long: number, posts: number, reach: number) => (c: Clay): void => {
   const white = coat(0xefe9dc, 0.7);
   const behind = coat(0xcfc8b8, 0.8);
   c.grain = WOOD * 0.35;
-  c.add(new THREE.BoxGeometry(0.12, 1.02, 10), behind, [0, 0.64, 0]);
-  for (const y of [0.38, 0.95]) for (const s of [-1, 1]) c.block(white, [s * 0.1, y, 0], [0.05, 0.11, 10], [0, 0, 0], 0.014);
-  const posts = 5;
+  c.add(new THREE.BoxGeometry(0.12, 1.02, long), behind, [0, 0.64, 0]);
+  for (const y of [0.38, 0.95]) for (const s of [-1, 1]) c.block(white, [s * 0.1, y, 0], [0.05, 0.11, long], [0, 0, 0], 0.014);
   for (let i = 0; i < posts; i++) {
-    const z = -4.9 + (i / (posts - 1)) * 9.8;
+    const z = -reach + (i / (posts - 1)) * reach * 2;
     c.block(white, [0, 0.6, z], [0.2, 1.2, 0.2], [0, 0, 0], 0.025);
     c.block(white, [0, 1.2, z], [0.27, 0.05, 0.27], [0, 0, 0], 0.015);
     c.add(new THREE.ConeGeometry(0.15, 0.08, 4).rotateY(Math.PI / 4), white, [0, 1.255, z]);
   }
-  const pickets = c.fine ? 44 : 30;
+  const pickets = Math.round((c.fine ? 4.4 : 3) * long);
   const wide = c.fine ? 0.17 : 0.27;
   for (let i = 0; i < pickets; i++) {
-    const z = -4.9 + ((i + 0.5) / pickets) * 9.8;
+    const z = -reach + ((i + 0.5) / pickets) * reach * 2;
     // Pointed at the top: a picket seen side on is a house shape.
     const y = 1.12;
     const shape = new THREE.Shape([[-wide / 2, 0.12], [wide / 2, 0.12], [wide / 2, y], [0, y + 0.12], [-wide / 2, y]].map(([a, b]) => new THREE.Vector2(a, b)));
@@ -702,6 +701,11 @@ const fence = (c: Clay): void => {
     c.add(g, white, [0, 0, z], [1, 1, 1], [0, Math.PI / 2, 0]);
   }
 };
+
+const fence = fenceOf(10, 5, 4.9);
+/** One piece of a fence that follows a slope. Its posts are right at its ends, where the next piece has one too. */
+export const FENCE_PIECE = 2.5;
+const fencePiece = fenceOf(FENCE_PIECE, 2, FENCE_PIECE / 2);
 
 /** A park bench, 3 by 0.8 and 0.6 high: slats on iron legs, over the dark block that says it's solid underneath. */
 const bench = (c: Clay): void => {
@@ -919,7 +923,7 @@ const car = (c: Clay): void => {
 // --- The list ---
 
 const MAKERS = {
-  crate, fence, bench, log, duck, trashcan, car,
+  crate, fence, fencePiece, bench, log, duck, trashcan, car,
   rock0: rock(0), rock1: rock(1), rock2: rock(2), rock3: rock(3), rock4: rock(4), rock5: rock(5),
   officeWindow, shopTile, copingStone, ledgeBlock, edgeStone, drainpipe, airCon,
   houseWalls, houseRoof, cabinWalls, cabinRoof, hutTrim, shedTrim, towerTrim, fountainTrim,

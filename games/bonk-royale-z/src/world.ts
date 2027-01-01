@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkFoot, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, raiseAt, raiseOf, raiseUnder, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
-import { CRATE_SIZE, PALM_SIZE, propFor, treeTurn, TREE_SIZE } from './disguise.ts';
+import { CRATE_SIZE, PALM_SIZE, propFor, STANDS_AS, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { stuffCode } from './cladding.ts';
 import type { Fineness } from './bumps.ts';
 import { bumpsAt } from './detail.ts';
-import { drawnAt, leaning } from './drape.ts';
+import { drawnAt, drawnRest, leaning, raiseFor } from './drape.ts';
 import type { Detail } from './detail.ts';
 import { face, surfaceMaterial } from './facing.ts';
 import { bushTop, BUSH_HEAP, hedgeTop, PINE_TIERS, ROUND_TOP } from './foliage.ts';
@@ -17,10 +17,11 @@ import { createFading, createGrove, fades } from './grove.ts';
 import type { Grove, Standing } from './grove.ts';
 import { createHillside } from './hillside.ts';
 import type { Hillside } from './hillside.ts';
-import type { Lean } from './lean.ts';
+import { runOn } from './lean.ts';
+import type { Lean, Run } from './lean.ts';
 import type { Material } from './materials.ts';
 import { has } from './quality.ts';
-import { mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
+import { FENCE_PIECE, mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
 import { clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
@@ -168,14 +169,28 @@ function seenThroughFog(material: THREE.MeshStandardMaterial): THREE.MeshStandar
   material.customProgramCacheKey = () => `${key}/hill`;
   return material;
 }
+/** Where a building's doorsteps are, for something under them on a slope: on its two sides along z, or on `front` alone, or under every shop all round. */
+interface Steps { at: 'doors' | 'front' | 'shops'; wide: number; out: number }
+interface Foundation {
+  color: number; gaps: number; out: number; stands: number; wide: number; high: number; piece: 'footStone' | 'footBoard';
+  /** A doorstep of its own, standing on the ground. */
+  step?: 'cabinStep' | 'hutStep';
+  /** Or the ones in its model, which a block of stone holds up. */
+  steps?: Steps;
+}
 /**
  * Change these to tune how foundations look: their color, how dark the gaps are, how far out past the walls they go, how
  * far each stone or board stands out from that, and how wide and high those are. A hut's boards go all the way down.
  */
-const FOUNDATION = {
+const FOUNDATION: Partial<Record<Box['look'], Foundation>> = {
   cabin: { color: 0x98938a, gaps: 0.45, out: 0.16, stands: 0.04, wide: 0.62, high: 0.3, piece: 'footStone', step: 'cabinStep' },
   hut: { color: 0xa67c50, gaps: 0.4, out: 0.13, stands: 0.03, wide: 0.42, high: 9, piece: 'footBoard', step: 'hutStep' },
-} as const;
+  building: { color: 0x9b978e, gaps: 0.5, out: 0.16, stands: 0.04, wide: 1.25, high: 0.5, piece: 'footStone', steps: { at: 'shops', wide: 1.3, out: 0.4 } },
+  house: { color: 0xa9a396, gaps: 0.5, out: 0.12, stands: 0.04, wide: 0.8, high: 0.32, piece: 'footStone', steps: { at: 'doors', wide: 1.7, out: 0.66 } },
+  shed: { color: 0x98938a, gaps: 0.45, out: 0.1, stands: 0.03, wide: 0.5, high: 0.25, piece: 'footStone' },
+  tower: { color: 0xa9a396, gaps: 0.5, out: 0.2, stands: 0.04, wide: 0.9, high: 0.45, piece: 'footStone', steps: { at: 'front', wide: 1.6, out: 0.62 } },
+  fountain: { color: 0xc9c2b4, gaps: 0.5, out: 0.1, stands: 0.03, wide: 0.8, high: 0.3, piece: 'footStone' },
+};
 /** How wide the gaps between them are. */
 const GAP = 0.03;
 const chunkOf = (x: number, z: number) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
@@ -224,6 +239,12 @@ function tipTo({ x, y, z, ax, up, az }: Lean): THREE.Matrix4 {
   return new THREE.Matrix4().set(ax[0], up[0], az[0], x, ax[1], up[1], az[1], y, ax[2], up[2], az[2], z, 0, 0, 0, 1)
     .multiply(new THREE.Matrix4().makeTranslation(-x, 0, -z));
 }
+/** Tips one step of something that follows the ground, `from` to `to` along it, up from flat ground: each end as high as its foot is there, and its posts still upright. */
+function slopeTo(alongX: boolean, from: number, to: number, low: number, high: number): THREE.Matrix4 {
+  const rise = (high - low) / (to - from);
+  const up = low - rise * from;
+  return alongX ? new THREE.Matrix4().set(1, 0, 0, 0, rise, 1, 0, up, 0, 0, 1, 0, 0, 0, 0, 1) : new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, rise, up, 0, 0, 1, 0, 0, 0, 0, 1);
+}
 /** The square (see squares.ts) whose high-poly things take the place of what's drawn while it's set, or -1 for what's always drawn. */
 let owner = -1;
 
@@ -236,8 +257,8 @@ class Faces {
     this.color.set(color).multiplyScalar(shade);
   }
 
-  /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats. */
-  quad(flat: number[][], u = 1, v = 1) {
+  /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats, or `uv` where each corner is on it. */
+  quad(flat: number[][], u = 1, v = 1, uv = [[0, 0], [u, 0], [u, v], [0, v]]) {
     const c = tip ? flat.map(([x, y, z]) => new THREE.Vector3(x, y, z).applyMatrix4(tip!).toArray()) : flat;
     const normal = new THREE.Vector3()
       .crossVectors(
@@ -245,7 +266,6 @@ class Faces {
         new THREE.Vector3(c[2]![0]! - c[0]![0]!, c[2]![1]! - c[0]![1]!, c[2]![2]! - c[0]![2]!),
       )
       .normalize();
-    const uv = [[0, 0], [u, 0], [u, v], [0, v]];
     // Each face goes in the chunk its middle is in.
     const key = chunkOf(c.reduce((sum, p) => sum + p[0]!, 0) / c.length, c.reduce((sum, p) => sum + p[2]!, 0) / c.length);
     let part = this.parts.get(key);
@@ -273,17 +293,27 @@ class Faces {
   }
 
   /**
-   * Flat ground marking laid over the hills: split into squares about `cell` across, each corner
-   * `y` above the ground there.
+   * Flat ground marking laid over the hills, everywhere `y` above the ground as it's drawn. It's cut out of the very
+   * triangles the ground's mesh is made of (see `GROUND_CELL`), so neither ever shows through the other.
    */
-  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, ground: (x: number, z: number) => number, cell = 2) {
-    const [nx, nz] = [Math.max(1, Math.ceil((x1 - x0) / cell)), Math.max(1, Math.ceil((z1 - z0) / cell))];
-    const [sx, sz] = [(x1 - x0) / nx, (z1 - z0) / nz];
-    const at = (x: number, z: number) => [x, ground(x, z) + y, z];
-    for (let i = 0; i < nx; i++) {
-      for (let k = 0; k < nz; k++) {
-        const [a, b, c0, c1] = [x0 + i * sx, x0 + (i + 1) * sx, z0 + k * sz, z0 + (k + 1) * sz];
-        this.quad([at(a, c1), at(b, c1), at(b, c0), at(a, c0)], sx / tile, sz / tile);
+  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, drawn: (x: number, z: number) => number) {
+    const cell = GROUND_CELL;
+    const first = (from: number) => Math.floor((from + HALF) / cell) * cell - HALF;
+    for (let a = first(x0); a < x1; a += cell) for (let c = first(z0); c < z1; c += cell) {
+      for (const triangle of [[[a, c], [a, c + cell], [a + cell, c]], [[a, c + cell], [a + cell, c + cell], [a + cell, c]]]) {
+        let spots = triangle;
+        for (const [k, edge, way] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]] as const) {
+          // What's left of it on this side of the edge.
+          spots = spots.flatMap((p, i) => {
+            const before = spots[(i + spots.length - 1) % spots.length]!;
+            const [now, was] = [(p[k]! - edge) * way, (before[k]! - edge) * way];
+            const cut = (now > 0) !== (was > 0) && now !== was ? [before.map((n, j) => n + ((p[j]! - n) * was) / (was - now))] : [];
+            return now > 0 ? [...cut, p] : cut;
+          });
+        }
+        const corners = spots.map(([x, z]) => [x!, drawn(x!, z!) + y, z!]);
+        const uv = spots.map(([x, z]) => [(x! - x0) / tile, (z1 - z!) / tile]);
+        for (let i = 2; i < corners.length; i++) this.quad([corners[0]!, corners[i - 1]!, corners[i]!], 1, 1, [uv[0]!, uv[i - 1]!, uv[i]!]);
       }
     }
   }
@@ -592,6 +622,14 @@ export interface World {
 /** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
 const FOG_HIGH = 300;
 
+/** How far apart the corners of a hilly square map's ground are. Roads and lawns are cut to match. */
+const GROUND_CELL = 2;
+/** How high the paint on a road is over it, and how far down the low wall round the map goes into the ground. */
+const PAINT_RAISE = 0.016;
+const EDGE_DEEP = 0.05;
+/** How long each of that wall's stones is. */
+const EDGE_STONE = 3;
+
 const STRIP_LOOKS = ['road', 'sidewalk', 'lawn', 'sand', 'path'] as const;
 
 /**
@@ -643,6 +681,8 @@ export function createWorld(arena: Arena, rung: number): World {
   /** The ground on a map with hills: the plain mesh, which is all there is at Low, and the one with fine detail on the big hills. */
   let plainGround: THREE.Mesh | null = null;
   let hillside: Hillside | null = null;
+  /** How high it's drawn, which between its corners isn't quite where it is. */
+  let drawnHeight = height;
   /** How far the plain mesh is above the real ground, in the folds its corners are too far apart to follow. */
   let plainOver = (_x: number, _z: number): number => 0;
   let makeHillside: (() => Hillside) | null = null;
@@ -654,7 +694,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const hilly = (geometry: THREE.BufferGeometry, surface: SurfaceName, base: number, repeat: number, wide: number) => {
     raised(geometry);
     const [position, normal] = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
-    const drawn = drawnAt(geometry);
+    const drawn = (drawnHeight = drawnAt(geometry));
     plainOver = (x, z) => Math.max(0, drawn(x, z) - height(x, z));
     const earth = new THREE.Color(HILL_LOOK.earth[arena.kind === 'forest' ? 'forest' : 'island']);
     const under = new THREE.Color(base);
@@ -769,22 +809,19 @@ export function createWorld(arena: Arena, rung: number): World {
     ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
-      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 210, 210).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
-    }
-    // A low wall around the edge, so it's clear where the map ends.
-    ground.paint.setColor(0xb8b2a6);
-    const e = HALF;
-    for (const [x0, x1, z0, z1] of [[-e - 1, e + 1, e, e + 1], [-e - 1, e + 1, -e - 1, -e], [e, e + 1, -e, e], [-e - 1, -e, -e, e]] as const) {
-      ground.paint.box(x0, x1, 0, 1.1, z0, z1);
+      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / GROUND_CELL, (HALF * 2) / GROUND_CELL).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
     }
   }
   const STRIPS = { road: 0x5a5d62, sidewalk: 0xbdb8ad, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0xa8946f };
-  const raise = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
   for (const s of arena.strips) {
     ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
-    if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + 0.05, s.z0, s.z1, tile[s.look], height);
-    else ground[s.look].top(s.x0, s.x1, raise[s.look], s.z0, s.z1, tile[s.look]);
+    mark(ground[s.look], s.x0, s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look]);
+  }
+  /** Lays a marking over the ground. */
+  function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0) {
+    if (arena.hills.length > 0) faces.draped(x0, x1, y, z0, z1, tile || 1, drawnHeight);
+    else faces.top(x0, x1, y, z0, z1, tile);
   }
   // Dashes down the middle of the roads.
   ground.paint.setColor(0xf2d24b);
@@ -793,10 +830,16 @@ export function createWorld(arena: Arena, rung: number): World {
     const alongX = s.x1 - s.x0 > s.z1 - s.z0;
     const mid = alongX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2;
     for (let at = -HALF; at < HALF; at += 6) {
-      if (alongX) ground.paint.top(at, at + 3, 0.03, mid - 0.12, mid + 0.12);
-      else ground.paint.top(mid - 0.12, mid + 0.12, 0.03, at, at + 3);
+      const y = raiseOf(arena, s) + PAINT_RAISE;
+      if (alongX) mark(ground.paint, at, at + 3, y, mid - 0.12, mid + 0.12);
+      else mark(ground.paint, mid - 0.12, mid + 0.12, y, at, at + 3);
     }
   }
+  /** The low wall around the edge, so it's clear where the map ends: its four sides, and how each follows the ground. */
+  const edges = arena.round ? [] : ([[-HALF - 1, HALF + 1, HALF, HALF + 1], [-HALF - 1, HALF + 1, -HALF - 1, -HALF], [HALF, HALF + 1, -HALF, HALF], [-HALF - 1, -HALF, -HALF, HALF]] as const)
+    .map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, run: arena.hills.length > 0 ? runOn(height, { x0, x1, z0, z1 }, 1.1) : null }));
+  ground.paint.setColor(0xb8b2a6);
+  for (const edge of edges) alongGround(edge, (x0, x1, z0, z1) => ground.paint.box(x0, x1, -EDGE_DEEP, 1.1, z0, z1));
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
     for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind]))) {
@@ -818,7 +861,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const stampColor = new THREE.Color();
   const stamps = new Map<string, Stamp>();
   /** Things that cast a shadow of their own: the ones that take a simple thing's place. */
-  const CASTS = /^(crate|fence|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard)$/;
+  const CASTS = /^(crate|fence|fencePiece|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard)$/;
   const stampOf = (name: Prop3D): Stamp => {
     let stamp = stamps.get(name);
     if (!stamp) {
@@ -844,13 +887,13 @@ export function createWorld(arena: Arena, rung: number): World {
     draw();
     owner = -1;
   }
-  if (!arena.round) {
-    for (let i = 0; i < HALF * 2 / 3; i++) {
-      const at = -HALF + 1.5 + i * 3;
-      for (const s of [-1, 1]) {
-        put('edgeStone', at, 0, s * (HALF + 0.5));
-        put('edgeStone', s * (HALF + 0.5), 0, at, Math.PI / 2);
-      }
+  for (const { x0, x1, z0, z1, run } of edges) {
+    const alongX = x1 - x0 > z1 - z0;
+    for (let at = -HALF; at < HALF; at += EDGE_STONE) {
+      const [x, z] = alongX ? [at + EDGE_STONE / 2, (z0 + z1) / 2] : [(x0 + x1) / 2, at + EDGE_STONE / 2];
+      const [dx, dz] = alongX ? [EDGE_STONE / 2, 0.5] : [0.5, EDGE_STONE / 2];
+      const stone = { x0: x - dx, x1: x + dx, z0: z - dz, z1: z + dz };
+      alongGround({ ...stone, run: run && runOn(height, stone, 1.1, EDGE_STONE) }, () => put('edgeStone', x, raiseUnder(arena, stone.x0, stone.x1, stone.z0, stone.z1)[0], z, alongX ? 0 : Math.PI / 2));
     }
   }
 
@@ -870,8 +913,8 @@ export function createWorld(arena: Arena, rung: number): World {
   const logs: THREE.BufferGeometry[] = [];
   const smooth: THREE.BufferGeometry[] = [];
   const tires: THREE.BufferGeometry[] = [];
-  /** Where each hedge is, and its shade: they're dressed in leaves along with the trees. */
-  const hedgeSpots: [x: number, z: number, shade: number][] = [];
+  /** Where each hedge is (or each piece of one on a slope), how long it is, and its shade: they're dressed in leaves along with the trees. */
+  const hedgeSpots: { at: THREE.Matrix4; square: number; long: number; shade: number }[] = [];
   const c = new THREE.Color();
   const shaded = (geometry: THREE.BufferGeometry, color: number, vary = 0) => {
     const count = geometry.getAttribute('position').count;
@@ -887,18 +930,32 @@ export function createWorld(arena: Arena, rung: number): World {
   };
 
   for (const b of arena.boxes) {
-    // On a hill, it's drawn as if on flat ground, then lifted to where it stands, and tipped if it leans.
-    const y = b.y ?? 0;
+    // It's drawn as if on flat ground, then lifted to where it stands on the ground as it's drawn, and tipped if it leans. What follows the ground is tipped a step at a time (`alongGround`).
+    const raise = raiseUnder(arena, b.x0, b.x1, b.z0, b.z1)[0];
+    const y = b.run ? raise : (b.y ?? 0) + raise;
     const lists = [rocks, logs, smooth, tires];
     const before = lists.map((list) => list.length);
-    if (b.lean) tip = tipTo(b.lean);
+    if (b.lean) tip = tipTo({ ...b.lean, y });
     else lift = y;
-    drawBox(y ? { ...b, h: b.h - y } : b);
+    drawBox({ ...b, h: b.run ? b.run.tall : b.h - (b.y ?? 0) });
     const tipped = tip;
     lift = 0;
     tip = null;
     if (tipped) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.applyMatrix4(tipped)));
     else if (y) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.translate(0, y, 0)));
+  }
+  /** Draws something long: all at once on level ground, and otherwise each step of it on its own, tipped to follow the ground. */
+  function alongGround({ x0, x1, z0, z1, run }: { x0: number; x1: number; z0: number; z1: number; run?: Run | null }, draw: (x0: number, x1: number, z0: number, z1: number) => void) {
+    if (!run) return draw(x0, x1, z0, z1);
+    const n = run.feet.length - 1;
+    const [start, each] = run.alongX ? [x0, (x1 - x0) / n] : [z0, (z1 - z0) / n];
+    for (let i = 0; i < n; i++) {
+      const [from, to] = [start + each * i, start + each * (i + 1)];
+      tip = slopeTo(run.alongX, from, to, run.feet[i]!, run.feet[i + 1]!);
+      if (run.alongX) draw(from, to, z0, z1);
+      else draw(x0, x1, from, to);
+      tip = null;
+    }
   }
   function drawBox(b: Box) {
     const { x0, x1, z0, z1, h } = b;
@@ -926,6 +983,7 @@ export function createWorld(arena: Arena, rung: number): World {
           put('airCon', mx, h, mz);
           if (b.tint % 2 === 0) duck(mx, h + 1.6, mz, 1.4, b.tint);
         }
+        drawFoundation(b);
         if (squares) dressBuilding(b);
         break;
       }
@@ -943,6 +1001,7 @@ export function createWorld(arena: Arena, rung: number): World {
         plain.box(x1 - 2.5, x1 - 1.5, wallTop, wallTop + 2.6, mz - 0.5, mz + 0.5);
         plain.setColor(0x4a4a4a);
         plain.top(x1 - 2.4, x1 - 1.6, wallTop + 2.61, mz - 0.4, mz + 0.4);
+        drawFoundation(b);
         put('houseWalls', mx, 0, mz);
         // Its ridge runs the way `Faces.roof` draws it.
         const over = ROOFS.house!.overhang;
@@ -989,6 +1048,7 @@ export function createWorld(arena: Arena, rung: number): World {
         wood.sides(x0, x1, 0, h, z0, z1, 2);
         plain.setColor(0x5a5f66);
         plain.box(x0 - 0.2, x1 + 0.2, h, h + 0.15, z0 - 0.2, z1 + 0.2);
+        drawFoundation(b);
         put('shedTrim', mx, 0, mz);
         break;
       case 'crate':
@@ -1002,17 +1062,26 @@ export function createWorld(arena: Arena, rung: number): World {
         break;
       case 'fence':
         plain.setColor(0xefe9dc);
-        standIn(mx, mz, () => plain.box(x0, x1, 0.15, h, z0, z1));
-        put('fence', mx, 0, mz);
+        alongGround(b, (px0, px1, pz0, pz1) => {
+          const [px, pz] = [(px0 + px1) / 2, (pz0 + pz1) / 2];
+          standIn(px, pz, () => plain.box(px0, px1, 0.15, h, pz0, pz1));
+          if (b.run) put('fencePiece', px, 0, pz, alongX ? Math.PI / 2 : 0, 0xffffff, 1, [1, 1, (pz1 - pz0 > px1 - px0 ? pz1 - pz0 : px1 - px0) / FENCE_PIECE]);
+          else put('fence', px, 0, pz, alongX ? Math.PI / 2 : 0);
+        });
         break;
       case 'hedge': {
         const shade = 0.9 + random() * 0.2;
         hedges.setColor(0x3f7d3a, shade);
-        standIn(mx, mz, () => {
-          hedges.sides(x0, x1, 0, h, z0, z1, 1.5);
-          hedges.top(x0, x1, h, z0, z1, 1.5);
+        alongGround(b, (px0, px1, pz0, pz1) => {
+          const [px, pz] = [(px0 + px1) / 2, (pz0 + pz1) / 2];
+          standIn(px, pz, () => {
+            hedges.sides(px0, px1, 0, h, pz0, pz1, 1.5);
+            hedges.top(px0, px1, h, pz0, pz1, 1.5);
+          });
+          const at = new THREE.Matrix4().makeRotationY(alongX ? 0 : Math.PI / 2).setPosition(px, lift, pz);
+          if (tip) at.premultiply(tip);
+          hedgeSpots.push({ at, square: squareOf(px, pz), long: alongX ? px1 - px0 : pz1 - pz0, shade });
         });
-        hedgeSpots.push([mx, mz, shade]);
         break;
       }
       case 'fountain':
@@ -1021,6 +1090,7 @@ export function createWorld(arena: Arena, rung: number): World {
         glass.setColor(0x4fb3d9);
         glass.top(x0 + 0.4, x1 - 0.4, h + 0.02, z0 + 0.4, z1 - 0.4);
         duck(mx, h + 0.05, mz, 0.9, b.tint);
+        drawFoundation(b);
         put('fountainTrim', mx, 0, mz);
         break;
       case 'bench':
@@ -1044,6 +1114,7 @@ export function createWorld(arena: Arena, rung: number): World {
         lamps.setColor(0xfff3a0);
         lamps.sides(mx - radius * 0.5, mx + radius * 0.5, h, h + 1.6, mz - radius * 0.5, mz + radius * 0.5);
         smooth.push(shaded(unindexed(new THREE.ConeGeometry(radius * 0.8, 1.4, 16).translate(mx, h + 2.3, mz)), 0xd8312a));
+        drawFoundation(b);
         put('towerTrim', mx, 0, mz);
         break;
       }
@@ -1073,22 +1144,38 @@ export function createWorld(arena: Arena, rung: number): World {
   }
 
   /**
-   * What a hut or a cabin stands on: courses of stone under a cabin and boards under a hut, down to a bit under
-   * the ground all the way round (see `Box`), and a step on the ground at each door. On flat ground there's only the step.
+   * What a building stands on: courses of stone, or boards under a hut, down to a bit under
+   * the ground all the way round (see `Box`), and something under its doorsteps. On flat ground there's only a hut's or a cabin's step.
    */
   function drawFoundation(b: Box) {
     const { x0, x1, z0, z1 } = b;
     const mx = (x0 + x1) / 2;
-    const look = b.look === 'cabin' ? FOUNDATION.cabin : FOUNDATION.hut;
+    const look = FOUNDATION[b.look]!;
     /** The ground from up here, where the walls start. */
-    const under = (x: number, z: number) => height(x, z) - lift;
-    for (const s of [-1, 1]) {
+    const under = (x: number, z: number) => height(x, z) + raiseAt(arena, x, z) - lift;
+    if (look.step) for (const s of [-1, 1]) {
       const [out, wide] = [s > 0 ? z1 + 0.5 : z0 - 0.5, 0.8];
       put(look.step, mx, Math.min(0, Math.max(under(mx - wide, out), under(mx, out), under(mx + wide, out))), s > 0 ? z1 : z0, s > 0 ? 0 : Math.PI);
     }
     if (b.foot === undefined) return;
     const [w0, w1, d0, d1] = [x0 - look.out, x1 + look.out, z0 - look.out, z1 + look.out];
-    const faces = b.look === 'cabin' ? plain : wood;
+    const faces = look.piece === 'footStone' ? plain : wood;
+    /** Stone under the steps at its doors, wherever the ground's lower than they are. */
+    const holdUp = ({ at, wide, out }: Steps) => {
+      for (const [cx, cz, long, yaw] of sidesOf(b)) {
+        if (at !== 'shops' && (Math.abs(Math.cos(yaw)) < 0.5 || (at === 'front' && yaw !== 0))) continue;
+        const doors = at === 'shops' ? shopsAlong(long) : 1;
+        const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+        for (let i = 0; i < doors; i++) {
+          const along = ((i + 0.5) / doors - 0.5) * long;
+          const spot = (u: number, far: number) => [cx + u * cos + far * sin, cz - u * sin + far * cos] as const;
+          const low = Math.min(...[-wide / 2, 0, wide / 2].flatMap((u) => [0, out / 2, out].map((far) => under(...spot(along + u, far))))) - FOOT_DEEP;
+          const [x, z] = spot(along, out);
+          if (low < 0) put('footStone', x, low / 2, z, yaw, look.color, 1, [wide, -low, out / 0.14]);
+        }
+      }
+    };
+    if (look.steps) holdUp(look.steps);
     const tile = 2;
     let n = b.tint;
     faces.setColor(look.color, look.gaps);
@@ -1127,21 +1214,30 @@ export function createWorld(arena: Arena, rung: number): World {
     }
   }
 
+  /** The sides of a building: the middle of each, how long it is, and which way it faces. */
+  function sidesOf({ x0, x1, z0, z1 }: Box) {
+    return [
+      [(x0 + x1) / 2, z1, x1 - x0, 0], [(x0 + x1) / 2, z0, x1 - x0, Math.PI], [x1, (z0 + z1) / 2, z1 - z0, Math.PI / 2], [x0, (z0 + z1) / 2, z1 - z0, -Math.PI / 2],
+    ] as const;
+  }
+  /** How many shops there are along a wall: they're painted on tiles about 7 across. */
+  function shopsAlong(long: number) {
+    return Math.max(1, Math.round(long / 7));
+  }
+
   /** An office block's high-poly trim: a frame on every painted window, shop fronts, drainpipes, and stones along its ledge and roof. */
   function dressBuilding(b: Box) {
-    const { x0, x1, z0, z1, h } = b;
+    const { h } = b;
     const wall = pick(BUILDING, b.tint);
     const rows = Math.max(1, Math.round((h - 3.5) / 7));
     const high = (h - 3.5) / rows;
-    for (const [cx, cz, long, yaw] of [
-      [(x0 + x1) / 2, z1, x1 - x0, 0], [(x0 + x1) / 2, z0, x1 - x0, Math.PI], [x1, (z0 + z1) / 2, z1 - z0, Math.PI / 2], [x0, (z0 + z1) / 2, z1 - z0, -Math.PI / 2],
-    ] as const) {
+    for (const [cx, cz, long, yaw] of sidesOf(b)) {
       const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
       /** Along the wall from its middle, and out from it. */
       const on = (name: Prop3D, along: number, y: number, out: number, dye: number, shade: number, size?: Vec) =>
         put(name, cx + along * cos + out * sin, y, cz - along * sin + out * cos, yaw, dye, shade, size);
       // The windows are painted two by two on tiles about 7 across (see `Faces.sides` and `officeWall`).
-      const tiles = Math.max(1, Math.round(long / 7));
+      const tiles = shopsAlong(long);
       const wide = long / tiles;
       for (let i = 0; i < tiles; i++) {
         const left = -long / 2 + i * wide;
@@ -1335,7 +1431,7 @@ export function createWorld(arena: Arena, rung: number): World {
       const these = list.map((t, k): Standing => {
         const i = n++;
         // On a slope, the trunk goes down to the lowest ground round it, so it never floats.
-        const foot = trunkFoot(arena, t.x, t.z, trunkRadius(t));
+        const foot = drawnRest(arena, 'tree', t.x, t.z, 0, trunkRadius(t)).y;
         spot.position.set(t.x, foot, t.z);
         spot.rotation.set(0, treeTurn(t.x, t.z), 0);
         spot.scale.setScalar(t.size);
@@ -1447,7 +1543,12 @@ export function createWorld(arena: Arena, rung: number): World {
   });
   if (squares && hedgeSpots.length > 0) {
     const hedge = grown((fine) => hedgeTop([4, 1.2, 1], fine), leafySurface);
-    for (const [x, z, shade] of hedgeSpots) squares.stand('hedge', hedge, spot.matrix.makeTranslation(x, 0, z), color.set(0x3f7d3a).multiplyScalar(shade));
+    const pieces = new Map<number, Stamp>();
+    for (const { at, square, long, shade } of hedgeSpots) {
+      let stamp = long === 4 ? hedge : pieces.get(long);
+      if (!stamp) pieces.set(long, (stamp = grown((fine) => hedgeTop([long, 1.2, 1], fine), leafySurface)));
+      squares.stand(long === 4 ? 'hedge' : `hedge ${long}`, stamp, at, color.set(0x3f7d3a).multiplyScalar(shade), square);
+    }
   }
 
   /** Copies of one piece, all with its look: `most` of them at once. */
@@ -1457,9 +1558,11 @@ export function createWorld(arena: Arena, rung: number): World {
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }
-  /** Puts `spot` where something this big stands. */
-  function placeAt({ x, y, z, yaw, up }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw' | 'up'>, size: number) {
-    spot.position.set(x, y, z);
+  type Place = Pick<Prop, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'up'>;
+  /** Puts `spot` where something this big stands, on the ground as it's drawn unless it's up on something. */
+  function placeAt({ kind, x, y, z, yaw, up }: Place, size: number) {
+    const [item, foot] = STANDS_AS[kind];
+    spot.position.set(x, y + (y - height(x, z) < 0.1 ? raiseFor(arena, item, x, z, yaw, foot) : 0), z);
     spot.rotation.set(0, yaw, 0);
     if (up) spot.quaternion.premultiply(leaning(up));
     spot.scale.setScalar(size);
@@ -1470,7 +1573,7 @@ export function createWorld(arena: Arena, rung: number): World {
     return color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100);
   }
   /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
-  function stand(mesh: THREE.InstancedMesh, i: number, at: Pick<Prop, 'x' | 'y' | 'z' | 'yaw' | 'up'>, size: number, tints?: number[], shade = 1) {
+  function stand(mesh: THREE.InstancedMesh, i: number, at: Place, size: number, tints?: number[], shade = 1) {
     placeAt(at, size);
     mesh.setMatrixAt(i, spot.matrix);
     if (tints) mesh.setColorAt(i, tinge(at, tints));
@@ -1556,7 +1659,7 @@ export function createWorld(arena: Arena, rung: number): World {
     tuftsOnRough = onRough;
     for (const { mesh, spots } of tuftChunks) {
       // How high it stands is the 14th number of each one's place.
-      spots.forEach(([x, z], i) => { mesh.instanceMatrix.array[i * 16 + 13] = height(x, z) + (onRough ? hillside!.bumpNear(x, z) : 0); });
+      spots.forEach(([x, z], i) => { mesh.instanceMatrix.array[i * 16 + 13] = height(x, z) + raiseAt(arena, x, z) + (onRough ? hillside!.bumpNear(x, z) : 0); });
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
@@ -1596,7 +1699,7 @@ export function createWorld(arena: Arena, rung: number): World {
       for (const group of byChunk(spots, (p) => p)) {
         const tufts = new THREE.InstancedMesh(blades, tuftMaterial, group.length);
         group.forEach(([x, z], i) => {
-          spot.position.set(x, height(x, z), z);
+          spot.position.set(x, height(x, z) + raiseAt(arena, x, z), z);
           spot.rotation.set(0, random() * Math.PI, 0);
           spot.scale.setScalar(0.5 + random() * 0.6);
           spot.updateMatrix();
@@ -1775,7 +1878,7 @@ export function createWorld(arena: Arena, rung: number): World {
       grove.setProps(trees.map((p): Standing => {
         const { size, pieces } = costumes.get(p.kind)!;
         placeAt(p, size);
-        return { kind: p.kind === 'tree' ? 'pine' : 'palm', x: p.x, y: p.y, z: p.z, size, matrix: spot.matrix.clone(), color: tinge(p, pieces[1]!.tints!).clone() };
+        return { kind: p.kind === 'tree' ? 'pine' : 'palm', x: p.x, y: spot.position.y, z: p.z, size, matrix: spot.matrix.clone(), color: tinge(p, pieces[1]!.tints!).clone() };
       }));
     },
     bump: (x, z) => hillside?.bump(x, z) ?? 0,

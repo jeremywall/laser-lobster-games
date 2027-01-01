@@ -190,6 +190,22 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
+- **One rule for everything on the ground** (`ground.ts`), on all four maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
+  through it, so a new map, or hills on a map that had none, need nothing more. The City and the Suburbs have no hills yet, but the rule is ready for them: it's tested with made-up ones.
+
+  | How it stands | What does |
+  | --- | --- |
+  | **Leans** with the slope, its whole foot on the ground | crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
+  | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, and fountains, as their water's level |
+  | Goes **along** the ground, with its posts upright | fences, hedges, and the low wall round a square map |
+  | Lies **draped** over the ground as it's drawn | roads and the paint on them, sidewalks, lawns, clearings, target circles, and the fireflies' glow |
+  | Stands **upright**, its foot down to the lowest ground round it | trees, palms, grass, and eggs |
+
+- **On a road, a sidewalk or a lawn** things stand on what's drawn there. Each is drawn a hair over the plain ground so it shows (`RAISE` in `arena.ts`: sidewalks 0.04, roads 0.02, lawns 0.005), and bare ground and sand 0.02
+  under it. Since 1.12.3 whatever's on them is drawn that much higher or lower too, people and vehicles included, and something across a curb stands on the lower side. Before, things sank up to 0.04 into a sidewalk and floated 0.02 over sand, and
+  a ring in one of the Forest's clearings was under the grass. Only the drawing moves: what's solid is where it was.
+- **Fences and hedges** on a slope follow it in steps of at most 2.5, each sloping from one to the next with its pickets upright. They go down to the lowest ground across them, and further where it dips between two steps, so there's never a gap.
+  What's solid is the same shape (`Box.run`), to shots, for cover, and to hop over or walk along.
 - **Things lie along the slope** (`lean.ts`): a crate, a log or a rock leans as the ground under it does on the whole, along its length and across it, so its whole foot is on the
   ground and no side is buried deeper than the other. Where the ground bends under it, it sinks in just far enough that no part of its foot is off the ground, and a little
   more on a crest, which the ground's mesh cuts the top off at Low. That's mostly under 0.07. On the 8 seeds of each map tried, about 1 in 20 is more than 0.15 deep somewhere, and the most is about 0.5, on a sharp crest.
@@ -198,12 +214,13 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   A rock is a round stone and what's solid of it is still a box, as on flat ground. Loot boxes, bounce pads, bushes, trash cans, magic mushrooms and the pirates' chest lean too, and so do the rings under pickups and anything
   dropped, which also lie along a leaning top or a roof. Beams of light still go straight up. Trees stay upright, with their trunks down to the lowest ground round them. Everything's in the same place as before 1.12.2, and on
   flat ground nothing changed. `stills/slopes.jpg` shows a crate, a log, a rock and a loot box before and after, at Low and High.
-- **Foundations:** a hut or a cabin on a slope stands level on a foundation, of stone blocks under a cabin and upright boards
-  under a hut (`FOUNDATION` in `world.ts`). Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
+- **Foundations:** a building on a slope stands level on a foundation, of upright boards under a hut and stone blocks under anything else (`FOUNDATION` in `world.ts`).
+  That was huts and cabins until 1.12.3, and now it's the lighthouse too, and anything in the City and the Suburbs once they have slopes. Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
   their doors are never buried, and the foundation goes 0.3 down into the ground all the way round (`FOOT_DEEP`), so there's never a gap under it. The walls, the roof and
   anyone on it are that much higher up than before 1.12.1: by about 1 at most on the 8 seeds of each map tried. The foundation is as solid as the walls (`Box.foot`), to shots and to people. On flat ground there
   isn't one, and about three in four huts and cabins are on flat ground. At Medium and High the doorstep stands on the ground, so on the downhill side it's below the door. Nobody goes in, so
-  there are no steps up. `stills/ground.jpg` shows a hut and a cabin before and after, and a target circle.
+  there are no steps up. The steps that are part of a house, a shop or the lighthouse stay at the door, with a block of stone under them down to the ground. `stills/ground.jpg` shows a hut and a cabin before and after, and a target circle. `stills/standing.jpg`
+  shows things on all four maps before and after 1.12.3, and the City and the Suburbs on made-up hills.
 - **Target circles** (a cannonball's, a tentacle's slam's and an egg's) lie along the ground, over every fold of it. See "The pirate ship".
 - **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
@@ -537,7 +554,7 @@ Something to find that turns you into a thing from the map, that looks just like
   pull toward it, and a shot that hits it sparks like a shot at a wall; only the hit marker and the damage say otherwise. The puff can be heard within 20 units (`DISGUISE_EARSHOT`).
 - **The hit area is the thing's,** not yours (`bitsOf`): a gnome and a trash can are small, a crate is a square block, and a tree is its trunk and its branches, so it's easy to hit.
   Rocket blasts are measured to the nearest bit of it.
-- **It stands like the real ones** (`propFor`): crates square to the map, and trees turned the way a tree there would be. On a slope a crate, a bush or a trash can leans exactly as a real one there would, for shots as well as to look at,
+- **It stands like the real ones** (`propFor`): crates square to the map, and trees turned the way a tree there would be. On a slope a crate, a bush, a trash can or a gnome leans exactly as a real one there would, for shots as well as to look at,
   and a tree goes down to the lowest ground under it. Up on a roof or a leaning rock, they lean with that.
 - **Your own view** goes to 3rd person, further out than usual, even if you play in 1st: right behind something small, and up over the top of a tree, so the others round it aren't in the way
   (`DISGUISE_LOOKS`). The sniper's scope is off. The crosshair still shows where your shot will go.
@@ -1472,7 +1489,7 @@ game as the sasquatch and any of the any-map surprises.
     the Forest from its seed (`FIREFLY_CLUSTERS`, `FIREFLIES_EACH`), 0.5–3 up, each blinking on
     its own and wandering a couple of units round its cluster. They're soft yellow-green points
     and fade out between 60 and 110 units away (`FIREFLY_FADE`). Under each cluster a soft
-    yellow-green glow lies on the ground, tilted to the hill, out to 70 units from you
+    yellow-green glow lies on the ground, over every fold of it, out to 70 units from you
     (`POOL_RANGE`). None of it is a real light. **At Low** the glow on the ground is left out;
     the fireflies and the night stay.
   - **People** get a faint glow round them, a soft sprite in a pale tint of their color:
@@ -2382,9 +2399,13 @@ which is dropped last, to the top, which is dropped first:
 | `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
 | `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
-| `arena.ts` | `LEANS` / `LEDGE` | crates, rocks and logs lean / you step up 0.3 by yourself, which is more than any leaning top rises in a step |
+| `arena.ts` | `LEDGE` | you step up 0.3 by yourself, which is more than any leaning top rises in a step |
+| `arena.ts` | `RAISE` / `BARE` / `CROSSING` | drawn over the plain ground: lawns 0.005, sand and paths 0.01, roads 0.02, sidewalks 0.04 / which is itself 0.02 under 0 where it's flat, sand on the beach too / where two roads cross, one is 0.004 higher |
+| `ground.ts` | `STANDS` | how each kind of thing stands, how big its foot is, and how much higher one side of its ground can be: 2.5 for office buildings, 1.5 for houses, 0.8 for fountains, 3 for fences, 1.2 for hedges, and `BOX_TILT` for the rest |
+| `lean.ts` | `RUN_STEP` | a fence or a hedge follows the ground in steps of at most 2.5 |
+| `world.ts` | `GROUND_CELL` / `PAINT_RAISE` / `EDGE_DEEP` | a hilly square map's ground has corners every 2 units / paint is 0.016 over its road / the low wall round the map goes 0.05 into the ground |
 | `lean.ts` | `LOOK` / `PRESSED` / `MESH` | the ground's looked at every 0.3 under something / everything leaning is pressed 0.02 into it / and as deep as a crest 1.1 out either way could be cut off |
-| `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a hut or cabin stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
+| `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a building stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
 | `world.ts` | `FOUNDATION` | a cabin's stones 0.62 by 0.3, a hut's boards 0.42 wide / 0.2 and 0.16 out past the walls |
 | `models.ts` | `MARKER_CELL` / `MARKER_LIFT` | a target circle's corners are 0.28 apart / it lies 0.06 clear of the ground |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
@@ -2509,7 +2530,7 @@ which is dropped last, to the top, which is dropped first:
 | `models.ts` | `MUSHROOM_COLORS` | red, purple, blue, orange, green, yellow |
 | `night.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_EACH` / `FIREFLY_SPREAD` / `FIREFLY_HEIGHT` | 90 / 9 / 3.5 / 0.5–3 up |
 | `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` | 0.7 / 60–110 away / yellow-green |
-| `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` | 8 across / 0.28 / out to 70 |
+| `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` / `POOL_LIFT` / `POOL_CELL` | 8 across / 0.28 / out to 70 / 0.06 over the ground / corners 1 apart |
 | `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
 | `world.ts` | `NIGHT` | the night's colors, fog (22–135), moonlight and sky light |
 | `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
@@ -2684,6 +2705,12 @@ which is dropped last, to the top, which is dropped first:
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
   standing, bumping and shots as before.
+- **Standing on the ground** (`ground.ts`): `GroundItem` names every kind of thing that touches the ground, and `STANDS` has to have each, or it doesn't typecheck. `box` in `arena.ts` stands what's solid by it, and
+  `standAt` the rest. In the browser `standOn` and `drawnRest` (`drape.ts`) add how high the surface is drawn there (`raiseAt` and `raiseUnder` in `arena.ts`), and `bumpUnder` (`client.ts`) does for people, creatures and vehicles.
+  **To add something that touches the ground,** name it in `GroundItem`, say in `STANDS` how it stands, and put it down with one of those. `test/ground.test.ts` goes over every kind, on every map and with made-up hills under the City
+  and the Suburbs (`buildArena`'s `land`). It fails for a list in `Arena` or a field in `State` that nobody has said is or isn't on the ground, for a kind that never gets checked on a slope, and for code that puts something at height 0.
+- **Following the ground** (`lean.ts`): `runOn` works out how high a fence's foot is at each step. A box that follows the ground has `run`: those heights and how tall it is. `y` is then the lowest of them, and `h` as high as its top gets.
+  `floorAt`, `roofBelow` and `pushOut` use `runFoot`, and `rayHit` uses `runHit`. `alongGround` in `world.ts` draws each step tipped with upright posts. High-poly fences are made of 2.5-unit pieces there (`fencePiece`).
 - **Leaning things** (`lean.ts`): `restOn` fits a plane to the ground under a foot and lowers it until no part of the foot is off the ground, and `restAt` (`arena.ts`) does
   that on a map. A box that leans has `lean`: the middle of its foot, its size and which way its sides point. `y` is then the middle of its foot and `h` is that plus how tall it is, and
   its `x0` to `z1` are still where it would be standing level, so finding room for things goes as it always did and maps come out the same.
@@ -2978,9 +3005,10 @@ which is dropped last, to the top, which is dropped first:
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
-- **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
+- **Hills:** on the Forest the map is a grid of 2-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
-  The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
+  Roads, lawns and clearings on hills are cut out of the same triangles the ground's mesh is made of (`draped` in `world.ts`), so they're the same distance over it everywhere and
+  neither shows through the other. There's no rough ground under them (`CLEAR` in `bumps.ts`). Boxes are drawn as if on
   flat ground and then lifted to where they stand, or tipped if they lean (`tip` in `world.ts`), and tree trunks go down to the lowest ground
   round them so none float. `standLoot`, `standPad`, `standOn` and `layRing` (`drape.ts`) do the same for what isn't part of the map's own meshes, and raise
   rings clear of the ground as it's drawn.
@@ -3022,7 +3050,7 @@ which is dropped last, to the top, which is dropped first:
   moon are made the first time dusk comes, and the sun, the sky light, the fog, the clouds and the
   reflections fade every frame from how dark it is. The fireflies are one cloud of 810 points,
   made with the Forest, drawn by a small shader that moves and blinks them on the graphics card;
-  the glows on the ground are one instanced mesh of 90 squares, faded by distance; each person's
+  the glows on the ground are one mesh of 90 squares, each laid over the ground in 1-unit cells like a target circle and faded by distance; each person's
   glow is one sprite. No real lights are added, so nothing changes the shaders mid-fight.
 - **The giant pigeon** (`createPigeon` in `models.ts`) is, at Low, about 27 simple shapes in shared
   materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
@@ -3911,7 +3939,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
   ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
   drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations,
-  target circles that follow the ground (1.12.1) or things that lean with it (1.12.2). Leaning has tests (`lean.test.ts`: no gaps and no side deeper, shots, standing, walking into things, bots and a kart
+  target circles that follow the ground (1.12.1), things that lean with it (1.12.2) or the one rule for everything on it (1.12.3), which has tests (`ground.test.ts`) and was
+  looked at as still frames on all four maps and on made-up hills in the City and the Suburbs, where the real client also ran two minutes of a round on each with bots and events without an error. Leaning has tests (`lean.test.ts`: no gaps and no side deeper, shots, standing, walking into things, bots and a kart
   getting past them, disguises, rings and mushrooms, over 8 seeds of each map), and was looked at as still frames in a headless browser, where the real client also ran the start of a Forest and an Island round with bots and every event without an error. What's solid of a rock is a box and what's drawn is a round stone, often turned another way, so on a slope as on the flat
   the two can be well over 0.1 apart. How
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at

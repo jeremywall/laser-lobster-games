@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, FOUNDED, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, MAP_KINDS, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
+  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, MAP_KINDS, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
 } from '../src/arena.ts';
 import type { Arena, Hill } from '../src/arena.ts';
 import { shoulderOffset } from '../src/camera.ts';
+import { STANDS } from '../src/ground.ts';
 import { UFO_HEIGHT } from '../src/invasion.ts';
 import { aimSlam, KRAKEN_OUT, KRAKEN_SLAM_HIGH, slamArc } from '../src/kraken.ts';
 import type { Tentacle } from '../src/kraken.ts';
@@ -83,7 +84,7 @@ test('everything stands on the ground: boxes, trees, pickups and pads', () => {
         if (!b.lean) assert.ok((b.foot ?? y) <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
         assert.ok(Math.max(...under) - Math.min(...under) <= 0.8 + 1e-9, `${kind} ${b.look} isn't too tilted`);
         // A hut or a cabin stands above the ground on its foundation (see drape.test.ts), and everything else on its lowest corner or lower.
-        if (!b.lean && !FOUNDED.includes(b.look)) assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
+        if (!b.lean && STANDS[b.look].way !== 'level') assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
         assert.ok(b.h > y, 'its top is above its bottom');
         if (y > 1) raised++;
       }
