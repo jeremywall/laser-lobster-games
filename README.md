@@ -20,6 +20,7 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `pnpm test` | Lobby and game rules tests (see "Tests" below) |
 | `pnpm typecheck` | Type checks everything |
 | `pnpm build` | Builds the website into `apps/web/dist` |
+| `pnpm lag` | Fakes a bad connection, for playing with lag on purpose (see below) |
 
 ### Tests
 
@@ -42,6 +43,46 @@ finished test's line says how far along the whole run is:
 
 Tests are in each package's `test/*.test.ts` and use `node:test`.
 
+### Playing with lag on purpose
+
+`pnpm lag` sits between browsers and a game server and holds messages up both ways, so you can feel
+what a bad connection does to a game and judge a fix for it. Leave `pnpm dev` running, and in
+another terminal:
+
+```
+pnpm lag          # then open http://localhost:5180, or the Wi-Fi address it prints
+pnpm lag bumpy    # start on another profile
+pnpm lag --to https://beta.laserlobster.com    # play what's on beta, without pnpm dev
+```
+
+Anyone who opens the address it prints gets the lag; anyone on the server's usual address doesn't,
+so the two can play in one lobby side by side. Phones and tablets on your Wi-Fi can open it even with
+plain `pnpm dev`, and so can anyone else on that Wi-Fi while it runs. It refuses to point at prod.
+
+| Key | Profile | Delay each way | Varies by | Stalls | What it's like |
+|---|---|---|---|---|---|
+| 1 | `good` | 10 ms | 5 ms | none | Good home internet |
+| 2 | `lag` (the default) | 75 ms (150 ms there and back) | 5 ms | none | Steady, but far away |
+| 3 | `bumpy` | 40 ms | 60 ms | 0.3 s, about every 5 s | Weak Wi-Fi |
+| 4 | `bad` | 100 ms | 100 ms | 0.8 s, about every 8 s | A phone with hardly any signal |
+
+- **Press a key** in the terminal to switch profile while you play. Nobody is disconnected, so you
+  can compare before and after. Q stops it.
+- **Delay and varies by:** each message takes the delay plus a random extra of up to "varies by", so
+  `bumpy` is 40 to 100 ms each way.
+- **Stalls:** nothing arrives, either way, and then everything held up arrives together. Each
+  browser stalls at its own times.
+- **Late, never lost or out of order.** The games use WebSockets, which resend lost data, so that's
+  how a bad network really looks to them.
+- **Your own numbers,** in milliseconds, go over the profile's: `--delay`, `--vary`, `--stall` (how
+  long) and `--every` (how often), such as `pnpm lag bumpy --delay 80`. They get key 5. `--port`
+  opens another port.
+- **Only the game's own connection is slowed** (`/ws`: the lobby and the games). Pages load at full
+  speed, and voice chat goes straight between browsers, so it isn't slowed either.
+
+The profiles are one table in `tools/lag/src/profiles.ts`. It's only a tool: nothing from it goes
+into the site or the server.
+
 ## What's where
 
 | Folder | What it is |
@@ -52,6 +93,7 @@ Tests are in each package's `test/*.test.ts` and use `node:test`.
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `tools/test-runner` | What `pnpm test` runs |
+| `tools/lag` | What `pnpm lag` runs: a pretend bad connection |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
 | `docs/HARNESS-SEQUENCE.md` | The same as a sequence diagram, from label to beta to prod |
 | `docs/CONTROLS.md` | Every game's keyboard, controller and touch controls, side by side |
