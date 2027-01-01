@@ -34,26 +34,16 @@ Keep it in sync:
   keyboard, controller and touch controls side by side, in the same change. A new game gets a
   section there too.
 
-## Bonk Royale and Bonk Royale X
+## Bonk Royale, Bonk Royale X and Bonk Royale Z
 
-The two are the same game drawn two ways: Bonk Royale with three.js (with quality levels for
-slower devices), Bonk Royale X with Babylon.js. They must keep the same features; only the
-graphics differ.
+Three separate games, in three folders. Work on **Bonk Royale** (`games/bonk-royale`) stays there.
 
-- **Any change to one changes the other** in the same pull request, even when the issue names
-  only one: gameplay, rules, events, weapons, bots, controls, the HUD, sounds and test options.
-  Bump both versions, and update both `DESIGN.md` files.
-- **Gameplay files stay identical** (`match.ts`, `shared.ts`, `bot.ts`, `physics.ts`, the
-  events' own files, and tests that don't use a graphics engine): copy them across. Graphics
-  (`models.ts`, `client.ts`, `world.ts`, `night.ts`, `textures.ts`, `quality.ts`, `finish.ts`,
-  `engine.ts`, `pipeline.ts`) is written each game's own way.
-- **`controls.ts` and `gamepad.ts`** differ only by Bonk Royale's Quality button. Make the same
-  change in both instead of copying the file.
-- **Graphics-only changes** (how one game looks or how fast it draws) can be made to one game.
+- **Bonk Royale X** (`games/bonk-royale-x`, drawn with Babylon.js) is archived and frozen: it's
+  only on the beta site. Changes to Bonk Royale aren't copied to it, and it isn't changed unless
+  an issue names it.
 - **Bonk Royale Z** (`games/bonk-royale-z`) is a separate, beta-only experiment with high-poly
-  models, copied from Bonk Royale. Keeping the two the same doesn't include it, in either
-  direction: don't copy changes from Bonk Royale or Bonk Royale X to Z, or from Z to them. It
-  doesn't import code from them either.
+  models, copied from Bonk Royale. Don't copy changes from Bonk Royale to Z, or from Z to Bonk
+  Royale, and neither imports code from the other.
 
 ## Versions
 

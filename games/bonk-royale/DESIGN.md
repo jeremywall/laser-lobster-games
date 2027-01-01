@@ -15,7 +15,8 @@ Royale with the graphics turned all the way up (issue #163). Now there's one gam
 out what the device can handle: HD's full look on a strong computer, and plain Bonk Royale's
 light settings on Chromebooks and phones. See "Quality levels". Bonk Royale HD's card, folder
 and server entry are gone; its rules were the same as these all along. Bonk Royale X
-(`games/bonk-royale-x`) began as a copy of HD and stays a separate game.
+(`games/bonk-royale-x`) began as a copy of HD. It's archived now: only on the beta site, and changes
+here aren't copied to it (issue #562).
 
 ## A game
 
@@ -329,7 +330,7 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
   5–6 s in the air, so you can glide 40–50 units, straight over buildings and fences. Come down onto a tree and you land on its top (see
   "Tree tops").
-- **The parachute's look** (`chute.ts`, the same in both games): a squashed dome with four white
+- **The parachute's look** (`chute.ts`): a squashed dome with four white
   cords, each running from a point on the dome's rim (2.1 out, y 4.7) down to the player's harness
   (0.3 out, y 1.4). `cordBetween` works each cord's length, middle and turn from its two ends.
 - **Landing** packs the parachute away, with no damage, and you're back to normal.
@@ -1514,7 +1515,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 ## Controls
 
 The game's details panel on the site lists these controls too, from `controls` in
-`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`. Bonk Royale X's list is the same, and a test checks it.
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
 
 ### Normal
 
@@ -2851,7 +2852,7 @@ which is dropped last, to the top, which is dropped first:
   turn (rotation.y, three.js order `'YXZ'`, which is Babylon's own) toward the way they're going
   by up to `LEG_TURN`, with `back` switching only well past sideways so strafing doesn't
   flicker. It's all rotations of the parts already there, plus one ankle pivot a leg for the
-  boot; no extra meshes. Bonk Royale and Bonk Royale X have the same `gait.ts`.
+  boot; no extra meshes.
 - **Guns** are metal with bright toy-colored bits: orange tips, grips and stripes.
 - **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
@@ -2940,7 +2941,7 @@ which is dropped last, to the top, which is dropped first:
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **Your team on screen** (`mates.ts`): the list, the names, the landing lines, the arrows, the sign and the ring are all HTML over the 3D view, so
-  they show through walls and are the same in both games. Each game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
+  they show through walls. The game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
   The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
@@ -2954,7 +2955,7 @@ which is dropped last, to the top, which is dropped first:
   still shape (`statueOf`), painted on its corners, instead of dozens: in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
 - **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units (at Low it only thins, so there's no more map to draw), and beyond 62 units
   a pickup is only its ring (`PICKUP_DETAIL`). Auto doesn't step down during the ride, since it says nothing about how the fight will run.
-- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`, which both games share): each one's body is a single low-poly mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
+- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`): each one's body is a single low-poly mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
   nothing. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once. It's the same at every quality level.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way.
@@ -2971,7 +2972,7 @@ which is dropped last, to the top, which is dropped first:
   a pretend thumb, and looked at as still frames. Nobody has played it: how the driving feels, whether a young kid can steer it, whether 10 to 30 health is fair, how the engines, horns and boings sound, and a real controller, phone and Chromebook are untried.
 - **Get out on a small phone or window** sits where Drive did, so in a short window it can cover part of the minimap.
 - **Teams** (#436) have tests (drawing them, every weapon on a teammate, going down, being helped, running out of time, whole teams, ties and places, someone leaving, ghosts, disguises,
-  the sounds, the award, the words on screen, and bots following, helping and playing whole rounds in each kind of team). They were looked at as still frames in a headless browser in both games, on a computer's and a
+  the sounds, the award, the words on screen, and bots following, helping and playing whole rounds in each kind of team). They were looked at as still frames in a headless browser here and in Bonk Royale X, on a computer's and a
   phone's size of screen. Nobody has played it: how the sounds are, whether 20 s and 3 s are right, whether the names and signs are too much with four on a team, how
   the drop feels with friends, and a real controller, phone and Chromebook are untried.
 - **Everyone vs bots** isn't balanced for the numbers: one person against seven bots who stick together is hard. Bot skill is the way to change it.
@@ -3001,7 +3002,7 @@ which is dropped last, to the top, which is dropped first:
 - **The mallet** (#430) has tests (its damage, timing and reach, walls and fences, the knock back,
   no fall damage off a roof, everything it works on, the sounds and rumble, the award, how near
   guns are to where you land, and bots using it) and was looked at in a headless browser as still
-  frames, in both views and in both games, and on a phone's size of screen. It hasn't been played:
+  frames, in both views, here and in Bonk Royale X, and on a phone's size of screen. It hasn't been played:
   how a swing feels, how it sounds, how the knock back looks to whoever is hit over a real
   network, and whether kids find a gun quickly enough are untried.
 - **Bot skill** (#429) has tests (Normal's numbers, each skill's reactions, rests and aim as they

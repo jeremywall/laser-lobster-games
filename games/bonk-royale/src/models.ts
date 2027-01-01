@@ -499,7 +499,7 @@ export function createPerson(color: string, look: number): PersonModel {
 
   const legs = [-1, 1].map((side) => {
     const leg = pivot(group, side * 0.12, 0.92, 0);
-    // Turned toward the way they're going first, then swung (see LegPose in gait.ts): the order Babylon uses, for Bonk Royale X.
+    // Turned toward the way they're going first, then swung (see LegPose in gait.ts).
     leg.rotation.order = 'YXZ';
     part(leg, capsule, pants, [0, -0.25, 0], [0.085, 0.3, 0.085]);
     const knee = pivot(leg, 0, -0.47, 0);
@@ -656,7 +656,7 @@ export function createPerson(color: string, look: number): PersonModel {
       if (!gun) {
         gun = createGun(weapon);
         gun.group.position.set(...GUN_HELD);
-        // Turned, then tipped, then rolled: the order Babylon uses, for Bonk Royale X.
+        // Turned, then tipped, then rolled.
         gun.group.rotation.order = 'YXZ';
         guns.set(weapon, gun);
         aim.add(gun.group);

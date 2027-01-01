@@ -22,7 +22,7 @@ The games players see first:
 - [Basketball](#basketball)
 - [Bonk Billiards](#bonk-billiards)
 - [Bonk Golf](#bonk-golf)
-- [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
+- [Bonk Royale](#bonk-royale)
 - [Dodgeball](#dodgeball)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Kitty Catwalk](#kitty-catwalk)
@@ -34,6 +34,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 
 - [Bonk City](#bonk-city)
 - [Bonk City Hide & Seek](#bonk-city-hide--seek)
+- [Bonk Royale X](#bonk-royale-x)
 - [Bonk Royale Z](#bonk-royale-z)
 - [Boo Patrol](#boo-patrol)
 - [Bubble Zap](#bubble-zap)
@@ -124,11 +125,10 @@ ball is at rest. The help line at the bottom shows the controls for whatever you
   you started dragging, and a drag of 170 pixels is full power. Dragging back to under 14 pixels
   and letting go cancels it. Putting a second finger down cancels it too.
 
-## Bonk Royale and Bonk Royale X
+## Bonk Royale
 
-The two have the same controls (`src/controls.ts`, `src/gamepad.ts`, `src/client.ts` in each).
-The one difference is the Quality setting, which only Bonk Royale has. T is taken here, so
-push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. T is taken here, so push-to-talk is
+only the 🗣️ button in the top bar (see "Voice chat").
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -155,7 +155,7 @@ push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
 | Swap shoulders (3rd person) | X | — | — |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
-| Quality: Auto, Low, Medium, High (Bonk Royale only) | — | Share (Create; Back or View on Xbox) | "Quality" button, bottom left |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, bottom left |
 | Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
 | Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
 | Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
@@ -293,6 +293,58 @@ keys do. Controller pushes add to the keys and the thumb joystick, capped at ful
 | Jump | Space | ✕ (A) | Jump button |
 | 1st or 3rd person | V | △ (Y) | "1st/3rd person" button, bottom left |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
+
+## Bonk Royale X
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. It's archived, so
+later changes to Bonk Royale's controls aren't made here. It has no Quality setting. T is taken here
+too, so push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick | Left-half thumb joystick (appears where you touch) |
+| Aim | — (mouse) | Right stick (slower while zoomed) | Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won't lock, drag). Touch: drag anywhere outside the joystick |
+| Fire, or swing the mallet | F or Enter (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Fire button (hold) |
+| Zoom (sniper scope; with other weapons in 3rd person, in over your shoulder) | Z (hold) | L2 (LT) (hold) | Mouse: right button (hold). Touch: — |
+| Aim steadier (gun up, half-speed walk) | — | L2 (LT) (hold) | — |
+| Jump, and jump off the giant pigeon at the start | Space | ✕ (A) | Jump button |
+| Sprint | Hold Left Shift, or double-tap W or ↑ and keep holding it | L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out | Touch: push the joystick right out to the edge of its circle. Mouse: — |
+| Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
+| Pick a weapon (1 is the mallet) | 1–6 | — | Tap or click a weapon slot |
+| Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
+| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box or a vehicle (as a passenger, tap it) | Touch: tap your ammo, by the Fire button. Mouse: — |
+| Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
+| Get in the vehicle you're next to, and out again | G (hold) | □ (X) (hold) | Touch: Drive or Hop in, and Get out buttons (hold; Drive and Hop in show while you're next to one). Mouse: — |
+| Passenger: take the wheel, once the driver's gone | G (hold) | □ (X) (hold) | Touch: Take over button (hold). Mouse: — |
+| Passenger: look around, shoot, reload and swap | As on foot | As on foot | As on foot |
+| Drive: steer, go, and brake or back up | WASD or arrows (W or ↑ goes, S or ↓ brakes and then backs up) | Left stick; or R2 (RT) goes and L2 (LT) brakes and then backs up | Left-half thumb joystick |
+| Drive: look around (it swings back behind you) | — (mouse) | Right stick | Mouse (locked) or drag |
+| Drive, or passenger: honk | Space | ✕ (A) | Honk button (the Jump button, renamed) |
+| Hide: turn into the disguise you carry (stand still) | T | D-pad ↓ | Touch: Hide button (shows while you have a disguise). Mouse: — |
+| Get a teammate who's down back up (with teams) | Stand beside them for 3 s | Stand beside them for 3 s | Stand beside them for 3 s |
+| 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
+| Swap shoulders (3rd person) | X | — | — |
+| Easy controls on or off | — | — | "Easy controls" button, bottom left |
+| Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
+| Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
+| Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
+| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
+| Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
+| Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
+| Ghost: float up | Space (hold) | ✕ (A) (hold) | Up button (the Jump button, renamed) (hold) |
+| Ghost: float down | C or Shift (hold) | ○ (B) (hold) | Down button (hold) |
+| Ghost: drop a gift | G or R | □ (X) | 🎁 Gift button |
+| Ghost: slime someone | Fly into them | Fly into them | Fly into them |
+
+**Easy controls** (for younger players on a laptop; the button in the bottom-left corner): up
+and down move, left and right turn, Enter fires, and aiming helps out more. Double-tap up and
+hold it (or hold Shift) to sprint, C slides, holding G opens a loot box or gets
+you in or out of a vehicle (up goes, down brakes and backs up, left and right steer, Space honks), and T hides. As a ghost, a tap of Space floats up a little
+and holding it floats down. The mouse isn't used, so it never locks.
+
+**Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
+help text shows its buttons, and it rumbles when you're hit, your mallet lands, or you drive into someone or something hard.
 
 ## Bonk Royale Z
 

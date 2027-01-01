@@ -5,8 +5,8 @@ import { forwardOf, sideOf, SKID_SPEED, VEHICLES } from './vehicles.ts';
 import type { Seen, VehicleKind } from './vehicles.ts';
 
 /**
- * What the vehicles look like and how they lean, bounce and tip over, in plain numbers, so both
- * games' garage.ts can draw the same ones their own way. Nothing here changes how they drive.
+ * What the vehicles look like and how they lean, bounce and tip over, in plain numbers, for
+ * garage.ts to draw. Nothing here changes how they drive.
  *
  * They face +z with the driver's side at +x, and stand on y = 0.
  */
