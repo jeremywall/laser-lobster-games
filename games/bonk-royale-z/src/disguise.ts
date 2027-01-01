@@ -99,8 +99,9 @@ export function propFor(arena: Arena, id: number, kind: DisguiseKind, at: { x: n
   const yaw = kind === 'crate' ? 0 : kind === 'tree' || kind === 'palm' ? treeTurn(x, z) : at.yaw;
   const stands = { id, kind, x, y: at.y, z, yaw };
   // Up on a roof or a rock, it stands on that.
-  if (at.y - groundAt(arena, x, z) >= 0.1) return foot ? leaning(stands, upAt(arena, x, z, at.y)) : stands;
-  if (!foot) return kind === 'gnome' ? stands : { ...stands, y: trunkFoot(arena, x, z, trunkRadius(kind === 'tree' ? PINE : PALM)) };
+  const ground = groundAt(arena, x, z);
+  if (at.y - ground >= 0.1) return foot ? leaning(stands, upAt(arena, x, z, at.y)) : stands;
+  if (!foot) return { ...stands, y: kind === 'gnome' ? ground : trunkFoot(arena, x, z, trunkRadius(kind === 'tree' ? PINE : PALM)) };
   const { y, up } = restAt(arena, x, z, foot[0], foot[0], foot[1]);
   return leaning({ ...stands, y }, up);
 }
