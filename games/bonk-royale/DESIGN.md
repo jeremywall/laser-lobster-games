@@ -2283,6 +2283,7 @@ which is dropped last, to the top, which is dropped first:
 | `playback.ts` | `DELAY_MS` / `SPARE_MS` | 100 ms, the delay when steady and the least it is / 30 ms to spare at its longest |
 | `playback.ts` | `LATE_ROOM` / `LATE_FADE` | 1.5 times how late updates are / 0.97 of it kept after each |
 | `playback.ts` | `GROW` / `SHRINK` / `SHRINK_FAST` | 150 / 30 / 150 ms a second (the last when the round trip gets longer) |
+| `playback.ts` | `DRIFT` / `MOST_DRIFT` | each late update moves the browser's idea of the server's clock by 1% of how late it was / 0.5 ms at most, so a stall hardly counts |
 | `playback.ts` | `SKIP` / `AFRESH` | 300 ms behind skips ahead / 1,000 ms out starts the timing afresh |
 | `client.ts` | `DELAY_MOVED` | 10 ms: while firing, tells the server each time the delay changes by this |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
@@ -2805,8 +2806,8 @@ which is dropped last, to the top, which is dropped first:
   30 ms late change nothing. It gets longer by at most 150 ms a second and shorter by 30, so time on screen runs at most 15% slow or 3% fast, and never jumps or goes backward.
   Only after a long stall (more than 300 ms behind) does it skip ahead, as everything had stopped anyway.
 - **The most the delay can be** depends on your own round trip, so a good shot never misses because of it. The server checks a shot against where things were on your screen, but
-  looks back 0.35 s at most (`MAX_REWIND` in `match.ts`). So the delay stops at 0.35 s less the round trip, less 30 ms to spare: about 250 ms on home Wi-Fi, and always 100 ms once the round trip is about 0.2 s.
-  The round trip is from sending an input to the tick that used it, plus an update's usual trip back (`answer`). How late that update itself came is left out, as it doesn't
+  looks back 0.35 s at most (`MAX_REWIND` in `match.ts`). So the delay stops at 0.35 s less the round trip, less 30 ms to spare: about 280 ms on home Wi-Fi, and always 100 ms once the round trip is about 0.22 s.
+  The round trip is from sending an input to the tick that used it, less the half a tick inputs wait on average, plus an update's usual trip back (`answer`). How late that update itself came is left out, as it doesn't
   change how far back the server has to look. When the round trip gets longer, a delay that's now too long shrinks at 150 ms a second.
 - **Everything uses that one delay** (`playback` in `client.ts`): players, vehicles, creatures, rockets, drops, the ride, the events that run on the server's clock, and the `view` sent
   with shots and jumps. Others' slides, sprints and parachutes are shown as they were then too, and a new drop shows up when the time on screen gets to it. While you hold fire without moving your aim, the browser sends `view`
@@ -2980,7 +2981,8 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
-- **The delay that stretches** (#559) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay). Nobody has played it on a real phone connection.
+- **The delay that stretches** (#559) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay). It was played in a headless browser
+  through `pnpm lag`. On a round trip as long as `bumpy`'s (about 0.16 s) there's only room for about 150 to 200 ms, so a 0.3 s stall still freezes people for a moment; on `bad` there's no room to grow at all. Nobody has played it on a real phone connection.
 - **Shots are checked one tick later than the screen showed.** The server works out how far back to look from the last tick it ran, but checks during the next one, so it looks at a moment 50 ms after
   the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
 - **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,

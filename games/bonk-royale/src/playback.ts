@@ -23,6 +23,9 @@ export const SHRINK_FAST = 150;
 const SKIP = 300;
 /** Updates this much later or earlier than expected (ms) start the timing afresh. */
 const AFRESH = 1000;
+/** Each late update moves our idea of the two clocks by this share of how late it was, but at most this much (ms), so a stall hardly counts. */
+const DRIFT = 0.01;
+const MOST_DRIFT = 0.5;
 /** The round trip until we've measured it, and the longest one counted, in milliseconds. */
 const FIRST_TRIP = 80;
 const LONGEST_TRIP = 600;
@@ -32,7 +35,7 @@ export class Playback {
   offset = 0;
   /** How late updates have lately been, with room to spare, in milliseconds. */
   private late = 0;
-  /** From sending the server something to the tick that used it, plus an update's usual trip back. */
+  /** There and back: from sending the server something to it arriving, plus an update's usual trip back. */
   private trip = FIRST_TRIP;
   private newest = -Infinity;
   /** The server time on screen at the last frame, or null before there's been one, and when that was. */
@@ -56,19 +59,20 @@ export class Playback {
       this.late = Math.max((seen - this.offset) * LATE_ROOM, this.late * LATE_FADE);
       // An update can only arrive late, never early, so trust the earliest ones and drift
       // slowly toward later ones in case the two clocks run at different speeds.
-      this.offset += (seen - this.offset) * (seen < this.offset ? 0.3 : 0.01);
+      this.offset += seen < this.offset ? (seen - this.offset) * 0.3 : Math.min(MOST_DRIFT, (seen - this.offset) * DRIFT);
     }
     this.newest = at;
     return afresh;
   }
 
   /**
-   * The update for server time `at` was the first to use what we sent at `sentAt`. This leaves
+   * The update for server time `at` was the first to use what we sent at `sentAt`. What we send
+   * waits for the next tick, half of one on average, and that isn't part of the trip. This leaves
    * out how late that update itself was: it makes no difference to how far back the server looks.
    * Longer trips count quickly and shorter ones slowly, so the delay stays on the safe side.
    */
   answer(sentAt: number, at: number): void {
-    const trip = clamp(at + this.offset - sentAt, 0, LONGEST_TRIP);
+    const trip = clamp(at + this.offset - sentAt - TICK_MS / 2, 0, LONGEST_TRIP);
     this.trip += (trip - this.trip) * (trip > this.trip ? 0.3 : 0.05);
   }
 

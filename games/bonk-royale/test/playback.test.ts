@@ -35,7 +35,7 @@ interface Frame {
   shown: number;
   /** Nothing to draw: the last update, and the tick guessed after it, are used up. */
   frozen: boolean;
-  /** Whether the fixed delay there used to be would have been frozen. */
+  /** Whether it would have been with the fixed delay and the timing there used to be. */
   frozenBefore: boolean;
 }
 
@@ -44,20 +44,24 @@ function play(updates: { at: number; on: number }[], up = 20): Frame[] {
   const timing = new Playback();
   const frames: Frame[] = [];
   let next = 0;
+  let answered = -1;
+  let oldOffset = updates[0]!.on - updates[0]!.at;
   const end = updates.at(-1)!.on;
   for (let now = updates[0]!.on; now < end; now += FRAME_MS) {
     while (updates[next]!.on <= now) {
       const { at, on } = updates[next++]!;
       timing.arrive(at, on);
-      // The last thing we sent that got there in time for this tick, sending every 50 ms.
-      timing.answer(Math.floor((at + CLOCKS - up) / 50) * 50, at);
+      oldOffset += (on - at - oldOffset) * (on - at < oldOffset ? 0.3 : 0.01);
+      // The last thing we sent that got there in time for this tick, sending every four frames.
+      const sent = Math.floor((at + CLOCKS - up) / (FRAME_MS * 4)) * FRAME_MS * 4;
+      if (sent > answered) timing.answer(answered = sent, at);
     }
     timing.step(now);
     const newest = updates[next - 1]!.at;
     const shown = timing.at(now);
     frames.push({
       time: now - CLOCKS - DOWN_MS, delay: timing.delay(now), most: timing.most, shown,
-      frozen: shown > newest + TICK_MS, frozenBefore: now - timing.offset - DELAY_MS > newest + TICK_MS,
+      frozen: shown > newest + TICK_MS, frozenBefore: now - oldOffset - DELAY_MS > newest + TICK_MS,
     });
   }
   return frames;
@@ -101,7 +105,7 @@ test('far fewer frames are frozen than with a fixed delay', () => {
 });
 
 test('the delay and the round trip stay inside what the server looks back, however long the trip', () => {
-  // Up, with an update's usual 20 ms back.
+  // The way up, with an update's usual 20 ms back.
   for (const up of [5, 30, 80, 130, 180, 300]) {
     for (const f of play(bumpy(), up)) {
       assert.ok(f.delay >= DELAY_MS - 1, `delay ${f.delay} at ${f.time} with ${up} ms up`);
@@ -129,7 +133,7 @@ test('when the round trip gets longer, a delay that is now too long comes back q
   let n = 0;
   run(6, () => (n++ % 5 ? 0 : 200), 30);
   assert.ok(timing.delay(at) > 200, `${timing.delay(at)}`);
-  run(1.5, () => (n++ % 5 ? 0 : 200), 200);
+  run(1.5, () => (n++ % 5 ? 0 : 200), 250);
   assert.ok(timing.delay(at) < 130, `${timing.delay(at)}`);
 });
 
@@ -146,6 +150,10 @@ test('time on screen never jumps or goes backward, and only ever runs a little s
 test('after a long stall the screen catches straight up', () => {
   const frames = play(arrivals(20, (at) => (at >= 8000 && at < 11000 ? 11000 - at : 0)));
   for (const f of frames.filter((f) => f.time > 12000)) assert.ok(f.delay < DELAY_MS + 60 && !f.frozen, `${f.delay} at ${f.time}`);
+});
+
+test('a stall with no room to grow leaves the delay as it was', () => {
+  for (const f of play(arrivals(20, (at) => (at % 8000 >= 7200 ? 8000 - at % 8000 : 0)), 300)) near(f.delay, DELAY_MS, 10, `delay at ${f.time}`);
 });
 
 /**
