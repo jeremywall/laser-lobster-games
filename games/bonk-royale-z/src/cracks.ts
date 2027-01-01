@@ -5,7 +5,7 @@
  * the rockets and where each went off (`hitBuildings`) and sends that as a short text, and every browser works out the same cracks,
  * broken windows and rubble from it and the map (`layCracks`). It's all plain math, so the tests can run it. crackwork.ts draws them.
  */
-import { groundAt, raiseAt, seeded, standAt } from './arena.ts';
+import { groundAt, raiseAt, raiseUnder, seeded, standAt } from './arena.ts';
 import type { Arena, Box, Look } from './arena.ts';
 import type { Up } from './lean.ts';
 import { acrossOf, past, sidesOf } from './scorch.ts';
@@ -31,6 +31,9 @@ export const TRIM_GONE = { damaged: 0.75, bad: 1.05 } as const;
 /** How high a piece of rubble can be, and how far out from the wall it lies. */
 export const RUBBLE_HIGH = 0.34;
 const RUBBLE_OUT = 1.9;
+/** A piece's middle is this share of its height over the ground, so it's a little way into it. And how far round it the ground's looked at. */
+export const SUNK = 0.35;
+const ROUND = 0.3;
 
 export type Wear = 'whole' | 'damaged' | 'bad';
 /** What each kind that gets damaged is made of: its walls, and its roof. Whatever isn't here never shows any: the lighthouse, sheds and the rest. */
@@ -309,7 +312,9 @@ export function layRubble(a: Arena, index: number, spots: string, most: number, 
     // Not inside something else that's there, or was when the match started.
     if (builtOf(a).boxes.some((o) => x > o.x0 - 0.2 && x < o.x1 + 0.2 && z > o.z0 - 0.2 && z < o.z1 + 0.2)) continue;
     const { y, up } = standAt(a, 'rubble', x, z, yaw * Math.PI * 2);
-    chunks.push({ at: [x, y + raiseAt(a, x, z) + lies(x, z) + size[1] * 0.35, z], up, yaw: yaw * Math.PI * 2, size, tone });
+    // On the lower side of a curb, like everything else that's across one.
+    const raise = raiseUnder(a, x - ROUND, x + ROUND, z - ROUND, z + ROUND)[0];
+    chunks.push({ at: [x, y + raise + lies(x, z) + size[1] * SUNK, z], up, yaw: yaw * Math.PI * 2, size, tone });
   }
   return chunks;
 }

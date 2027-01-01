@@ -4128,6 +4128,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   gnomes, marks, what's sent, nothing left to see at Low and High, falling trees and stumps, and bots finishing whole games with a third of everything gone). It was looked at as still frames in a headless browser at Low and High, where the real client also had rockets
   fired all round it in the Suburbs at Low and the Forest at High, and rejoined, without an error. Nobody has played it: whether losing cover makes the Forest too open late in a game, whether two rockets for a big tree feels right, how the falling and the two sounds are, and whether
   it stutters on a real slow device. A falling tree goes through other trees, and through the ground a little on a bumpy slope. Shiny things still reflect trees that are gone (`skyline.ts` is only worked out once).
+- **Damaged buildings** (#571) have tests (`cracks.test.ts`: how many rockets each look takes, other weapons, the solid shape never changing, the same for everyone and after a rejoin, a whole map next match, what's sent, nothing past an edge or under the ground, rubble, trim, and the limits on
+  smoke) and were looked at as still frames in a headless browser: every look on each kind at Low and High, close up, and at night. The real client also took rockets on a house at Low there and rejoined without an error. Nobody has played it, and it hasn't run on a real slow device: how the smoke
+  moves, and whether the first change of look stutters, are untried. Known so far: cracks are hard to make out on a dark cabin in the shade, soot can nearly cover a hut, the top of the low wall round an office block's roof isn't cracked, and from far off (or at Low) no trim is missing.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer

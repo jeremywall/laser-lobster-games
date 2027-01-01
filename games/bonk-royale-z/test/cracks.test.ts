@@ -164,8 +164,7 @@ test('everyone sees the same, and so does someone who comes back; and the next m
         stayed.show(match.view('a'), arena, world);
       }
       assert.deepEqual(match.view('b').cracked, match.view('a').cracked);
-      const again = createWorld(arena, LEVELS[level]);
-      back.show(match.view('c'), arena, again);
+      back.show(match.view('c'), arena, world);
       // Laid in another order, so it's the same triangles whatever order they're in.
       const corners = ({ cracks }: ReturnType<typeof createCrackwork>) => {
         const [position, uv, index] = [cracks!.geometry.getAttribute('position'), cracks!.geometry.getAttribute('uv'), cracks!.geometry.index!];
@@ -177,9 +176,9 @@ test('everyone sees the same, and so does someone who comes back; and the next m
       assert.equal(back.counts().rubble, stayed.counts().rubble);
       assert.ok(back.counts().rubble > 0, `${kind} ${level} ${JSON.stringify(back.counts())}`);
       const next = buildArena(kind, 77);
-      back.show({ cracked: '' }, next, again);
+      back.show({ cracked: '' }, next, world);
       assert.deepEqual([back.counts().buildings, back.counts().triangles, back.counts().rubble], [0, 0, 0]);
-      for (const w of [world, again]) disposeAll(w.group);
+      disposeAll(world.group);
     }
   }
   assert.equal(new Match(['a', 'b'], seeded(1)).view('a').cracked, '');
