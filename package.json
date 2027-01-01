@@ -12,6 +12,7 @@
     "dev:lan": "pnpm -r --parallel dev:lan",
     "build": "pnpm --filter @lobster/web build",
     "test": "node tools/test-runner/src/main.ts",
+    "lag": "node tools/lag/src/main.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
