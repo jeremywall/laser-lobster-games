@@ -62,8 +62,10 @@ import {
 import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
 import type { Usable, UseKind } from './use.ts';
-import { scorchOn, SCORCH_MOST } from './scorch.ts';
+import { isMarkGone, scorchOn, SCORCH_MOST } from './scorch.ts';
 import type { Scorch } from './scorch.ts';
+import { blastThings, packIds, packSinged, ruin, thingOf } from './smash.ts';
+import type { Singed } from './smash.ts';
 import { MALLET_SHOVE, MALLET_SHOVE_UP, malletHit } from './mallet.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import {
@@ -438,6 +440,10 @@ export class Match {
   private booms: [number, number, number, string][] = [];
   /** The burnt marks rockets have left this match, oldest first (see scorch.ts). Only for looks: nothing here asks about them. */
   private scorches: Scorch[] = [];
+  /** What rockets have destroyed this match, and the trees they've left leaning (see smash.ts), and both as states send them. */
+  private smashed: number[] = [];
+  private singed: Singed[] = [];
+  private ruins = { smashed: '', singed: '' };
   private outs: [string, string, number][] = [];
   /** Who a bubble caught this tick, and the bubbles that popped. */
   private catches: [string, string][] = [];
@@ -1524,8 +1530,6 @@ export class Match {
   private explode(r: Rocket): void {
     const arena = this.arena!;
     this.booms.push([round(r.x), round(r.y), round(r.z), r.owner]);
-    const marked = scorchOn(arena, r.x, r.y, r.z);
-    if (marked !== null) this.scorches = [...this.scorches, [(this.scorches.at(-1)?.[0] ?? 0) + 1, round(r.x), round(r.y), round(r.z), marked] as const].slice(-SCORCH_MOST);
     const spec = SPECS.rpg;
     const rpg = WEAPONS.indexOf('rpg');
     for (const p of this.players) {
@@ -1593,6 +1597,38 @@ export class Match {
       }));
       if (far <= BLAST_RADIUS) this.hurtTentacle(t, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+    // Last, so whatever it breaks still shielded whoever was behind it.
+    this.smash(r);
+    const marked = scorchOn(arena, r.x, r.y, r.z);
+    if (marked !== null) this.scorches = [...this.scorches, [(this.scorches.at(-1)?.[0] ?? 0) + 1, round(r.x), round(r.y), round(r.z), marked] as const].slice(-SCORCH_MOST);
+  }
+
+  /** Breaks the trees and smaller things a rocket's blast gets to (see smash.ts). From then on they're gone for everything here. */
+  private smash(r: Rocket): void {
+    const arena = this.arena!;
+    const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
+    const broken = blastThings(arena, r, [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3], BLAST_RADIUS, (x, z) => groundAt(arena, x, z));
+    // An uprising's gnome that has frozen is just for show again, wherever it stopped.
+    const frozen = this.gnomes.filter((g) => g.mode === 2 && Math.hypot(g.x - r.x, g.y + GNOME_HEIGHT / 2 - r.y, g.z - r.z) <= BLAST_RADIUS
+      && canSee(arena, r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3, g.x, g.y + GNOME_HEIGHT / 2, g.z));
+    if (frozen.length > 0) {
+      this.gnomes = this.gnomes.filter((g) => !frozen.includes(g));
+      for (const g of frozen) this.confetti.push([r.owner, round(g.x), round(g.y), round(g.z)]);
+    }
+    // One that came alive isn't on its spot any more, so there's nothing there to break.
+    const gone = broken.gone.filter((id) => {
+      const thing = thingOf(arena, id);
+      return thing.kind !== 'gnome' || !this.gnomeSpots.includes(thing.index);
+    });
+    if (gone.length + broken.singed.length === 0) return;
+    this.smashed.push(...gone);
+    this.singed = [...this.singed.filter(([id]) => !gone.includes(id)), ...broken.singed];
+    ruin(arena, this.smashed, this.singed);
+    this.ruins = { smashed: packIds(this.smashed), singed: packSinged(this.singed) };
+    // The marks on it go with it, and whatever was resting on it falls. Everyone and everything else moves every tick anyway.
+    this.scorches = this.scorches.filter((mark) => !isMarkGone(arena, mark[4]));
+    for (const v of this.vehicles) if (v.asleep && !onGround(arena, v)) this.stir(v);
+    for (const e of this.eggs) e.y = Math.min(e.y, floorAt(arena, e.x, e.z, e.y));
   }
 
   // --- Vehicles (see vehicles.ts) ---
@@ -3166,6 +3202,7 @@ export class Match {
       bonks: this.bonks,
       booms: this.booms,
       scorches: this.scorches,
+      ...this.ruins,
       outs: this.outs,
       ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),
       aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.caught ? 3 : a.mode]),

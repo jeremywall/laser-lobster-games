@@ -201,7 +201,11 @@ export function roofAt(r: Roof, x: number, z: number): number {
   return y;
 }
 /** `y` is the ground at its foot. */
-export interface Tree { x: number; z: number; y: number; size: number; kind: 'pine' | 'round' | 'palm' }
+export interface Tree {
+  x: number; z: number; y: number; size: number; kind: 'pine' | 'round' | 'palm';
+  /** How far a rocket's left it leaning, if one has: across for each unit up, along x and z (see smash.ts). Its trunk still stops things as if it was upright. */
+  lean?: readonly [number, number];
+}
 /** Flat ground markings, drawn but not solid. */
 export interface Strip { x0: number; x1: number; z0: number; z1: number; look: 'road' | 'sidewalk' | 'lawn' | 'sand' | 'path' }
 export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind }
@@ -219,13 +223,18 @@ export interface Ornament { x: number; z: number; yaw: number }
 /** A vehicle to drive, standing on the ground facing `yaw` (see vehicles.ts). The parked cars in `boxes` are only cover. */
 export interface VehicleSpot { kind: VehicleKind; x: number; z: number; y: number; yaw: number }
 
+/** What's happened to a map: everything solid it was built with, what's been destroyed (ids, see smash.ts), and how far each tree that's had one rocket leans, by its place in `trees`. */
+export interface Wreck { boxes: Box[]; trees: Tree[]; gone: ReadonlySet<number>; leans: ReadonlyMap<number, readonly [number, number]> }
+
 export interface Arena {
   kind: MapKind;
   seed: number;
   /** The island is round. The others are square. */
   round: boolean;
+  /** Everything solid that's still standing. Once a rocket's destroyed something, `wreck` has everything there was. */
   boxes: Box[];
   trees: Tree[];
+  wreck?: Wreck;
   strips: Strip[];
   pickups: PickupSpot[];
   loot: LootBox[];
@@ -922,7 +931,9 @@ export function floorAt(a: Arena, x: number, z: number, y: number, crowns = fals
   if (crowns) {
     for (const t of a.trees) {
       const top = t.y + crownTop(t);
-      if (top > floor && y >= top - 0.3 && Math.hypot(x - t.x, z - t.z) < crownRadius(t)) floor = top;
+      if (top <= floor || y < top - 0.3) continue;
+      const [sx, sz] = t.lean ? [t.x + t.lean[0] * crownTop(t), t.z + t.lean[1] * crownTop(t)] : [t.x, t.z];
+      if (Math.hypot(x - sx, z - sz) < crownRadius(t)) floor = top;
     }
   }
   return floor;

@@ -293,6 +293,12 @@ export interface State {
   booms: [number, number, number, string][];
   /** The burnt marks rockets have left, oldest first: at most `SCORCH_MOST` of them (see scorch.ts). They stay until the match is over. */
   scorches: Scorch[];
+  /**
+   * Which of the map's trees and smaller things rockets have destroyed, as a short text of ids (`unpackIds` in smash.ts), and the
+   * big trees that have had one rocket and lean (`unpackSinged`). Every browser takes the same ones out of its map.
+   */
+  smashed: string;
+  singed: string;
   /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it, or -2 (RUN_OVER) for driving into them. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */

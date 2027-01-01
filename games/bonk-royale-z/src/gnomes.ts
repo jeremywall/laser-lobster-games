@@ -4,6 +4,7 @@ import { findWay, GRAVITY, isGrounded, JUMP, WALK_SPEED } from './physics.ts';
 import type { Body } from './physics.ts';
 import { TICK_MS } from './shared.ts';
 import type { PickupKind } from './shared.ts';
+import { isGnomeGone } from './smash.ts';
 
 /**
  * The Suburbs' surprise: in some Suburbs games the garden gnomes on the lawns come alive partway
@@ -89,7 +90,7 @@ export function gnomeMoment(kind: string, random: () => number): number {
 export function wakeGnomes(arena: Arena, zone: Circle, prey: Prey[], now: number, random: () => number): Gnome[] {
   const want = GNOME_COUNT[0] + Math.floor(random() * (GNOME_COUNT[1] - GNOME_COUNT[0] + 1));
   const people = prey.filter((p) => p.alive);
-  const inZone = arena.gnomes.map((g, i) => ({ ...g, i })).filter((g) => Math.hypot(g.x - zone.x, g.z - zone.z) <= zone.r);
+  const inZone = arena.gnomes.map((g, i) => ({ ...g, i })).filter((g) => Math.hypot(g.x - zone.x, g.z - zone.z) <= zone.r && !isGnomeGone(arena, g.i));
   const apart = (g: { x: number; z: number }) => people.every((p) => Math.hypot(p.x - g.x, p.z - g.z) >= GNOME_AWAY);
   const free = inZone.filter(apart);
   const picked: typeof inZone = [];
