@@ -502,9 +502,12 @@ export class Bot {
       if (!meant && this.box >= 0) this.skipBoxes.add(this.box);
       this.trip = { id: v.id, wheel: new Chauffeur(), until: this.now + RIDE_LASTS, spin: null, stopping: 0 };
       if (meant && this.isIn(match, me)) {
-        const angle = this.random() * Math.PI * 2;
-        const out = (0.3 + 0.5 * this.random()) * Math.max(0, zone.nr - RIDE_IN);
-        this.trip.spin = nearestFree(arena, zone.nx + Math.sin(angle) * out, zone.nz + Math.cos(angle) * out, 2);
+        if (match.stormOff) this.trip.spin = this.anywhere(arena, 2);
+        else {
+          const angle = this.random() * Math.PI * 2;
+          const out = (0.3 + 0.5 * this.random()) * Math.max(0, zone.nr - RIDE_IN);
+          this.trip.spin = nearestFree(arena, zone.nx + Math.sin(angle) * out, zone.nz + Math.cos(angle) * out, 2);
+        }
       }
     }
     this.box = this.boarding = -1;
@@ -953,8 +956,8 @@ export class Bot {
       this.goalUntil = this.now + 2;
       return;
     }
-    // A disco storm heals, so when it's hurt it goes and dances just outside the circle.
-    if (disco > 0 && (me.hp < MAX_HP - 10 || me.shield < MAX_SHIELD - 5)) {
+    // A disco storm heals, so when it's hurt it goes and dances just outside the circle. With the storm off it heals right here.
+    if (disco > 0 && !match.stormOff && (me.hp < MAX_HP - 10 || me.shield < MAX_SHIELD - 5)) {
       const out = Math.max(1, far(me, zone));
       const reach = zone.r + DISCO_DIP;
       const spot = nearestFree(arena, zone.x + ((me.x - zone.x) / out) * reach, zone.z + ((me.z - zone.z) / out) * reach, 1);
@@ -1020,12 +1023,26 @@ export class Bot {
       }
       const ride = this.rideNear(match, me, people, RIDE_REACH);
       if (ride && safe(ride, 2) && zone.nr > RIDE_TRIP && this.random() < SPIN_CHANCE && this.board(ride, me, boardingWas)) return;
+      if (match.stormOff) {
+        // No circle to keep to, so it goes right across the map, with time to get there.
+        this.goal = this.anywhere(arena, 1);
+        this.goalUntil = this.now + far(me, this.goal) / WALK_SPEED + this.between(6, 12);
+        this.whim = true;
+        return;
+      }
       const angle = this.random() * Math.PI * 2;
       const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
       this.goal = { x: center.x + Math.sin(angle) * out, z: center.z + Math.cos(angle) * out };
       this.goalUntil = this.now + this.between(6, 12);
       this.whim = true;
     }
+  }
+
+  /** An open spot anywhere on the map, corners and all, with this much room. */
+  private anywhere(arena: Arena, room: number): Point {
+    const [angle, out] = [this.random() * Math.PI * 2, Math.sqrt(this.random()) * (SHORE - 6)];
+    const across = () => (this.random() * 2 - 1) * (HALF - 6);
+    return arena.round ? nearestFree(arena, Math.sin(angle) * out, Math.cos(angle) * out, room) : nearestFree(arena, across(), across(), room);
   }
 
   /** Somewhere to wander to near a teammate. */

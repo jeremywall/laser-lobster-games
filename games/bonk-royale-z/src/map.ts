@@ -171,10 +171,15 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.setLineDash([]);
         }
       }
+      // With the storm off there's no circle, and a disco storm is everywhere.
+      if (!zone && disco) {
+        g.fillStyle = `hsla(${hue}, 100%, 60%, 0.35)`;
+        g.fillRect(0, 0, SIZE, SIZE);
+      }
       // The disco ball hangs over the middle of the safe circle: a silver ball with a pulsing rainbow ring.
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
-      if (zone && disco) {
-        const [x, z] = [at(zone.x), at(zone.z)];
+      if (disco) {
+        const [x, z] = [at(zone?.x ?? 0), at(zone?.z ?? 0)];
         g.fillStyle = '#d8dde6';
         g.strokeStyle = '#33334a';
         g.lineWidth = 2;

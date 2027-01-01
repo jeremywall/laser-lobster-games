@@ -3669,23 +3669,26 @@ export const game: ClientGame<State, Action> = {
         const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
         (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75);
       }
-      // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
-      const disco = state.phase === 'play' && !!state.disco && !!zone;
+      // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle,
+      // or with the storm off, over the middle of the map.
+      const disco = state.phase === 'play' && !!state.disco && (!!zone || state.stormOff);
       const wallColor = (zoneWall.mesh.material as THREE.MeshBasicMaterial).color;
       if (disco) wallColor.setHSL((time * 0.25) % 1, 1, 0.6);
       else wallColor.set(0x9a6bff);
-      if (disco && zone) {
+      if (disco) {
+        const [ballX, ballZ] = [zone?.x ?? 0, zone?.z ?? 0];
         if (!discoBall) {
           discoBall = createDiscoBall();
           scene.add(discoBall.group);
         }
         discoBall.group.visible = true;
-        discoBall.group.position.set(zone.x, DISCO_BALL_HEIGHT, zone.z);
+        discoBall.group.position.set(ballX, DISCO_BALL_HEIGHT, ballZ);
         discoBall.pose(time);
       } else if (discoBall) {
         discoBall.group.visible = false;
       }
-      const outside = !!zone && !!self && state.phase === 'play' && Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r;
+      // With the storm off nowhere's outside, but a disco storm is everywhere.
+      const outside = !!self && state.phase === 'play' && (zone ? Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r : disco);
       outsideTint.classList.toggle('is-on', outside);
       outsideTint.classList.toggle('is-disco', outside && disco);
       // Out dancing, the glow at the screen's edge changes color on every beat.
@@ -3696,7 +3699,7 @@ export const game: ClientGame<State, Action> = {
       }
       meDancing = outside && disco;
       // The dance music: loudest out in the storm, quieter further inside the circle.
-      const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : 0;
+      const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : -1;
       sounds.music(disco ? (fromEdge < 0 ? 1 : clamp(1 - fromEdge / 80, 0.3, 1)) : 0);
 
       // Up high there's further to see.
@@ -4345,7 +4348,8 @@ export const game: ClientGame<State, Action> = {
       }
       if (state.phase !== 'play' || !self) return '';
       if (state.clock <= GAME_SECONDS - 15) return '';
-      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? (state.limited ? 'Grab guns, ammo and gear! Stay inside the zone.' : 'Grab weapons and gear! Stay inside the zone.')
+      const stay = state.stormOff ? '' : ' Stay inside the zone.';
+      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? `${state.limited ? 'Grab guns, ammo and gear!' : 'Grab weapons and gear!'}${stay}`
         : 'All you have is your mallet. Go and find a gun!';
     }
 
@@ -4733,11 +4737,11 @@ export const game: ClientGame<State, Action> = {
               pops.lastElementChild?.classList.add('is-shrug');
             }
           }
-          if (state.disco && !before.disco) showToast('🪩 Disco storm! The zone heals you. Go dance in it!');
+          if (state.disco && !before.disco) showToast(state.stormOff ? '🪩 Disco storm! It heals everyone, wherever you are. Dance!' : '🪩 Disco storm! The zone heals you. Go dance in it!');
           if (state.disco && before.disco && state.disco <= DISCO_WARN && before.disco > DISCO_WARN) {
-            showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
+            showToast(`🪩 The disco ends in ${DISCO_WARN} s.${state.stormOff ? '' : ' Get back in the circle!'}`);
           }
-          if (!state.disco && before.disco && state.phase === 'play') showToast('🪩 The disco is over. The zone hurts again!');
+          if (!state.disco && before.disco && state.phase === 'play') showToast(`🪩 The disco is over.${state.stormOff ? '' : ' The zone hurts again!'}`);
           const gravity = gravityChange(before, state);
           if (gravity === 'start') showToast('🌙 Low gravity! Jump!');
           if (gravity === 'end') showToast('🌍 Gravity is back!');
@@ -4927,7 +4931,8 @@ export const game: ClientGame<State, Action> = {
         setText(aliveLabel, solo ? '🎯 Survive!' : state.teams && !state.teams.off ? `👥 ${teamsLeft} team${teamsLeft === 1 ? '' : 's'} left` : `👥 ${alive} left`);
         const zone = state.zone;
         zoneLabel.classList.toggle('is-closing', !!zone?.shrinking);
-        const zoneText = !zone || state.phase !== 'play' ? ''
+        zoneLabel.classList.toggle('is-off', state.stormOff);
+        const zoneText = state.phase !== 'play' ? '' : state.stormOff ? 'Storm off' : !zone ? ''
           : zone.shrinking ? '⚠️ Zone closing!'
             : zone.nr < zone.r ? `Zone shrinks in ${clock(zone.wait)}` : '';
         setText(zoneLabel, zoneText);

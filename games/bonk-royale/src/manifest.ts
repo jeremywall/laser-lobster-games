@@ -63,6 +63,14 @@ export const manifest: GameManifest = {
       ],
     },
     {
+      key: 'storm',
+      label: 'Storm',
+      choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'off', label: 'Off, and no time limit' },
+      ],
+    },
+    {
       key: 'ufos',
       label: 'UFOs',
       choices: [

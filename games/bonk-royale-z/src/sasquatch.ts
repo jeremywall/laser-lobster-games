@@ -142,9 +142,13 @@ export function moveSquatch<P extends Prey>(
     } else if (!goal) {
       // Nobody to chase: amble somewhere else inside the zone.
       if (!s.wander || Math.hypot(s.wander.x - s.x, s.wander.z - s.z) < 4 || fromZone(s.wander) > 0) {
-        const a = random() * Math.PI * 2;
-        const out = random() * Math.max(5, Math.min(zone.r, zone.nr) * 0.7);
-        s.wander = { x: zone.nx + Math.sin(a) * out, z: zone.nz + Math.cos(a) * out };
+        // With the storm off the zone goes past the edge of the map: then it tries again, or it would walk into the edge for good.
+        let tries = 0;
+        do {
+          const a = random() * Math.PI * 2;
+          const out = random() * Math.max(5, Math.min(zone.r, zone.nr) * 0.7);
+          s.wander = { x: zone.nx + Math.sin(a) * out, z: zone.nz + Math.cos(a) * out };
+        } while (!isInside(arena, s.wander.x, s.wander.z, 4) && ++tries < 20);
       }
       goal = s.wander;
     }

@@ -220,7 +220,7 @@ export interface State {
    * space states by this rather than by counting them or by when they arrived.
    */
   at: number;
-  /** Seconds left in this phase. While playing, it's seconds left before time runs out. */
+  /** Seconds left in this phase. While playing, it's seconds left before time runs out; with `stormOff`, it stops at 0 and nothing happens. */
   clock: number;
   /** Index into CHOICES for each player who has voted. */
   votes: Record<string, number>;
@@ -237,7 +237,10 @@ export interface State {
   ups: [string, string][];
   /** The giant pigeon everyone rides in on, from when it sets off until it has flown out of sight (see ride.ts); null otherwise. */
   ride: RideView | null;
+  /** The storm, or null before there's a map, and all through a match without one. */
   zone: Zone | null;
+  /** The host turned the storm and the time limit off (a beta test option). */
+  stormOff: boolean;
   /** Which of the map's pickup spots are empty right now. */
   gone: number[];
   /** Which of the map's loot boxes have been opened (see loot.ts). They stay open. */
@@ -351,7 +354,7 @@ export interface State {
   looted: [string, number] | null;
   /**
    * Seconds left of the disco storm while it's on, or null. Outside the safe circle heals
-   * instead of hurting while it's on (see disco.ts).
+   * instead of hurting while it's on (see disco.ts), or with `stormOff`, everywhere does.
    */
   disco: number | null;
   /**
