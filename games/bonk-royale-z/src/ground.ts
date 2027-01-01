@@ -21,7 +21,7 @@ export type Way = 'leans' | 'level' | 'along' | 'draped' | 'upright';
 export type GroundItem =
   | Look | Strip['look']
   | 'paint' | 'edge' | 'tree' | 'bush' | 'trashcan' | 'gnome' | 'grass' | 'pickup' | 'loot' | 'pad' | 'vehicle'
-  | 'mushroom' | 'chest' | 'marker' | 'glow' | 'egg';
+  | 'mushroom' | 'chest' | 'marker' | 'glow' | 'scorch' | 'egg';
 
 export interface Stand {
   way: Way;
@@ -79,6 +79,8 @@ export const STANDS: Record<GroundItem, Stand> = {
   // Where a cannonball, a tentacle or an egg will hit, and the fireflies' light.
   marker: { way: 'draped' },
   glow: { way: 'draped' },
+  // The burnt mark a rocket leaves (scorch.ts).
+  scorch: { way: 'draped' },
   // Round underneath, and never still.
   egg: { way: 'upright' },
 };

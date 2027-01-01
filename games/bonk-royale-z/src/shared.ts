@@ -4,6 +4,7 @@ import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
 import type { DisguiseKind, PropView } from './disguise.ts';
 import type { RideView } from './ride.ts';
+import type { Scorch } from './scorch.ts';
 import type { TeamMode } from './teams.ts';
 import type { Using } from './use.ts';
 import type { VehicleView } from './vehicles.ts';
@@ -290,6 +291,8 @@ export interface State {
   bonks: [string, string, number, number, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
+  /** The burnt marks rockets have left, oldest first: at most `SCORCH_MOST` of them (see scorch.ts). They stay until the match is over. */
+  scorches: Scorch[];
   /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it, or -2 (RUN_OVER) for driving into them. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */

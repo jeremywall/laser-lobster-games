@@ -96,6 +96,7 @@ import {
 import type { Choice, Device, Settled } from './quality.ts';
 import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
+import { createScorches } from './scorches.ts';
 import { createWorld, disposeAll } from './world.ts';
 import { createFireflies, createPersonGlow, personGlow } from './night.ts';
 import type { Fireflies } from './night.ts';
@@ -2030,6 +2031,8 @@ export const game: ClientGame<State, Action> = {
     /** The finishing pass (finish.ts), made only while the \`finish\` step is on. */
     let pipeline: Pipeline | null = null;
     const effects = createEffects(scene);
+    /** The burnt marks rockets leave, and the bits that fly off what they hit. */
+    const scorches = createScorches(scene, levelAt(rung));
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene, bestDetail(rung))]));
     const rocketModels = new Map<number, THREE.Group>();
     const bubbles = createBubbles(scene);
@@ -3323,6 +3326,7 @@ export const game: ClientGame<State, Action> = {
       rung = next;
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
+      scorches.setLevel(levelAt(rung));
       setCladding(claddingAt(rung));
       detailHands();
       for (const model of [...pickupModels, ...dropModels.values()]) detailPickup(model, goodsDetail());
@@ -3918,6 +3922,7 @@ export const game: ClientGame<State, Action> = {
 
       drawInvasion(moment, aliens, dt, time);
       effects.update(dt);
+      scorches.update(dt);
       moveCamera(state, mine, others, dt, now);
 
       // The zone's wall.
@@ -4784,6 +4789,7 @@ export const game: ClientGame<State, Action> = {
         const before = latest;
         latest = state;
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed, state.limited);
+        if (arena && world) scorches.show(state.scorches, arena, world);
         updateVote(state);
 
         // A state can only arrive late, never early, so trust the earliest ones and

@@ -633,6 +633,10 @@ export interface World {
    * stays on top as you come closer. It counts how coarsely a hill's folds are drawn too, not only the rough ground.
    */
   over(x: number, z: number): number;
+  /** How far the ground is drawn above (or below, less than 0) where it really is up close, wherever you stand: what something painted on it lies on. It changes with `fineness` too. */
+  lies(x: number, z: number): number;
+  /** Which way a rock's turned. That's only for looks, so the map doesn't say. */
+  turnOf(box: Box): number;
   /** How finely the ground's drawn now. Anything laid along it with `over` goes by this, so it needs laying again when it changes. */
   readonly fineness: Fineness | null;
   update(time: number): void;
@@ -1000,6 +1004,7 @@ export function createWorld(arena: Arena, rung: number): World {
     return geometry;
   };
 
+  const rockTurns = new Map<Box, number>();
   for (const b of arena.boxes) {
     // It's drawn as if on flat ground, then lifted to where it stands on the ground as it's drawn, and tipped if it leans. What follows the ground is tipped a step at a time (`alongGround`).
     const raise = raiseUnder(arena, b.x0, b.x1, b.z0, b.z1)[0];
@@ -1008,7 +1013,7 @@ export function createWorld(arena: Arena, rung: number): World {
     const before = lists.map((list) => list.length);
     if (b.lean) tip = tipTo({ ...b.lean, y });
     else lift = y;
-    drawBox({ ...b, h: b.run ? b.run.tall : b.h - (b.y ?? 0) });
+    drawBox({ ...b, h: b.run ? b.run.tall : b.h - (b.y ?? 0) }, b);
     const tipped = tip;
     lift = 0;
     tip = null;
@@ -1028,7 +1033,8 @@ export function createWorld(arena: Arena, rung: number): World {
       tip = null;
     }
   }
-  function drawBox(b: Box) {
+  /** Draws `b`, which is what `box` would be on flat ground. */
+  function drawBox(b: Box, box: Box) {
     const { x0, x1, z0, z1, h } = b;
     const mx = (x0 + x1) / 2;
     const mz = (z0 + z1) / 2;
@@ -1194,6 +1200,7 @@ export function createWorld(arena: Arena, rung: number): World {
         const size: Vec = [(x1 - x0) / 1.6, h / 1.2, (z1 - z0) / 1.6];
         shape.scale(...size);
         const turn = random() * Math.PI;
+        rockTurns.set(box, turn);
         shape.rotateY(turn);
         shape.translate(mx, h * 0.42, mz);
         const stone = 0x8a8a86 + Math.floor(random() * 3) * 0x080808;
@@ -1956,6 +1963,8 @@ export function createWorld(arena: Arena, rung: number): World {
     bumpMost: (x, z) => hillside?.most(x, z) ?? 0,
     // Never both: the bumps have sunk away before the ground's drawn as coarsely as the plain mesh.
     over: (x, z) => Math.max(plainOver(x, z), hillside?.mostNear(x, z) ?? 0),
+    lies: (x, z) => (bumpsAt(now) && hillside ? hillside.bumpNear(x, z) : drawnHeight(x, z) - height(x, z)),
+    turnOf: (box) => rockTurns.get(box) ?? 0,
     get fineness() {
       return bumpsAt(now);
     },

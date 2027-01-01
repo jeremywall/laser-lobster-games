@@ -62,6 +62,8 @@ import {
 import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
 import type { Usable, UseKind } from './use.ts';
+import { scorchOn, SCORCH_MOST } from './scorch.ts';
+import type { Scorch } from './scorch.ts';
 import { MALLET_SHOVE, MALLET_SHOVE_UP, malletHit } from './mallet.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import {
@@ -434,6 +436,8 @@ export class Match {
   private swings: string[] = [];
   private bonks: [string, string, number, number, number][] = [];
   private booms: [number, number, number, string][] = [];
+  /** The burnt marks rockets have left this match, oldest first (see scorch.ts). Only for looks: nothing here asks about them. */
+  private scorches: Scorch[] = [];
   private outs: [string, string, number][] = [];
   /** Who a bubble caught this tick, and the bubbles that popped. */
   private catches: [string, string][] = [];
@@ -1520,6 +1524,8 @@ export class Match {
   private explode(r: Rocket): void {
     const arena = this.arena!;
     this.booms.push([round(r.x), round(r.y), round(r.z), r.owner]);
+    const marked = scorchOn(arena, r.x, r.y, r.z);
+    if (marked !== null) this.scorches = [...this.scorches, [(this.scorches.at(-1)?.[0] ?? 0) + 1, round(r.x), round(r.y), round(r.z), marked] as const].slice(-SCORCH_MOST);
     const spec = SPECS.rpg;
     const rpg = WEAPONS.indexOf('rpg');
     for (const p of this.players) {
@@ -3159,6 +3165,7 @@ export class Match {
       swings: this.swings,
       bonks: this.bonks,
       booms: this.booms,
+      scorches: this.scorches,
       outs: this.outs,
       ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),
       aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.caught ? 3 : a.mode]),
