@@ -3912,7 +3912,7 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
   drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations,
   target circles that follow the ground (1.12.1) or things that lean with it (1.12.2). Leaning has tests (`lean.test.ts`: no gaps and no side deeper, shots, standing, walking into things, bots and a kart
-  getting past them, disguises, rings and mushrooms, over 8 seeds of each map), and was looked at as still frames. What's solid of a rock is a box and what's drawn is a round stone, often turned another way, so on a slope as on the flat
+  getting past them, disguises, rings and mushrooms, over 8 seeds of each map), and was looked at as still frames in a headless browser, where the real client also ran the start of a Forest and an Island round with bots and every event without an error. What's solid of a rock is a box and what's drawn is a round stone, often turned another way, so on a slope as on the flat
   the two can be well over 0.1 apart. How
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
