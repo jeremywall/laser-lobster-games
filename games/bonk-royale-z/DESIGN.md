@@ -185,11 +185,19 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   at most about 16 degrees. All of them keep 8 inside the Island's grass, so the sand and beach stay flat, and 12 from
   the Forest's edge, so the low wall round it stays on flat ground. They can run into each other but never pile up into one mountain
   (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
-  within 0.8 of level (or half their height, for low things) (`BOX_TILT`). Rocks, crates and logs stand on its lowest
-  point; huts and cabins have a foundation (below). Trees, pickups and pads sit on the ground where they are, and pads only go on ground
+  within 0.8 of level (or half their height, for low things) (`BOX_TILT`). Rocks, crates and logs
+  lean to lie along it, and huts and cabins have a foundation (both below). Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
+- **Things lie along the slope** (`lean.ts`): a crate, a log or a rock leans as the ground under it does on the whole, along its length and across it, so its whole foot is on the
+  ground and no side is buried deeper than the other. Where the ground bends under it, it sinks in just far enough that no part of its foot is off the ground, and a little
+  more on a crest, which the ground's mesh cuts the top off at Low. That's mostly under 0.07. On the 8 seeds of each map tried, about 1 in 20 is more than 0.15 deep somewhere, and the most is about 0.5, on a sharp crest.
+  Rocks sit a little way into the ground, as they do on the flat, but evenly all round. What's solid leans with it: shots, cover, walking into one and standing on
+  it all go by the leaning shape (`Box.lean`), so the side that leans out keeps you further off and the top slants. You walk up and down a slanted top like a roof.
+  A rock is a round stone and what's solid of it is still a box, as on flat ground. Loot boxes, bounce pads, bushes, trash cans, magic mushrooms and the pirates' chest lean too, and so do the rings under pickups and anything
+  dropped, which also lie along a leaning top or a roof. Beams of light still go straight up. Trees stay upright, with their trunks down to the lowest ground round them. Everything's in the same place as before 1.12.2, and on
+  flat ground nothing changed. `stills/slopes.jpg` shows a crate, a log, a rock and a loot box before and after, at Low and High.
 - **Foundations:** a hut or a cabin on a slope stands level on a foundation, of stone blocks under a cabin and upright boards
   under a hut (`FOUNDATION` in `world.ts`). Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
   their doors are never buried, and the foundation goes 0.3 down into the ground all the way round (`FOOT_DEEP`), so there's never a gap under it. The walls, the roof and
@@ -529,7 +537,8 @@ Something to find that turns you into a thing from the map, that looks just like
   pull toward it, and a shot that hits it sparks like a shot at a wall; only the hit marker and the damage say otherwise. The puff can be heard within 20 units (`DISGUISE_EARSHOT`).
 - **The hit area is the thing's,** not yours (`bitsOf`): a gnome and a trash can are small, a crate is a square block, and a tree is its trunk and its branches, so it's easy to hit.
   Rocket blasts are measured to the nearest bit of it.
-- **It stands like the real ones:** crates square to the map, trees turned the way a tree there would be, and on a slope, down to the lowest ground under it (`propFor`).
+- **It stands like the real ones** (`propFor`): crates square to the map, and trees turned the way a tree there would be. On a slope a crate, a bush or a trash can leans exactly as a real one there would, for shots as well as to look at,
+  and a tree goes down to the lowest ground under it. Up on a roof or a leaning rock, they lean with that.
 - **Your own view** goes to 3rd person, further out than usual, even if you play in 1st: right behind something small, and up over the top of a tree, so the others round it aren't in the way
   (`DISGUISE_LOOKS`). The sniper's scope is off. The crosshair still shows where your shot will go.
 - **In disguise** you don't pick anything up or eat mushrooms. The zone still hurts you, and doesn't give you away until it knocks you out. Everyone comes out when the fight ends.
@@ -2373,6 +2382,8 @@ which is dropped last, to the top, which is dropped first:
 | `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
 | `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
+| `arena.ts` | `LEANS` / `LEDGE` | crates, rocks and logs lean / you step up 0.3 by yourself, which is more than any leaning top rises in a step |
+| `lean.ts` | `LOOK` / `PRESSED` / `MESH` | the ground's looked at every 0.3 under something / everything leaning is pressed 0.02 into it / and as deep as a crest 1.1 out either way could be cut off |
 | `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a hut or cabin stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
 | `world.ts` | `FOUNDATION` | a cabin's stones 0.62 by 0.3, a hut's boards 0.42 wide / 0.2 and 0.16 out past the walls |
 | `models.ts` | `MARKER_CELL` / `MARKER_LIFT` | a target circle's corners are 0.28 apart / it lies 0.06 clear of the ground |
@@ -2673,6 +2684,12 @@ which is dropped last, to the top, which is dropped first:
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
   standing, bumping and shots as before.
+- **Leaning things** (`lean.ts`): `restOn` fits a plane to the ground under a foot and lowers it until no part of the foot is off the ground, and `restAt` (`arena.ts`) does
+  that on a map. A box that leans has `lean`: the middle of its foot, its size and which way its sides point. `y` is then the middle of its foot and `h` is that plus how tall it is, and
+  its `x0` to `z1` are still where it would be standing level, so finding room for things goes as it always did and maps come out the same.
+  `floorAt` and `roofBelow` use `leanTop`, `rayHit` uses `leanHit`, and `pushOut` uses `leanOut`, which keeps people off the outline of whatever part of it is beside them. Boxes only need
+  sums and square roots, so the server and every browser agree. Someone in disguise has `up` in their `Prop` if they lean, sent as two more numbers in `props`, and `hitShape` turns a shot round
+  to where the thing would be upright. A leaning mushroom's cap bounces you where it's drawn (`capTopAt` in `mushrooms.ts`), on foot and in a vehicle.
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -2964,8 +2981,9 @@ which is dropped last, to the top, which is dropped first:
 - **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
   The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
-  flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
-  round them so none float.
+  flat ground and then lifted to where they stand, or tipped if they lean (`tip` in `world.ts`), and tree trunks go down to the lowest ground
+  round them so none float. `standLoot`, `standPad`, `standOn` and `layRing` (`drape.ts`) do the same for what isn't part of the map's own meshes, and raise
+  rings clear of the ground as it's drawn.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
@@ -3892,8 +3910,10 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   and shoot under it.
 - **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
   ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
-  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations
-  or target circles that follow the ground (1.12.1). How
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations,
+  target circles that follow the ground (1.12.1) or things that lean with it (1.12.2). Leaning has tests (`lean.test.ts`: no gaps and no side deeper, shots, standing, walking into things, bots and a kart
+  getting past them, disguises, rings and mushrooms, over 8 seeds of each map), and was looked at as still frames in a headless browser, where the real client also ran the start of a Forest and an Island round with bots and every event without an error. What's solid of a rock is a box and what's drawn is a round stone, often turned another way, so on a slope as on the flat
+  the two can be well over 0.1 apart. How
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.

@@ -79,10 +79,11 @@ test('everything stands on the ground: boxes, trees, pickups and pads', () => {
       for (const b of a.boxes) {
         const y = b.y ?? 0;
         const under = [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]].map(([x, z]) => groundAt(a, x!, z!));
-        assert.ok((b.foot ?? y) <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
+        // What leans lies along the ground instead, which lean.test.ts checks.
+        if (!b.lean) assert.ok((b.foot ?? y) <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
         assert.ok(Math.max(...under) - Math.min(...under) <= 0.8 + 1e-9, `${kind} ${b.look} isn't too tilted`);
         // A hut or a cabin stands above the ground on its foundation (see drape.test.ts), and everything else on its lowest corner or lower.
-        if (!FOUNDED.includes(b.look)) assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
+        if (!b.lean && !FOUNDED.includes(b.look)) assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
         assert.ok(b.h > y, 'its top is above its bottom');
         if (y > 1) raised++;
       }

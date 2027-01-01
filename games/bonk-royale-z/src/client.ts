@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE, slopeAt } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -34,7 +34,7 @@ import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from '.
 import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
-import { layDown } from './drape.ts';
+import { layDown, layRing, standLoot, standOn, standPad, turnOn, UP } from './drape.ts';
 import { dropFacings } from './facing.ts';
 import { dropHillsides } from './hillside.ts';
 import { createTentacle, floodLook, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveLook, waveShape } from './spectacles.ts';
@@ -53,6 +53,7 @@ import {
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
 import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
+import type { Rest } from './lean.ts';
 import { LOOT_OPEN_SECONDS, lootToUse } from './loot.ts';
 import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from './use.ts';
 import type { Device as PlayingWith, Usable } from './use.ts';
@@ -63,7 +64,7 @@ import type { Seen } from './vehicles.ts';
 import { AT } from './skeleton.ts';
 import { angleTo, CAP_HIT, clamp, EYE, GRAVITY, HEIGHT, isGrounded } from './physics.ts';
 import type { Cap } from './physics.ts';
-import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
+import { areUp, CAP_TOP, CAP_WIDE, grownAt, MUSHROOM_LASTS, shroomAt, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { ANIMALS, ZOO_KINDS } from './zoo.ts';
@@ -1175,10 +1176,10 @@ function createSquatchActor(scene: THREE.Scene) {
  * The Forest's magic mushroom ring: big bouncy caps and small ones to eat, popping up with an
  * overshoot, wobbling when someone bounces, regrowing, and shrinking back into the ground.
  */
-function createMushroomRing(scene: THREE.Scene) {
+function createMushroomRing(scene: THREE.Scene, arena: Arena) {
   const root = new THREE.Group();
   scene.add(root);
-  const models = new Map<number, ReturnType<typeof createMushroom> & { big: boolean; squash: number; back: number; there: boolean }>();
+  const models = new Map<number, ReturnType<typeof createMushroom> & { big: boolean; squash: number; back: number; there: boolean; rest: Rest }>();
   /** A springy pop: overshoots past full size, then settles. */
   const pop = (t: number) => (t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2);
   return {
@@ -1190,12 +1191,13 @@ function createMushroomRing(scene: THREE.Scene) {
         let m = models.get(id);
         if (!m) {
           const big = kind === 0;
-          const model = big ? createMushroom(true, MUSHROOM_COLORS[(id / 2) % MUSHROOM_COLORS.length]!, CAP_RADIUS + 0.2, CAP_TOP + 0.05)
-            : createMushroom(false, MUSHROOM_COLORS[(id + 3) % MUSHROOM_COLORS.length]!, 0.38, 0.6);
-          model.group.position.set(x, y, z);
-          model.group.rotation.y = id * 1.7;
+          const model = big ? createMushroom(true, MUSHROOM_COLORS[(id / 2) % MUSHROOM_COLORS.length]!, CAP_WIDE[0], CAP_TOP + 0.05)
+            : createMushroom(false, MUSHROOM_COLORS[(id + 3) % MUSHROOM_COLORS.length]!, CAP_WIDE[1], 0.6);
+          const rest = shroomAt(arena, { x, z }, big ? 0 : 1);
+          model.group.position.set(x, rest.y, z);
+          turnOn(model.group, rest, id * 1.7);
           root.add(model.group);
-          m = { ...model, big, squash: 0, back: 1, there: true };
+          m = { ...model, big, squash: 0, back: 1, there: true, rest };
           models.set(id, m);
         }
         seen.add(id);
@@ -1211,10 +1213,10 @@ function createMushroomRing(scene: THREE.Scene) {
         m.group.scale.setScalar(Math.max(0.001, size));
         m.cap.scale.set(1 + 0.25 * wobble, 1 - 0.45 * wobble, 1 + 0.25 * wobble);
         // The small ones bob and turn, so they look tasty.
-        m.group.position.y = y + bumpUnder(x, y, z);
+        m.group.position.y = m.rest.y + bumpUnder(x, y, z);
         if (!m.big) {
           m.group.position.y += 0.08 + 0.08 * Math.sin(time * 3 + id);
-          m.group.rotation.y = id * 1.7 + time * 0.8;
+          turnOn(m.group, m.rest, id * 1.7 + time * 0.8);
         }
       }
       for (const [id, m] of models) {
@@ -1331,13 +1333,6 @@ function createPigeonActor(scene: THREE.Scene) {
   };
 }
 
-const UP = new THREE.Vector3(0, 1, 0);
-const upward = new THREE.Vector3();
-/** Tips something flat to lie along the ground at (x, z), up a hillside or not. */
-function leanTo(thing: THREE.Object3D, arena: Arena, x: number, z: number): void {
-  const [along, across] = slopeAt(arena, x, z);
-  thing.quaternion.setFromUnitVectors(UP, upward.set(-along, 1, -across).normalize());
-}
 /**
  * The Island's pirates: the ship rocking as it sails round, smoke from its cannons when they
  * fire, the cannonballs in the air with a marker where each will land, and the treasure chest.
@@ -1357,6 +1352,8 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
   let shipAt: { x: number; z: number } | null = null;
   let shipVersion: Detail = 'simple';
   let chestVersion: Detail = 'simple';
+  /** Where the chest was last, and how it lies on the ground there: the tsunami can wash it up a hill. */
+  let chestAt: { x: number; z: number; rest: Rest } | null = null;
   return {
     /** Where the ship is right now, for the minimap, or null. */
     get ship() {
@@ -1427,9 +1424,11 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
       chest.visible = !!box;
       if (box) {
         const y = groundAt(arena, box[0], box[1]);
-        chest.position.set(box[0], y + bumpUnder(box[0], y, box[1], 0.6), box[1]);
+        // It never stops turning a little from side to side, so its foot is as wide as it is from corner to corner.
+        if (chestAt?.x !== box[0] || chestAt.z !== box[1]) chestAt = { x: box[0], z: box[1], rest: standOn(chest, arena, box[0], box[1], 1.9, 1.9, { round: true }) };
+        chest.position.y = chestAt.rest.y + bumpUnder(box[0], y, box[1], 0.6);
         chest.userData.detail(chestVersion = detail(box[0], y + 0.5, box[1], BIG.chest, chestVersion));
-        chest.rotation.y = Math.sin(time * 0.8) * 0.3;
+        turnOn(chest, chestAt.rest, Math.sin(time * 0.8) * 0.3);
         if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
       }
     },
@@ -2133,20 +2132,19 @@ export const game: ClientGame<State, Action> = {
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind, goodsDetail());
         model.position.set(p.x, p.y + 1, p.z);
-        leanTo(model.getObjectByName('ring')!, arena!, p.x, p.z);
+        layRing(model, arena!, world, p.x, p.y, p.z);
         scene.add(model);
         return model;
       });
       lootModels = arena.loot.map((b) => {
         const model = createLootBox(goodsDetail());
-        model.group.position.set(b.x, b.y, b.z);
-        model.group.rotation.y = b.yaw;
+        standLoot(model, arena!, world, b);
         scene.add(model.group);
         return model;
       });
       padModels = arena.pads.map((p) => {
         const model = createPad(PAD_RADIUS, goodsDetail());
-        model.position.set(p.x, p.y ?? 0, p.z);
+        standPad(model, arena!, world, p);
         scene.add(model);
         return { model, bouncedAt: -Infinity };
       });
@@ -3483,7 +3481,7 @@ export const game: ClientGame<State, Action> = {
 
       // The magic mushroom ring, growing and shrinking on the server's clock.
       const sprouted = state.mushrooms;
-      if (sprouted !== null) shroomRing ??= createMushroomRing(scene);
+      if (sprouted !== null) shroomRing ??= createMushroomRing(scene, arena!);
       shroomRing?.show(state.shrooms, sprouted === null ? 0 : grownAt((playback(now) - sprouted) / 1000), dark, dt, time, watchingSpot ?? shown, goodsDetail);
 
       // And the garden gnomes that have come alive, gliding between updates like the aliens.
@@ -3867,10 +3865,7 @@ export const game: ClientGame<State, Action> = {
           dropModels.set(id, model);
         }
         model.position.set(x, y + 1, z);
-        const ring = model.getObjectByName('ring')!;
-        ring.userData.up ??= ring.position.y;
-        ring.position.y = ring.userData.up + world.bumpMost(x, z);
-        if (arena) leanTo(ring, arena, x, z);
+        if (arena) layRing(model, arena, world, x, y, z);
         detailPickup(model, goodsDetail(Math.hypot(x - near.x, y - near.y, z - near.z)));
         model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
       }

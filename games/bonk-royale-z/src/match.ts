@@ -1,10 +1,12 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
 import { bitsOf, DISGUISE_AGAIN, DISGUISE_NOTICE, DISGUISE_NUDGE, DISGUISES, isDisguise, propFor } from './disguise.ts';
-import type { DisguiseKind, Prop } from './disguise.ts';
+import type { DisguiseKind, Prop, PropView } from './disguise.ts';
 import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, nearestFree, pushOut, rayHit } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import { ammoSpec, freshRounds, gunsCarried, GUNS_RANKED, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
 import type { AmmoMode, AmmoSpec, Rounds } from './ammo.ts';
+import { axesOf, withinOf } from './lean.ts';
+import type { Up } from './lean.ts';
 import {
   BUBBLE_GUN, BUBBLE_RADIUS, BUBBLE_SPEED, bubbleAt, CATCH_AGAIN, CATCH_RADIUS, fallDamage, floatAt, lastsFor, middleOf,
 } from './bubble.ts';
@@ -246,6 +248,8 @@ export interface Drop {
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+/** For which way something leans, where a hundredth would show. */
+const finely = (n: number) => Math.round(n * 1e4) / 1e4;
 
 /** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity, zoo breakout, nightfall or mushroom ring (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
@@ -3127,7 +3131,7 @@ export class Match {
       ups: this.ups,
       // In the order they were made, which says nothing about whose they are.
       props: this.players.flatMap((p) => (p.hiding ? [p.hiding] : [])).sort((a, b) => a.id - b.id)
-        .map((h) => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw)]),
+        .map((h): PropView => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw), ...(h.up ? [finely(h.up[0]), finely(h.up[2])] as const : [] as const)]),
       changes: this.changes,
       ride: this.rideView(),
       zone: this.arena && this.zone(),
@@ -3220,12 +3224,25 @@ export class Match {
 }
 
 /** Something shots can hit: a cylinder, standing at `at`, or a square block, `radius` from its middle to each side. */
-interface Shape { at: readonly [number, number, number]; height: number; radius: number; square?: boolean }
+interface Shape { at: readonly [number, number, number]; height: number; radius: number; square?: boolean; lean?: Leaning }
+/** Something leaning on a slope is where it would be standing upright, tipped about its foot, with its sides pointing these ways (see lean.ts). */
+interface Leaning { x: number; y: number; z: number; axes: readonly [Up, Up, Up] }
 
 /** Every bit of something someone has turned into (see disguise.ts). */
-export const shapesOfProp = ({ kind, x, y, z }: Pick<Prop, 'kind' | 'x' | 'y' | 'z'>): Shape[] => (
-  bitsOf(kind).map((b) => ({ at: [x, y + b.up, z], height: b.height, radius: b.radius, ...(b.square ? { square: true } : {}) }))
-);
+export const shapesOfProp = ({ kind, x, y, z, up }: Pick<Prop, 'kind' | 'x' | 'y' | 'z' | 'up'>): Shape[] => {
+  const lean = up && { x, y, z, axes: axesOf(up) };
+  return bitsOf(kind).map((b) => ({ at: [x, y + b.up, z], height: b.height, radius: b.radius, ...(b.square ? { square: true } : {}), ...(lean ? { lean } : {}) }));
+};
+/** Where something is for a shape that leans, as if it were the shape that's upright. */
+const uprightFor = (l: Leaning, x: number, y: number, z: number): [number, number, number] => {
+  const [u, v, w] = withinOf(l, l.axes, x, y, z);
+  return [l.x + u, l.y + v, l.z + w];
+};
+const besideOf = (shape: Shape, b: { x: number; y: number; z: number }) => {
+  if (!shape.lean) return b;
+  const [x, y, z] = uprightFor(shape.lean, b.x, b.y, b.z);
+  return { x, y, z };
+};
 
 /** A bubble round someone whose feet are at `at`. */
 const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: number, radius: number): Shape => (
@@ -3233,17 +3250,19 @@ const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: numbe
 );
 
 /** Whether something this wide, here, touches a shape. */
-const isTouching = (shape: Shape, b: { x: number; y: number; z: number }, wide: number) => (
-  acrossTo(shape, b) < wide && b.y > shape.at[1] - wide && b.y < shape.at[1] + shape.height + wide
-);
+const isTouching = (shape: Shape, where: { x: number; y: number; z: number }, wide: number) => {
+  const b = besideOf(shape, where);
+  return acrossTo(shape, b) < wide && b.y > shape.at[1] - wide && b.y < shape.at[1] + shape.height + wide;
+};
 /** How far something is from a shape's side, across the ground: 0 or less inside it. */
 const acrossTo = ({ at, radius, square }: Shape, b: { x: number; z: number }) => (
   square ? Math.hypot(Math.max(0, Math.abs(at[0] - b.x) - radius), Math.max(0, Math.abs(at[2] - b.z) - radius)) : Math.hypot(at[0] - b.x, at[2] - b.z) - radius
 );
 /** How far something is from the nearest bit of a shape. */
-const farFrom = (shape: Shape, b: { x: number; y: number; z: number }) => (
-  Math.hypot(Math.max(0, acrossTo(shape, b)), Math.max(0, shape.at[1] - b.y, b.y - shape.at[1] - shape.height))
-);
+const farFrom = (shape: Shape, where: { x: number; y: number; z: number }) => {
+  const b = besideOf(shape, where);
+  return Math.hypot(Math.max(0, acrossTo(shape, b)), Math.max(0, shape.at[1] - b.y, b.y - shape.at[1] - shape.height));
+};
 
 /** How tall a player is right now: about half height while sliding (see slide.ts), and scaled when tiny or giant (see mushrooms.ts). */
 export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
@@ -3251,7 +3270,12 @@ export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE
 export const eyeOf = (p: { slide: Slide; size: Size; passenger?: number }) => ((p.passenger ?? -1) >= 0 ? SEATED_EYE : p.slide.on ? SLIDE_EYE : EYE) * SIZE_SCALE[p.size];
 
 /** How far along a ray it first touches a shape, or null if it misses. */
-export function hitShape(eye: readonly [number, number, number], dir: readonly [number, number, number], { at, height, radius, square }: Shape): number | null {
+export function hitShape(eye: readonly [number, number, number], dir: readonly [number, number, number], { at, height, radius, square, lean }: Shape): number | null {
+  if (lean) {
+    const from = uprightFor(lean, ...eye);
+    const to = uprightFor(lean, eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]);
+    return hitShape(from, [to[0] - from[0], to[1] - from[1], to[2] - from[2]], { at, height, radius, ...(square ? { square } : {}) });
+  }
   if (!square) return hitPerson(eye, dir, at, height, radius);
   let enter = 0;
   let exit = Infinity;

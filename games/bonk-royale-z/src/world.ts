@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, steepAt, trunkFoot, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { stuffCode } from './cladding.ts';
 import type { Fineness } from './bumps.ts';
 import { bumpsAt } from './detail.ts';
-import { drawnAt } from './drape.ts';
+import { drawnAt, leaning } from './drape.ts';
 import type { Detail } from './detail.ts';
 import { face, surfaceMaterial } from './facing.ts';
 import { bushTop, BUSH_HEAP, hedgeTop, PINE_TIERS, ROUND_TOP } from './foliage.ts';
@@ -17,6 +17,7 @@ import { createFading, createGrove, fades } from './grove.ts';
 import type { Grove, Standing } from './grove.ts';
 import { createHillside } from './hillside.ts';
 import type { Hillside } from './hillside.ts';
+import type { Lean } from './lean.ts';
 import type { Material } from './materials.ts';
 import { has } from './quality.ts';
 import { mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
@@ -216,6 +217,13 @@ interface Part {
 
 /** Lifts every face drawn while it's set, for something standing on a hill. */
 let lift = 0;
+/** And tips it, for something leaning on one: where to take everything from where it would be on flat ground. */
+let tip: THREE.Matrix4 | null = null;
+/** Tips something at (x, `y`, z) the way it leans, and lifts it there from flat ground. */
+function tipTo({ x, y, z, ax, up, az }: Lean): THREE.Matrix4 {
+  return new THREE.Matrix4().set(ax[0], up[0], az[0], x, ax[1], up[1], az[1], y, ax[2], up[2], az[2], z, 0, 0, 0, 1)
+    .multiply(new THREE.Matrix4().makeTranslation(-x, 0, -z));
+}
 /** The square (see squares.ts) whose high-poly things take the place of what's drawn while it's set, or -1 for what's always drawn. */
 let owner = -1;
 
@@ -229,7 +237,8 @@ class Faces {
   }
 
   /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats. */
-  quad(c: number[][], u = 1, v = 1) {
+  quad(flat: number[][], u = 1, v = 1) {
+    const c = tip ? flat.map(([x, y, z]) => new THREE.Vector3(x, y, z).applyMatrix4(tip!).toArray()) : flat;
     const normal = new THREE.Vector3()
       .crossVectors(
         new THREE.Vector3(c[1]![0]! - c[0]![0]!, c[1]![1]! - c[0]![1]!, c[1]![2]! - c[0]![2]!),
@@ -825,7 +834,9 @@ export function createWorld(arena: Arena, rung: number): World {
     place.rotation.set(0, yaw, 0);
     place.scale.set(...size);
     place.updateMatrix();
-    squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade));
+    if (tip) place.matrix.premultiply(tip);
+    // By where it would be on flat ground, like the simple one it takes the place of: leaning can move it into the next square.
+    squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade), squareOf(x, z));
   }
   /** Draws something simple that a high-poly one takes the place of up close. */
   function standIn(x: number, z: number, draw: () => void) {
@@ -876,14 +887,18 @@ export function createWorld(arena: Arena, rung: number): World {
   };
 
   for (const b of arena.boxes) {
-    // On a hill, it's drawn as if on flat ground, then lifted to where it stands.
+    // On a hill, it's drawn as if on flat ground, then lifted to where it stands, and tipped if it leans.
     const y = b.y ?? 0;
     const lists = [rocks, logs, smooth, tires];
     const before = lists.map((list) => list.length);
-    lift = y;
+    if (b.lean) tip = tipTo(b.lean);
+    else lift = y;
     drawBox(y ? { ...b, h: b.h - y } : b);
+    const tipped = tip;
     lift = 0;
-    if (y) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.translate(0, y, 0)));
+    tip = null;
+    if (tipped) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.applyMatrix4(tipped)));
+    else if (y) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.translate(0, y, 0)));
   }
   function drawBox(b: Box) {
     const { x0, x1, z0, z1, h } = b;
@@ -1320,9 +1335,7 @@ export function createWorld(arena: Arena, rung: number): World {
       const these = list.map((t, k): Standing => {
         const i = n++;
         // On a slope, the trunk goes down to the lowest ground round it, so it never floats.
-        const r = trunkRadius(t) * 1.2;
-        const foot = arena.hills.length === 0 ? t.y
-          : Math.min(t.y, height(t.x + r, t.z), height(t.x - r, t.z), height(t.x, t.z + r), height(t.x, t.z - r));
+        const foot = trunkFoot(arena, t.x, t.z, trunkRadius(t));
         spot.position.set(t.x, foot, t.z);
         spot.rotation.set(0, treeTurn(t.x, t.z), 0);
         spot.scale.setScalar(t.size);
@@ -1445,9 +1458,10 @@ export function createWorld(arena: Arena, rung: number): World {
     return mesh;
   }
   /** Puts `spot` where something this big stands. */
-  function placeAt({ x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number) {
+  function placeAt({ x, y, z, yaw, up }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw' | 'up'>, size: number) {
     spot.position.set(x, y, z);
     spot.rotation.set(0, yaw, 0);
+    if (up) spot.quaternion.premultiply(leaning(up));
     spot.scale.setScalar(size);
     spot.updateMatrix();
   }
@@ -1456,7 +1470,7 @@ export function createWorld(arena: Arena, rung: number): World {
     return color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100);
   }
   /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
-  function stand(mesh: THREE.InstancedMesh, i: number, at: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[], shade = 1) {
+  function stand(mesh: THREE.InstancedMesh, i: number, at: Pick<Prop, 'x' | 'y' | 'z' | 'yaw' | 'up'>, size: number, tints?: number[], shade = 1) {
     placeAt(at, size);
     mesh.setMatrixAt(i, spot.matrix);
     if (tints) mesh.setColorAt(i, tinge(at, tints));

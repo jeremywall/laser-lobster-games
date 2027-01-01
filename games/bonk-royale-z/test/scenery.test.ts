@@ -52,14 +52,14 @@ function drawn(world: World) {
 
 /**
  * What Bonk Royale 1.55.0, which this game was copied from, makes of seed 5: a fingerprint of the map, and what the whole of it
- * takes to draw at Low. The Island and the Forest are Z's own, since 1.7.0 gave them their big hills
- * and 1.12.1 the foundations under their huts and cabins.
+ * takes to draw at Low. The Island and the Forest are Z's own, since 1.7.0 gave them their big hills,
+ * 1.12.1 the foundations under their huts and cabins, and 1.12.2 crates, rocks and logs that lean with the slope.
  */
 const BEFORE: Record<MapKind, { solid: string; triangles: number; draws: number }> = {
   city: { solid: '649abf821d930a14', triangles: 221362, draws: 244 },
-  island: { solid: '759c4505ff609af6', triangles: 432676, draws: 127 },
+  island: { solid: '6eeb7d08d282dfa3', triangles: 432676, draws: 127 },
   suburbs: { solid: 'a771241919b2a3c4', triangles: 505054, draws: 244 },
-  forest: { solid: '3714c630d8074a47', triangles: 775110, draws: 181 },
+  forest: { solid: '450485687bc8c2fb', triangles: 775110, draws: 181 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 
