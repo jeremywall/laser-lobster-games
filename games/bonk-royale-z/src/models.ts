@@ -1481,6 +1481,8 @@ const MARKER_LIFT = 0.06;
 
 export interface TargetMarker {
   group: THREE.Group;
+  /** How far it reaches from its middle. */
+  radius: number;
   fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   /**
@@ -1524,7 +1526,7 @@ export function createTargetMarker(radius: number): TargetMarker {
   const parts = [[ring, 0], [fill, 0], [bars[0]!, 0.01], [bars[1]!, 0.01]] as const;
   for (const [mesh] of parts) group.add(mesh);
   return {
-    group, fill, ring,
+    group, radius, fill, ring,
     lay(x, y, z, ground) {
       group.position.set(x, y, z);
       for (const [{ geometry }, up] of parts) {

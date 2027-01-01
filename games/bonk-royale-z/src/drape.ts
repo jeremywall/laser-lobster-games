@@ -1,14 +1,17 @@
 import * as THREE from 'three';
-import { groundAt, PAD_RADIUS, restAt, upAt } from './arena.ts';
+import { groundAt, PAD_RADIUS, raiseUnder, standAt, upAt } from './arena.ts';
 import type { Arena, LootBox, Pad } from './arena.ts';
+import { STANDS } from './ground.ts';
+import type { GroundItem } from './ground.ts';
 import { axesOf, UPRIGHT } from './lean.ts';
-import type { Footing, Rest, Up } from './lean.ts';
+import type { Rest, Up } from './lean.ts';
 import type { LootBoxModel, TargetMarker } from './models.ts';
 import type { World } from './world.ts';
 
 /**
- * Laying flat things along the hills, and standing things on them that lean as they do (see lean.ts). A hill is drawn as a mesh, which in a fold between two of its corners is
- * a little above where the ground really is, so whatever lies on the ground has to clear both.
+ * Laying flat things along the ground, and standing models on it, as `STANDS` in ground.ts says each does. A hill is drawn as a mesh, which in a fold between two of its corners is
+ * a little above where the ground really is, and roads, sidewalks and lawns are a hair above it everywhere (`raiseAt` in arena.ts), so whatever lies on the ground has to clear
+ * them all, and whatever stands on it stands on what's drawn there.
  */
 
 /** How high a hilly map's plain ground is drawn anywhere on it. The mesh is a grid or a disc of rings, lying flat round (0, 0) before it was raised. */
@@ -28,8 +31,9 @@ export function drawnAt(geometry: THREE.BufferGeometry): (x: number, z: number) 
   if (geometry instanceof THREE.PlaneGeometry) {
     const { width, height, widthSegments, heightSegments } = geometry.parameters;
     return (x, z) => {
-      const [i, k] = [Math.floor(((x + width / 2) / width) * widthSegments), Math.floor(((z + height / 2) / height) * heightSegments)];
-      return i < 0 || k < 0 || i >= widthSegments || k >= heightSegments ? 0 : square(k * (widthSegments + 1) + i, widthSegments + 1, x, z);
+      if (Math.abs(x) > width / 2 || Math.abs(z) > height / 2) return 0;
+      const [i, k] = [Math.min(widthSegments - 1, Math.floor(((x + width / 2) / width) * widthSegments)), Math.min(heightSegments - 1, Math.floor(((z + height / 2) / height) * heightSegments))];
+      return square(k * (widthSegments + 1) + i, widthSegments + 1, x, z);
     };
   }
   const { innerRadius, outerRadius, thetaSegments, phiSegments } = (geometry as THREE.RingGeometry).parameters;
@@ -56,10 +60,13 @@ export function layDown(marker: TargetMarker, arena: Arena, world: Pick<World, '
   const was = laid.get(marker);
   if (was && was.x === x && was.y === y && was.z === z && was.arena === arena && was.fineness === fineness) return;
   laid.set(marker, { x, y, z, arena, fineness });
-  const grounded = y - groundAt(arena, x, z) < 0.3;
-  if (grounded && arena.hills.length > 0) marker.lay(x, y, z, (px, pz) => groundAt(arena, px, pz) + (world?.over(px, pz) ?? 0));
-  else marker.lay(x, y, z);
+  const grounded = y - groundAt(arena, x, z) < GROUNDED;
+  const raise = grounded ? raiseUnder(arena, x - marker.radius, x + marker.radius, z - marker.radius, z + marker.radius)[1] : 0;
+  if (grounded && arena.hills.length > 0) marker.lay(x, y, z, (px, pz) => groundAt(arena, px, pz) + (world?.over(px, pz) ?? 0) + raise);
+  else marker.lay(x, y + raise, z);
 }
+/** Anything lower over the ground than this is on it, and not up on something. */
+const GROUNDED = 0.3;
 
 export const UP = new THREE.Vector3(0, 1, 0);
 /** The turn that tips something upright so it leans this way (see lean.ts). */
@@ -73,11 +80,27 @@ export function turnOn(thing: THREE.Object3D, { up }: Pick<Rest, 'up'>, yaw: num
   if (up !== UPRIGHT) thing.quaternion.premultiply(leaning(up));
 }
 
-/** Stands something `wide` by `deep` on the ground at (x, z), leaning to lie along it. */
-export function standOn(thing: THREE.Object3D, arena: Arena, x: number, z: number, wide: number, deep: number, footing: Footing = {}): Rest {
-  const rest = restAt(arena, x, z, wide, deep, footing);
+/** How far something standing on the ground is drawn above where it really is, to be on the road, the sidewalk or the lawn that's drawn there. */
+export function raiseFor(arena: Arena, item: GroundItem, x: number, z: number, yaw = 0, size = 0): number {
+  const { foot, way } = STANDS[item];
+  const [wide, deep] = foot ?? (way === 'upright' ? [size * 2, size * 2] : [size, size]);
+  const [sin, cos] = STANDS[item].round ? [0, 1] : [Math.abs(Math.sin(yaw)), Math.abs(Math.cos(yaw))];
+  const [dx, dz] = [(wide * cos + deep * sin) / 2, (wide * sin + deep * cos) / 2];
+  return raiseUnder(arena, x - dx, x + dx, z - dz, z + dz)[0];
+}
+
+/** How this kind of thing is drawn standing on the ground at (x, z). `size` is for what comes in several (see `standAt`). */
+export function drawnRest(arena: Arena, item: GroundItem, x: number, z: number, yaw = 0, size = 0): Rest {
+  const rest = standAt(arena, item, x, z, yaw, size);
+  return { y: rest.y + raiseFor(arena, item, x, z, yaw, size), up: rest.up };
+}
+
+/** Stands a model on the ground at (x, z), the way this kind of thing does. */
+export function standOn(thing: THREE.Object3D, arena: Arena, item: GroundItem, x: number, z: number, yaw = 0, size = 0): Rest {
+  const rest = drawnRest(arena, item, x, z, yaw, size);
+  const wide = STANDS[item].foot?.[0] ?? size;
   thing.position.set(x, rest.y, z);
-  turnOn(thing, rest, footing.yaw ?? 0);
+  turnOn(thing, rest, yaw);
   // A beam of light goes straight up whatever it's on, from just far enough down that its foot is in the ground all the way round.
   const beam = thing.getObjectByName('beam');
   if (beam) {
@@ -89,7 +112,8 @@ export function standOn(thing: THREE.Object3D, arena: Arena, x: number, z: numbe
 
 /** How far a ring from `inner` to `outer` across the middle of something has to be up from its foot, for the ground to cover none of it. */
 export function clearOf(arena: Arena, world: Ground, { y, up }: Rest, x: number, z: number, inner: number, outer: number): number {
-  if (arena.hills.length === 0) return 0;
+  const raise = raiseUnder(arena, x - outer, x + outer, z - outer, z + outer)[1];
+  if (arena.hills.length === 0) return Math.max(0, raise - y);
   const [ax, , az] = axesOf(up);
   let most = 0;
   for (let i = 0; i < 20; i++) {
@@ -97,7 +121,7 @@ export function clearOf(arena: Arena, world: Ground, { y, up }: Rest, x: number,
     for (const out of [inner, (inner + outer) / 2, outer]) {
       const [u, w] = [sin * out, cos * out];
       const [px, pz] = [x + ax[0] * u + az[0] * w, z + ax[2] * u + az[2] * w];
-      most = Math.max(most, (groundAt(arena, px, pz) + (world?.over(px, pz) ?? 0) - y - ax[1] * u - az[1] * w) * up[1]);
+      most = Math.max(most, (groundAt(arena, px, pz) + (world?.over(px, pz) ?? 0) + raise - y - ax[1] * u - az[1] * w) * up[1]);
     }
   }
   return most;
@@ -112,24 +136,20 @@ export function layRing(pickup: THREE.Object3D, arena: Arena, world: Ground, x: 
   const was = ring.userData.laid as [number, number, number] | undefined;
   if (was && was[0] === x && was[1] === y && was[2] === z) return;
   ring.userData.laid = [x, y, z];
-  const wide = PICKUP_RING[1] * 2;
-  const grounded = y - groundAt(arena, x, z) < 0.3;
-  const rest = grounded ? restAt(arena, x, z, wide, wide, { round: true }) : { y, up: upAt(arena, x, z, y) };
+  const grounded = y - groundAt(arena, x, z) < GROUNDED;
+  const rest = grounded ? drawnRest(arena, 'pickup', x, z) : { y, up: upAt(arena, x, z, y) };
   turnOn(ring, rest, 0);
   const clear = grounded ? clearOf(arena, world, rest, x, z, ...PICKUP_RING) / rest.up[1] : 0;
   ring.position.y = rest.y + clear + RING_CLEAR - pickup.position.y;
 }
 
-/** How far the bottom of a loot box reaches, and a bounce pad's frame out past where it throws you from. */
-const LOOT_FOOT = [1.4, 1.06] as const;
-const PAD_FOOT = 0.35;
 /** Stands a loot box on the ground, leaning with its lid, its glow and its ring. */
 export function standLoot({ group, near }: LootBoxModel, arena: Arena, world: Ground, { x, z, yaw }: LootBox): void {
-  const rest = standOn(group, arena, x, z, ...LOOT_FOOT, { yaw });
+  const rest = standOn(group, arena, 'loot', x, z, yaw);
   near.getObjectByName('ring')!.position.y += clearOf(arena, world, rest, x, z, 1.05, 1.3);
 }
 /** And a bounce pad. */
 export function standPad(model: THREE.Object3D, arena: Arena, world: Ground, { x, z }: Pad): void {
-  const rest = standOn(model, arena, x, z, (PAD_RADIUS + PAD_FOOT) * 2, (PAD_RADIUS + PAD_FOOT) * 2, { round: true });
+  const rest = standOn(model, arena, 'pad', x, z);
   model.getObjectByName('ring')!.position.y += clearOf(arena, world, rest, x, z, PAD_RADIUS + 0.45, PAD_RADIUS + 0.85);
 }

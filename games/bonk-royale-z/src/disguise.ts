@@ -1,7 +1,9 @@
-import { groundAt, restAt, trunkFoot, trunkHeight, trunkRadius, upAt } from './arena.ts';
+import { groundAt, standAt, trunkHeight, trunkRadius, upAt } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { STANDS } from './ground.ts';
+import type { GroundItem } from './ground.ts';
 import { UPRIGHT } from './lean.ts';
-import type { Footing, Up } from './lean.ts';
+import type { Up } from './lean.ts';
 
 /**
  * Disguises: a pickup that turns you into something from the map, that looks just like the real
@@ -79,30 +81,27 @@ const BITS: Record<DisguiseKind, Bit[]> = {
 /** Everything a shot can hit of something, so it matches what's drawn. */
 export const bitsOf = (kind: DisguiseKind): readonly Bit[] => BITS[kind];
 
-/** How wide the foot of each thing that leans with a slope is. Trees stay upright, and gnomes only stand on flat lawns. */
-const FOOT: Partial<Record<DisguiseKind, readonly [wide: number, footing: Footing]>> = {
-  // A bush's leaves go a bit into the ground already.
-  bush: [1, { round: true, roots: 0.1 }], crate: [CRATE_SIZE, {}], trashcan: [0.64, { round: true }],
+/** What each stands on the ground as (see ground.ts), and how wide its foot is if they come in several sizes: for a tree, its trunk's radius. */
+export const STANDS_AS: Record<DisguiseKind, readonly [item: GroundItem, size: number]> = {
+  bush: ['bush', 0], crate: ['crate', CRATE_SIZE], trashcan: ['trashcan', 0], gnome: ['gnome', 0], tree: ['tree', trunkRadius(PINE)], palm: ['tree', trunkRadius(PALM)],
 };
 
 /** Which way a real tree standing here is turned. */
 export const treeTurn = (x: number, z: number) => (x * 13 + z * 7) % Math.PI;
 
 /**
- * Someone standing here as this. It stands as the real ones do: on a slope crates, bushes and trash cans
+ * Someone standing here as this. It stands as the real ones do: on a slope crates, bushes, trash cans and gnomes
  * lean to lie along it, and a tree goes down to the lowest ground under it, so nothing floats. Crates are square
  * to the map, and trees turned as trees there are. Anything else is turned the way they were facing.
  */
 export function propFor(arena: Arena, id: number, kind: DisguiseKind, at: { x: number; y: number; z: number; yaw: number }): Prop {
   const { x, z } = at;
-  const foot = FOOT[kind];
+  const [item, size] = STANDS_AS[kind];
   const yaw = kind === 'crate' ? 0 : kind === 'tree' || kind === 'palm' ? treeTurn(x, z) : at.yaw;
   const stands = { id, kind, x, y: at.y, z, yaw };
   // Up on a roof or a rock, it stands on that.
-  const ground = groundAt(arena, x, z);
-  if (at.y - ground >= 0.1) return foot ? leaning(stands, upAt(arena, x, z, at.y)) : stands;
-  if (!foot) return { ...stands, y: kind === 'gnome' ? ground : trunkFoot(arena, x, z, trunkRadius(kind === 'tree' ? PINE : PALM)) };
-  const { y, up } = restAt(arena, x, z, foot[0], foot[0], foot[1]);
+  if (at.y - groundAt(arena, x, z) >= 0.1) return STANDS[item].way === 'leans' ? leaning(stands, upAt(arena, x, z, at.y)) : stands;
+  const { y, up } = standAt(arena, item, x, z, yaw, size);
   return leaning({ ...stands, y }, up);
 }
 const leaning = (prop: Prop, up: Up): Prop => (up === UPRIGHT ? prop : { ...prop, up });

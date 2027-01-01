@@ -220,3 +220,91 @@ export function leanOut(l: Lean, x: number, y: number, z: number, radius: number
   if (inside || far < 1e-9) return [nx + ex * radius, nz + ez * radius];
   return far < radius ? [nx + ((x - nx) / far) * radius, nz + ((z - nz) / far) * radius] : null;
 }
+
+/** Something long that follows the ground: which way it goes, how high its foot is at even steps along it, and how tall it is. Its sides and its posts are upright. */
+export interface Run { alongX: boolean; feet: readonly number[]; tall: number }
+type Footprint = { x0: number; x1: number; z0: number; z1: number };
+
+/** How far apart those steps are, at most, unless it says. */
+const RUN_STEP = 2.5;
+
+/**
+ * How something long follows the ground, or null if that's level. At each step its foot is as low as the lowest ground across it, and
+ * then lower if the ground dips between two steps, so there's never a gap under it.
+ */
+export function runOn(ground: (x: number, z: number) => number, { x0, x1, z0, z1 }: Footprint, tall: number, step = RUN_STEP): Run | null {
+  const alongX = x1 - x0 > z1 - z0;
+  const [from, long, side, wide] = alongX ? [x0, x1 - x0, z0, z1 - z0] : [z0, z1 - z0, x0, x1 - x0];
+  const at = (along: number, across: number) => (alongX ? ground(along, across) : ground(across, along));
+  const [n, across] = [Math.ceil(long / step), Math.max(2, Math.ceil(wide / LOOK))];
+  const each = Math.ceil(long / n / LOOK);
+  /** The lowest ground across it, each look along it. */
+  const low: number[] = [];
+  let level = true;
+  const first = at(from, side);
+  for (let i = 0; i <= n * each; i++) {
+    let least = Infinity;
+    for (let k = 0; k <= across; k++) {
+      const y = at(from + (long * i) / (n * each), side + (wide * k) / across);
+      if (y !== first) level = false;
+      least = Math.min(least, y);
+    }
+    low.push(least);
+  }
+  if (level) return null;
+  const feet = Array.from({ length: n + 1 }, (_, i) => low[i * each]!);
+  /** How far each step's two ends have to go down for what's between them. */
+  const dips = Array.from({ length: n }, (_, i) => {
+    let dip = 0;
+    for (let k = 1; k < each; k++) dip = Math.max(dip, feet[i]! + ((feet[i + 1]! - feet[i]!) * k) / each - low[i * each + k]!);
+    return dip;
+  });
+  return {
+    alongX, tall,
+    feet: feet.map((y, i) => {
+      const along = from + (long * i) / n;
+      const crest = alongX ? crestAt(ground, along, side + wide / 2) : crestAt(ground, side + wide / 2, along);
+      return y - Math.max(dips[i - 1] ?? 0, dips[i] ?? 0) - crest - PRESSED;
+    }),
+  };
+}
+
+/** How high its foot is at (x, z), or at the nearest place along it. */
+export function runFoot(b: Footprint, { alongX, feet }: Run, x: number, z: number): number {
+  const n = feet.length - 1;
+  const t = Math.min(n, Math.max(0, (alongX ? (x - b.x0) / (b.x1 - b.x0) : (z - b.z0) / (b.z1 - b.z0)) * n));
+  const i = Math.min(n - 1, Math.floor(t));
+  return feet[i]! + (feet[i + 1]! - feet[i]!) * (t - i);
+}
+
+/** How far a ray goes before it hits it, or `max` if it doesn't. As with `leanHit`, starting inside doesn't stop every shot. */
+export function runHit(b: Footprint, run: Run, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
+  const { alongX, feet, tall } = run;
+  if (ox > b.x0 && ox < b.x1 && oz > b.z0 && oz < b.z1) {
+    const over = oy - runFoot(b, run, ox, oz);
+    if (over > 0 && over < tall) return max;
+  }
+  const n = feet.length - 1;
+  const [start, long] = alongX ? [b.x0, b.x1 - b.x0] : [b.z0, b.z1 - b.z0];
+  const [o, d] = alongX ? [ox, dx] : [oz, dz];
+  let best = max;
+  for (let i = 0; i < n; i++) {
+    const u0 = start + (long * i) / n;
+    const rise = ((feet[i + 1]! - feet[i]!) * n) / long;
+    let [from, to] = [0, best];
+    // Across it, along it, and up from its foot, which a ray gets further from or closer to as the ground rises.
+    for (const [at, way, min, most] of [
+      alongX ? [oz, dz, b.z0, b.z1] : [ox, dx, b.x0, b.x1], [o, d, u0, u0 + long / n], [oy - feet[i]! - rise * (o - u0), dy - rise * d, 0, tall],
+    ] as const) {
+      if (Math.abs(way) < 1e-9) {
+        if (at < min || at > most) to = -1;
+        continue;
+      }
+      const [t0, t1] = [(min - at) / way, (most - at) / way];
+      from = Math.max(from, Math.min(t0, t1));
+      to = Math.min(to, Math.max(t0, t1));
+    }
+    if (from <= to) best = Math.min(best, from);
+  }
+  return best;
+}

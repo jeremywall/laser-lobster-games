@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, raiseUnder, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -34,7 +34,7 @@ import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from '.
 import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
-import { layDown, layRing, standLoot, standOn, standPad, turnOn, UP } from './drape.ts';
+import { drawnRest, layDown, layRing, raiseFor, standLoot, standOn, standPad, turnOn, UP } from './drape.ts';
 import { dropFacings } from './facing.ts';
 import { dropHillsides } from './hillside.ts';
 import { createTentacle, floodLook, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveLook, waveShape } from './spectacles.ts';
@@ -53,6 +53,7 @@ import {
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
 import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
+import { UPRIGHT } from './lean.ts';
 import type { Rest } from './lean.ts';
 import { LOOT_OPEN_SECONDS, lootToUse } from './loot.ts';
 import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from './use.ts';
@@ -233,17 +234,27 @@ function targetOf(at: Spot, height: number, scale = 1): [readonly [number, numbe
   return at.caught ? [[at.x, at.y + height / 2 - radius, at.z], radius * 2, radius] : [[at.x, at.y, at.z], height, 0.75 * scale];
 }
 
-/** The map being drawn, for standing things on its ground as it's drawn, which on a big hill isn't quite where it really is (see bumps.ts). */
+/** The map being drawn, for standing things on its ground as it's drawn, which isn't quite where it really is on a road, a sidewalk or a lawn (`raiseAt` in arena.ts), or on a big hill (bumps.ts). */
 let onMap: { arena: Arena; world: World } | null = null;
 /** How far to raise (or lower) something standing at (x, y, z) so it's on the ground as it's drawn: about even over `reach` round it. Nothing for anything in the air or up on something. */
 function bumpUnder(x: number, y: number, z: number, reach = 0.2): number {
   if (!onMap) return 0;
   const { arena, world } = onMap;
-  if (world.bumpMost(x, z) <= 0 || y - groundAt(arena, x, z) > 0.3) return 0;
+  if (y - groundAt(arena, x, z) > 0.3) return 0;
+  return raiseUnder(arena, x - reach, x + reach, z - reach, z + reach)[0] + roughUnder(world, x, z, reach);
+}
+/** The part of that the big hills' rough ground makes. */
+function roughUnder(world: World, x: number, z: number, reach = 0.2): number {
+  if (world.bumpMost(x, z) <= 0) return 0;
   return (world.bump(x, z) * 2 + world.bump(x + reach, z) + world.bump(x - reach, z) + world.bump(x, z + reach) + world.bump(x, z - reach)) / 6;
 }
 /** Eases how far something's been raised toward how far it should be, so nobody jolts up and down as they run. */
 const easeBump = (from: number, to: number, dt: number): number => from + (to - from) * (1 - Math.exp(-12 * dt));
+
+/** The same for something small that comes down out of the air, so it doesn't jump as it lands. */
+function bumpBelow(x: number, y: number, z: number): number {
+  return onMap ? bumpUnder(x, y, z) * clamp(1 - (y - groundAt(onMap.arena, x, z)) / 0.3, 0, 1) : 0;
+}
 
 /** How far apart the ground's felt under someone, to see which way it leans: about where their feet land. */
 const LEAN_REACH = 0.5;
@@ -529,7 +540,7 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
   const ornaments = createCrowd(scene, createGnomeGeometry, material, arena.gnomes.length + MOST_GNOME_PROPS);
   const live = createCrowd(scene, createGnomeGeometry, material, GNOME_COUNT[1], { shadow: true });
   const hidden = new Set<number>();
-  const walks = new Map<number, { x: number; z: number; stride: number; pace: number; version?: Detail }>();
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number; version?: Detail; /** How it stands once it's frozen. */ rest?: Rest }>();
   /** Where the ornaments near you were last worked out from, and the versions they were drawn in. */
   let from: { x: number; z: number } | null = null;
   let versions = new Map<string, Detail>();
@@ -552,22 +563,23 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
       }
       if (!changed && from && Math.hypot(x - from.x, z - from.z) < (best === 'simple' ? 4 : GNOME_STEP)) return;
       from = { x, z };
-      const near: { name: string; x: number; y: number; z: number; yaw: number }[] = [];
+      const near: { name: string; x: number; y: number; z: number; yaw: number; up: Rest['up'] }[] = [];
       arena.gnomes.forEach((g, i) => {
         if (hidden.has(i) || Math.hypot(g.x - x, g.z - z) > GNOME_SHOW + 4) return;
-        near.push({ name: `lawn ${i}`, x: g.x, y: 0, z: g.z, yaw: g.yaw });
+        near.push({ name: `lawn ${i}`, x: g.x, z: g.z, yaw: g.yaw, ...drawnRest(arena, 'gnome', g.x, g.z) });
       });
       // Anyone disguised as one, just the same.
       for (const f of fakes.slice(0, MOST_GNOME_PROPS)) {
         if (Math.hypot(f.x - x, f.z - z) > GNOME_SHOW + 4) continue;
-        near.push({ name: `fake ${f.id}`, x: f.x, y: f.y, z: f.z, yaw: f.yaw });
+        const grounded = f.y - groundAt(arena, f.x, f.z) < 0.1;
+        near.push({ name: `fake ${f.id}`, x: f.x, y: f.y + (grounded ? raiseFor(arena, 'gnome', f.x, f.z) : 0), z: f.z, yaw: f.yaw, up: f.up ?? UPRIGHT });
       }
       const picked = detail(near, ornaments.cost, near.map((g) => versions.get(g.name)));
       versions = new Map(near.map((g, i) => [g.name, picked[i]!]));
       ornaments.start();
       near.forEach((g, i) => {
         place.position.set(g.x, g.y, g.z);
-        place.rotation.set(0, g.yaw, 0);
+        turnOn(place, g, g.yaw);
         place.updateMatrix();
         ornaments.put(picked[i]!, place.matrix);
       });
@@ -582,6 +594,7 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         const walk: NonNullable<ReturnType<typeof walks.get>> = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
         walk.version = picked[i];
         const moved = Math.hypot(at.x - walk.x, at.z - walk.z);
+        if (at.mode !== 2 || moved > 0) walk.rest = undefined;
         walk.stride += moved;
         walk.pace += ((moved / Math.max(dt, 0.001) > 0.5 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
         walk.x = at.x;
@@ -589,8 +602,15 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         walks.set(id, walk);
         const rock = at.mode === 2 ? 0 : at.mode === 0 ? Math.sin(time * 28) * 0.12 : Math.sin(walk.stride * 5) * 0.28 * walk.pace;
         const bob = at.mode === 1 ? Math.abs(Math.sin(walk.stride * 5)) * 0.08 * walk.pace : 0;
-        place.position.set(at.x, at.y + bob, at.z);
-        place.rotation.set(0, at.yaw, rock, 'YXZ');
+        // Frozen on the ground, it stands like any other lawn ornament.
+        if (at.mode === 2 && at.y - groundAt(arena, at.x, at.z) < 0.1) {
+          walk.rest ??= drawnRest(arena, 'gnome', at.x, at.z);
+          place.position.set(at.x, walk.rest.y, at.z);
+          turnOn(place, walk.rest, at.yaw);
+        } else {
+          place.position.set(at.x, at.y + bob + bumpBelow(at.x, at.y, at.z), at.z);
+          place.rotation.set(0, at.yaw, rock, 'YXZ');
+        }
         place.updateMatrix();
         live.put(picked[i]!, place.matrix);
       }
@@ -1424,9 +1444,8 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
       chest.visible = !!box;
       if (box) {
         const y = groundAt(arena, box[0], box[1]);
-        // It never stops turning a little from side to side, so its foot is as wide as it is from corner to corner.
-        if (chestAt?.x !== box[0] || chestAt.z !== box[1]) chestAt = { x: box[0], z: box[1], rest: standOn(chest, arena, box[0], box[1], 1.9, 1.9, { round: true }) };
-        chest.position.y = chestAt.rest.y + bumpUnder(box[0], y, box[1], 0.6);
+        if (chestAt?.x !== box[0] || chestAt.z !== box[1]) chestAt = { x: box[0], z: box[1], rest: standOn(chest, arena, 'chest', box[0], box[1]) };
+        chest.position.y = chestAt.rest.y + (onMap ? roughUnder(onMap.world, box[0], box[1], 0.6) : 0);
         chest.userData.detail(chestVersion = detail(box[0], y + 0.5, box[1], BIG.chest, chestVersion));
         turnOn(chest, chestAt.rest, Math.sin(time * 0.8) * 0.3);
         if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
@@ -1694,7 +1713,7 @@ function createChickens(scene: THREE.Scene, arena: Arena) {
         const peck = Math.max(0, Math.sin(time * 3 + id * 1.7)) ** 6 * 0.6 * (1 - walk.pace);
         const bob = mode === 1 ? Math.abs(Math.sin(walk.stride * 6)) * 0.04 * walk.pace : 0;
         const tilt = mode === 0 ? -0.25 : mode === 2 ? -0.35 : peck + Math.sin(walk.stride * 6) * 0.08 * walk.pace;
-        place.position.set(x, y + bob, z);
+        place.position.set(x, y + bob + bumpBelow(x, y, z), z);
         place.rotation.set(tilt, yaw, mode === 0 ? Math.sin(time * 3 + id) * 0.2 : 0, 'YXZ');
         place.updateMatrix();
         body.copy(place.matrix);
@@ -1724,7 +1743,7 @@ function createChickens(scene: THREE.Scene, arena: Arena) {
         const was = a.eggs.find((o) => o[0] === id);
         const soon = 1 - clamp((was ? mix(was[4], left, k) : left) / EGG_FUSE, 0, 1);
         const wobble = Math.sin(time * (10 + 25 * soon) + id) * (0.12 + 0.4 * soon);
-        place.position.set(x, y, z);
+        place.position.set(x, y + bumpBelow(x, y, z), z);
         place.rotation.set(0, id, wobble, 'YXZ');
         place.updateMatrix();
         const flash = soon > 0.4 ? Math.abs(Math.sin(time * (6 + 18 * soon))) * soon : 0;
@@ -2128,7 +2147,7 @@ export const game: ClientGame<State, Action> = {
       map = createMap(mapCanvas, arena);
       garage = createGarage(scene, arena, (x, y, z, was) => detailAt(rung, awayFromView(x, y, z) / BIG.vehicle, was, viewZoom()), () => bestDetail(rung), bumpUnder);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
-      if (kind === 'forest') fireflies = createFireflies(scene, arena);
+      if (kind === 'forest') fireflies = createFireflies(scene, arena, world);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind, goodsDetail());
         model.position.set(p.x, p.y + 1, p.z);

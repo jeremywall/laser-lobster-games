@@ -1,4 +1,4 @@
-import { floorAt, isFree, isInside, restAt, steepAt } from './arena.ts';
+import { floorAt, isFree, isInside, standAt, steepAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Rest } from './lean.ts';
 
@@ -50,7 +50,7 @@ export const CAP_LAUNCH = 26;
 export const CAP_WIDE = [CAP_RADIUS + 0.2, 0.38] as const;
 export const STEM_WIDE = [CAP_WIDE[0] * 0.32, CAP_WIDE[1] * 0.35] as const;
 /** How a mushroom stands here. They lean with the slope they're on. */
-export const shroomAt = (a: Pick<Arena, 'hills'>, { x, z }: { x: number; z: number }, kind: ShroomKind = 0): Rest => restAt(a, x, z, STEM_WIDE[kind] * 2, STEM_WIDE[kind] * 2, { round: true });
+export const shroomAt = (a: Pick<Arena, 'hills'>, { x, z }: { x: number; z: number }, kind: ShroomKind = 0): Rest => standAt(a, 'mushroom', x, z, 0, STEM_WIDE[kind] * 2);
 /**
  * How high the top of a big mushroom's cap is at (x, z), or null if that's further from its middle than a bounce reaches, and
  * `wide` more. So it bounces you where it's drawn, leaning or not.

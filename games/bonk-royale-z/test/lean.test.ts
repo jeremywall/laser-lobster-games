@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, canSee, floorAt, groundAt, LEANS, MAP_KINDS, pushOut, rayHit, restAt, seeded, steepAt, trunkFoot, trunkRadius, upAt } from '../src/arena.ts';
+import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, pushOut, rayHit, restAt, seeded, steepAt, trunkFoot, trunkRadius, upAt } from '../src/arena.ts';
 import type { Arena, Box, Look } from '../src/arena.ts';
 import { Rig } from '../src/bodywork.ts';
 import { CRATE_SIZE, propFor, propOf } from '../src/disguise.ts';
@@ -29,6 +29,8 @@ const pen = new Proxy({}, {
 (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
 const maps = (['island', 'forest'] as const).flatMap((kind) => [1, 2, 3, 5, 77, 99, 512, 1234].map((seed) => buildArena(kind, seed)));
+/** What's solid and leans on these maps. */
+const LEANS: Look[] = ['crate', 'rock', 'log'];
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
 const middleOf = (b: Box) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
 const leaners = (a: Arena, look?: Look) => a.boxes.filter((b) => b.lean && (!look || b.look === look));
@@ -82,7 +84,7 @@ function* standing(a: Arena): Generator<{ name: string; at: { x: number; z: numb
     const can = propFor(a, 0, 'trashcan', { ...at, y: groundAt(a, at.x, at.z), yaw: 1 });
     yield { name: 'trash can', at, rest: { y: can.y, up: can.up ?? [0, 1, 0] }, wide: 0.64, deep: 0.64, yaw: 0, round: true, roots: 0 };
     const chest = createChest();
-    standOn(chest, a, at.x, at.z, 1.9, 1.9, { round: true });
+    standOn(chest, a, 'chest', at.x, at.z);
     yield { name: 'chest', at, rest: restOf(chest), wide: 1.9, deep: 1.9, yaw: 0, round: true, roots: 0 };
   }
 }
@@ -412,12 +414,12 @@ test('a disguise looks the same after going over the network, and lies along wha
   const l = b.lean!;
   const at = { x: l.x + l.up[0] * l.tall, y: 0, z: l.z + l.up[2] * l.tall, yaw: 0 };
   at.y = floorAt(a, at.x, at.z, 99);
-  for (const kind of ['crate', 'bush', 'trashcan'] as DisguiseKind[]) {
+  for (const kind of ['crate', 'bush', 'trashcan', 'gnome'] as DisguiseKind[]) {
     const prop = propFor(a, 1, kind, at);
     assert.equal(prop.y, at.y);
     assert.deepEqual(prop.up, l.up, `a ${kind} on a rock`);
   }
-  for (const kind of ['tree', 'palm', 'gnome'] as DisguiseKind[]) assert.equal(propFor(a, 1, kind, at).up, undefined, 'trees stay upright');
+  for (const kind of ['tree', 'palm'] as DisguiseKind[]) assert.equal(propFor(a, 1, kind, at).up, undefined, 'trees stay upright');
   const up = propOf([1, 3, 0, 0, 0, 0, Number(l.up[0].toFixed(4)), Number(l.up[2].toFixed(4))]).up!;
   assert.ok(up.every((n, i) => Math.abs(n - l.up[i]!) < 2e-4));
   assert.equal(propOf([1, 3, 0, 0, 0, 0]).up, undefined);
