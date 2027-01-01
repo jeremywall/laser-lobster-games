@@ -51,6 +51,7 @@ import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_S
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { ANIMALS, ZOO_KINDS } from './zoo.ts';
+import { Playback } from './playback.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
@@ -83,11 +84,11 @@ import type { Fireflies } from './night.ts';
 import { darkAt, sunsetAt } from './nightfall.ts';
 import type { World } from './world.ts';
 
-/** Others are drawn slightly in the past, so there's always a next spot to glide to. */
-const DELAY_MS = TICK_MS * 2;
 /** The server ignores players who send too much, so space messages out. */
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
+/** While firing, the server's told what our screen shows again once its delay has changed by this much, in milliseconds. */
+const DELAY_MOVED = 10;
 const EASY_KEY = 'bonk-royale-easy-controls';
 /** Whether you last played in 1st or 3rd person, saved on the device. */
 const VIEW_KEY = 'bonk-royale-view';
@@ -2309,10 +2310,10 @@ export const game: ClientGame<State, Action> = {
     let latest: State | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
     let history: { at: number; state: State }[] = [];
-    /** Our clock minus the server's, worked out from the earliest arrivals. */
-    let offset = 0;
+    /** Our clock against the server's, and how far in the past everyone else is drawn (see playback.ts). */
+    const timing = new Playback();
     /** The server time to draw others at: a little in the past, so there's a next spot to glide to. */
-    const playback = (now: number) => now - offset - DELAY_MS;
+    const playback = (now: number) => timing.at(now);
     /** Null while we're out, or before we have a map. */
     let self: Self | null = null;
     /**
@@ -2628,7 +2629,7 @@ export const game: ClientGame<State, Action> = {
     function capsNow(now: number): Cap[] {
       const sprouted = latest?.mushrooms;
       if (sprouted === null || sprouted === undefined || latest?.phase !== 'play') return [];
-      if (!areUp((now - offset + lag - sprouted) / 1000)) return [];
+      if (!areUp((now - timing.offset + lag - sprouted) / 1000)) return [];
       return latest.shrooms.filter((m) => m[1] === 0).map(([id, , x, y, z]) => ({ id, x, y, z }));
     }
 
@@ -2691,7 +2692,7 @@ export const game: ClientGame<State, Action> = {
      */
     let aim = { yaw: 0, pitch: 0 };
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false, drive: [0, 0] as [number, number] };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false, drive: [0, 0] as [number, number], delay: 0 };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
@@ -2700,12 +2701,15 @@ export const game: ClientGame<State, Action> = {
 
     function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false, use = false, drive: [number, number] = [0, 0]) {
       if (!self && !ghostSelf && !aboard()) return;
+      const delay = timing.delay(now);
       const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(drive[0] - sent.drive[0], drive[1] - sent.drive[1]) > 0.04 || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
-        || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
+        || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004
+        // The server goes on checking shots as far back as the last one of these said.
+        || (fire && Math.abs(delay - sent.delay) > DELAY_MOVED);
       // The server lets go of anything it hasn't heard about for a moment, so keep saying it.
       const busy = fire || crouch || use || rise !== 0 || move[0] !== 0 || move[1] !== 0 || drive[0] !== 0 || drive[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use, drive };
+      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use, drive, delay };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
@@ -2726,7 +2730,7 @@ export const game: ClientGame<State, Action> = {
     function gravityNow(now: number): number {
       const low = latest?.lowGravity;
       if (low === null || low === undefined || latest?.phase !== 'play') return 1;
-      return gravityAt((now - offset + lag - low) / 1000);
+      return gravityAt((now - timing.offset + lag - low) / 1000);
     }
 
     /**
@@ -2736,7 +2740,7 @@ export const game: ClientGame<State, Action> = {
     function washNow(now: number, mine: PlayerView) {
       const wave = latest?.tsunami;
       if (mine.washed !== 1 || !wave || !arena) return undefined;
-      const front = frontAt((now - offset + lag - wave[0]) / 1000);
+      const front = frontAt((now - timing.offset + lag - wave[0]) / 1000);
       const ground = arena;
       return (body: { x: number; y: number; z: number }) => {
         // Washed up a hill, the server lets go of us, so we stop here too.
@@ -2744,10 +2748,12 @@ export const game: ClientGame<State, Action> = {
       };
     }
 
-    function timeAnswer(seen: number, now: number) {
-      const at = sentTimes.get(seen);
-      if (at === undefined) return;
-      lag += (Math.min(600, now - at) - lag) * 0.15;
+    /** The state for server time `at`, here now, is the first to use the input we numbered `seen`. */
+    function timeAnswer(seen: number, at: number, now: number) {
+      const sentThen = sentTimes.get(seen);
+      if (sentThen === undefined) return;
+      lag += (Math.min(600, now - sentThen) - lag) * 0.15;
+      timing.answer(sentThen, at);
       for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
     }
 
@@ -3121,6 +3127,7 @@ export const game: ClientGame<State, Action> = {
       if (controls.firing && !firingBefore && myDance) showToast('No shooting while dancing! Move to stop. 💃');
       firingBefore = controls.firing;
       renderer.clear();
+      if (history.length > 0) timing.step(now);
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
@@ -3134,7 +3141,7 @@ export const game: ClientGame<State, Action> = {
       }
       const time = now / 1000;
       const bubbled = self ? mine.caught : null;
-      const bubbledFor = bubbled ? Math.max(0, (now - offset + lag - bubbled[0]) / 1000) : 0;
+      const bubbledFor = bubbled ? Math.max(0, (now - timing.offset + lag - bubbled[0]) / 1000) : 0;
       const wasInBubble = inBubble;
       inBubble = !!bubbled && bubbledFor < bubbled[2];
       // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
@@ -3145,6 +3152,11 @@ export const game: ClientGame<State, Action> = {
       if (wheelUntil && (now > wheelUntil || !canDance())) openWheel(false);
 
       const moment = around(playback(now));
+      /** Someone else as they were then, for what goes with where they're drawn: sliding, sprinting and their parachute. */
+      const poseThen = (p: PlayerView): PlayerView => {
+        const then = p.id === me ? undefined : moment.b.players.find((q) => q.id === p.id);
+        return then?.alive ? { ...p, sliding: then.sliding, sprinting: then.sprinting, gliding: then.gliding } : p;
+      };
       // The Forest's nightfall: how dark it is and how orange the sky, on the server's clock.
       const nightSince = state.night === null ? -1 : (playback(now) - state.night) / 1000;
       const dark = darkAt(nightSince);
@@ -3158,7 +3170,7 @@ export const game: ClientGame<State, Action> = {
       for (const newest of state.players) {
         const p = asSeen(newest);
         if (p.hidden || moment.b.players.find((q) => q.id === p.id)?.hidden) continue;
-        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, seated: isAboard(p), scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
+        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: poseThen(p).sliding, seated: isAboard(p), scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
       }
       // Everyone knocked down, sitting where they fell. Nothing can hit them, so they aren't in `others`. And everyone we can hit: not our own team.
       const downed = new Map(state.players.filter((p) => p.down > 0 && p.id !== me).map((p) => [p.id, friendAt(p.id, moment, p)]));
@@ -3460,7 +3472,7 @@ export const game: ClientGame<State, Action> = {
       // Everyone's bodies.
       for (const [id, actor] of actors) {
         const found = state.players.find((player) => player.id === id);
-        const p = found && asSeen(found);
+        const p = found && poseThen(asSeen(found));
         const at = id === me ? (p?.down ? { ...shown, yaw: p.yaw } : driving ? { ...shown, yaw: driving.body.yaw, pitch: 0 } : shown) : others.get(id) ?? downed.get(id);
         // Each step of a reload clicks and clunks, quieter for someone else's and only close by.
         if (p?.alive && at) {
@@ -3589,13 +3601,14 @@ export const game: ClientGame<State, Action> = {
         item.rotation.y = time * 1.4 + i;
       });
       const drops = new Set<number>();
-      for (const [id, kind, lx, ly, lz] of state.drops) {
+      for (const [id, kind] of state.drops) {
         drops.add(id);
-        // They can fall, so they glide between updates too.
+        // They can fall, so they glide between updates too. A new one waits until the time on screen gets to it.
         const db = moment.b.drops.find((d) => d[0] === id);
+        if (!db) continue;
         const da = moment.a.drops.find((d) => d[0] === id) ?? db;
         const dropT = Math.min(1, moment.t);
-        const [x, y, z] = db && da ? [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)] : [lx, ly, lz];
+        const [x, y, z] = [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)];
         let model = dropModels.get(id);
         if (!model) {
           model = createPickup(PICKUPS[kind] ?? 'health');
@@ -4461,20 +4474,12 @@ export const game: ClientGame<State, Action> = {
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed, state.limited);
         updateVote(state);
 
-        // A state can only arrive late, never early, so trust the earliest ones and
-        // drift slowly toward later ones in case the two clocks run at different speeds.
         const { at } = state;
-        const seen = now - at;
         const newest = history[history.length - 1];
         if (newest?.at === at) {
           newest.state = state;
         } else {
-          if (!newest || at < newest.at || Math.abs(seen - offset) > 1000) {
-            history = [];
-            offset = seen;
-          } else {
-            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
-          }
+          if (timing.arrive(at, now)) history = [];
           history.push({ at, state });
           // Frames do the trimming, and a hidden tab draws none, so cap it here too.
           if (history.length > 60) history.splice(0, history.length - 60);
@@ -4808,7 +4813,7 @@ export const game: ClientGame<State, Action> = {
         }
 
         if (mine) {
-          timeAnswer(mine.seen, now);
+          timeAnswer(mine.seen, at, now);
           const active = mine.alive && !!arena && (state.phase === 'ready' || state.phase === 'play' || state.phase === 'done');
           if (leaptAt && (!mine.riding || now - leaptAt > LEAP_CONFIRM)) {
             // The server's let us off too. If it never does, we're still sitting there.

@@ -2279,7 +2279,13 @@ which is dropped last, to the top, which is dropped first:
 | `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
 | `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
-| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
+| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s (also limits how far in the past others are drawn) |
+| `playback.ts` | `DELAY_MS` / `SPARE_MS` | 100 ms, the delay when steady and the least it is / 30 ms to spare at its longest |
+| `playback.ts` | `LATE_ROOM` / `LATE_FADE` | 1.5 times how late updates are / 0.97 of it kept after each |
+| `playback.ts` | `GROW` / `SHRINK` / `SHRINK_FAST` | 150 / 30 / 150 ms a second (the last when the round trip gets longer) |
+| `playback.ts` | `DRIFT` / `MOST_DRIFT` | each late update moves the browser's idea of the server's clock by 1% of how late it was / 0.5 ms at most, so a stall hardly counts |
+| `playback.ts` | `SKIP` / `AFRESH` | 300 ms behind skips ahead / 1,000 ms out starts the timing afresh |
+| `client.ts` | `DELAY_MOVED` | 10 ms: while firing, tells the server each time the delay changes by this |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `ride.ts` | `RIDE_SECONDS` / `RIDE_BOARD` / `RIDE_LEAVES` | 15 / 1 / 8 s |
 | `ride.ts` | `RIDE_HEIGHT` / `RIDE_REACH` / `RIDE_DRIFT` | 70 up / sets off and ends 180 from the middle / passes within 45 of it |
@@ -2793,8 +2799,19 @@ which is dropped last, to the top, which is dropped first:
 
 - **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
   arrive.
-- **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
-  they keep going in a straight line for up to one tick.
+- **Other players** are drawn a little in the past, gliding between updates: 100 ms on a steady connection, and
+  longer on a bumpy one (below). If an update is later than that allows for, they keep going in a straight line for up to one tick, then stop until it comes.
+- **A delay that stretches** (`Playback` in `playback.ts`): for each update, the browser works out how much later than usual it came. It remembers the worst of
+  that with half as much again for room, fading 3% an update, and the delay heads for one tick more than it, but never less than 100 ms. So updates up to about
+  30 ms late change nothing. It gets longer by at most 150 ms a second and shorter by 30, so time on screen runs at most 15% slow or 3% fast, and never jumps or goes backward.
+  Only after a long stall (more than 300 ms behind) does it skip ahead, as everything had stopped anyway.
+- **The most the delay can be** depends on your own round trip, so a good shot never misses because of it. The server checks a shot against where things were on your screen, but
+  looks back 0.35 s at most (`MAX_REWIND` in `match.ts`). So the delay stops at 0.35 s less the round trip, less 30 ms to spare: about 280 ms on home Wi-Fi, and always 100 ms once the round trip is about 0.22 s.
+  The round trip is from sending an input to the tick that used it, less the half a tick inputs wait on average, plus an update's usual trip back (`answer`). How late that update itself came is left out, as it doesn't
+  change how far back the server has to look. When the round trip gets longer, a delay that's now too long shrinks at 150 ms a second.
+- **Everything uses that one delay** (`playback` in `client.ts`): players, vehicles, creatures, rockets, drops, the ride, the events that run on the server's clock, and the `view` sent
+  with shots and jumps. Others' slides, sprints and parachutes are shown as they were then too, and a new drop shows up when the time on screen gets to it. While you hold fire without moving your aim, the browser sends `view`
+  again each time the delay has changed by 10 ms. Sounds, tracers, hits, puffs and people being knocked out still show the moment the news arrives, and your own player moves straight away.
 - **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
   (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
@@ -2964,6 +2981,10 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **The delay that stretches** (#559) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay). It was played in a headless browser
+  through `pnpm lag`. On a round trip as long as `bumpy`'s (about 0.16 s) there's only room for about 150 to 200 ms, so a 0.3 s stall still freezes people for a moment; on `bad` there's no room to grow at all. Nobody has played it on a real phone connection.
+- **Shots are checked one tick later than the screen showed.** The server works out how far back to look from the last tick it ran, but checks during the next one, so it looks at a moment 50 ms after
+  the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
 - **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,
   getting stuck and hopping in). Riding, taking the wheel, driving on and getting out were tried with keys in a headless browser, and the new ones looked at as still frames. Nobody has played it: how
   each one feels and sounds, whether the bathtub slides too much, whether shooting from a moving vehicle is too hard, whether the truce should go, and a real controller, phone and Chromebook are untried.
