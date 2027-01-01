@@ -861,7 +861,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const stampColor = new THREE.Color();
   const stamps = new Map<string, Stamp>();
   /** Things that cast a shadow of their own: the ones that take a simple thing's place. */
-  const CASTS = /^(crate|fence|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard)$/;
+  const CASTS = /^(crate|fence|fencePiece|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard)$/;
   const stampOf = (name: Prop3D): Stamp => {
     let stamp = stamps.get(name);
     if (!stamp) {
