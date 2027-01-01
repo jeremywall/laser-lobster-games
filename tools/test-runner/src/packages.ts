@@ -10,7 +10,7 @@ export interface Package {
   files: string[];
 }
 
-const isWorkspace = (dir: string): boolean => existsSync(path.join(dir, 'pnpm-workspace.yaml'));
+export const isWorkspace = (dir: string): boolean => existsSync(path.join(dir, 'pnpm-workspace.yaml'));
 
 /** Asks pnpm which packages the filters choose (every package, with none), so they mean the same as in `pnpm -r`. */
 function listFolders(root: string, filters: string[]): Promise<string[]> {

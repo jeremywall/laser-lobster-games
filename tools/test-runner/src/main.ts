@@ -4,19 +4,41 @@
  *
  *   [ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)
  *
- * From the root it takes the same --filter as `pnpm -r`, as many times as needed.
+ * From the root it takes the same --filter as `pnpm -r`, as many times as needed, or --changed for
+ * only the packages changed since origin/main and the ones that use them.
  */
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
+import { changedFilters } from './changed.ts';
 import { countTests } from './count.ts';
-import { findPackages } from './packages.ts';
+import { findPackages, isWorkspace } from './packages.ts';
 import { Report } from './report.ts';
 import { pool, runFile } from './run.ts';
 
 async function main(): Promise<boolean> {
-  const { values } = parseArgs({ options: { filter: { type: 'string', multiple: true, short: 'F', default: [] } } });
+  const { values } = parseArgs({
+    options: {
+      filter: { type: 'string', multiple: true, short: 'F', default: [] },
+      changed: { type: 'boolean', default: false },
+    },
+  });
   const cwd = process.cwd();
-  const packages = await findPackages(cwd, values.filter);
+  let filters = values.filter;
+  if (values.changed) {
+    if (!isWorkspace(cwd)) throw new Error('--changed only works from the root folder.');
+    if (filters.length) throw new Error('Use --changed or --filter, not both.');
+    const changed = changedFilters(cwd, 'origin/main');
+    if (changed === 'all') {
+      console.log('The root setup changed: testing everything.');
+    } else if (!changed.length) {
+      console.log('No package changed since origin/main: no tests to run.');
+      return true;
+    } else {
+      console.log(`Testing what changed since origin/main, and what uses it: ${changed.join(' ')}`);
+      filters = changed;
+    }
+  }
+  const packages = await findPackages(cwd, filters);
   const files = packages.flatMap((pkg) => pkg.files.map((file) => ({ pkg, file })));
   if (!files.length) {
     console.log('No tests to run.');
