@@ -145,16 +145,19 @@ test('nothing leans on flat ground, and everything stands just where it did', ()
     const a = buildArena(kind, 5);
     for (const b of a.boxes) {
       const { x, z } = middleOf(b);
-      const flat = a.hills.every((h) => Math.hypot(h.x - x, h.z - z) > h.r + 8);
+      // A building is up to 26 across.
+      const flat = a.hills.every((h) => Math.hypot(h.x - x, h.z - z) > h.r + 20);
       if (!flat) continue;
       assert.equal(b.lean, undefined);
       assert.equal(b.y, 0);
       assert.equal(b.foot, undefined);
     }
-    if (a.hills.length > 0) continue;
-    for (const b of a.loot) {
-      const { group } = standLootHere(a, b);
-      const [least, most] = raiseUnder(a, b.x - 1.3, b.x + 1.3, b.z - 1.3, b.z + 1.3);
+    if (kind === 'island' || kind === 'forest') continue;
+    // With no rises at all, as the City and the Suburbs used to be.
+    const level = buildArena(kind, 5, true, []);
+    for (const b of level.loot) {
+      const { group } = standLootHere(level, b);
+      const [least, most] = raiseUnder(level, b.x - 1.3, b.x + 1.3, b.z - 1.3, b.z + 1.3);
       assert.ok(group.position.y >= least && group.position.y <= most, 'on the road, the sidewalk or the lawn there');
       assert.deepEqual([group.rotation.x, group.rotation.z], [0, 0]);
       assert.ok(Math.abs(group.position.y + group.getObjectByName('ring')!.position.y - most - 0.05) < 1e-9);
@@ -515,7 +518,7 @@ test('rings lie on top of the ground as it is drawn, and the beams stand straigh
     }
     disposeAll(world.group);
   }
-  const city = buildArena('city', 5);
+  const city = buildArena('city', 5, true, []);
   const [, most] = raiseUnder(city, -2, 2, -2, 2);
   assert.equal(clearOf(city, null, { y: most, up: [0, 1, 0] }, 0, 0, 1, 2), 0);
   assert.equal(clearOf(city, null, { y: 0, up: [0, 1, 0] }, 0, 0, 1, 2), most);

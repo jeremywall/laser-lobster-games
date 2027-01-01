@@ -308,7 +308,7 @@ class Faces {
    * triangles the ground's mesh is made of (`cell` is how big its squares are), so neither ever shows through the other. Squares of it
    * that are `hidden` under something else aren't drawn.
    */
-  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, drawn: (x: number, z: number) => number, cell: number, hidden?: (x: number, z: number) => boolean) {
+  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, drawn: (x: number, z: number) => number, cell: number, start: number, hidden?: (x: number, z: number) => boolean) {
     const first = (from: number) => Math.floor((from + HALF) / cell) * cell - HALF;
     for (let a = first(x0); a < x1; a += cell) for (let c = first(z0); c < z1; c += cell) {
       if (hidden?.(a, c)) continue;
@@ -339,7 +339,7 @@ class Faces {
           part.positions.push(x, heights[n]!, z);
           part.normals.push(-alongX / long, 1 / long, -alongZ / long);
           part.colors.push(this.color.r, this.color.g, this.color.b);
-          part.uvs.push((x - x0) / tile, (z1 - z) / tile);
+          part.uvs.push((x - start) / tile, (z1 - z) / tile);
         }
       }
     }
@@ -771,6 +771,12 @@ export function createWorld(arena: Arena, rung: number): World {
   /** A map with rises instead of hills: nearly all of it is under a road, a sidewalk or a lawn. */
   const rises = !!RISES[arena.kind] && arena.hills.length > 0;
   const cell = rises ? RISE_CELL : GROUND_CELL;
+  /** Tells whether a whole square of the ground's mesh is under a marking higher than `y`, on a map with rises. Most of it is, and it's a lot to draw for nothing. */
+  const buriedAt = (y: number): ((x: number, z: number) => boolean) | undefined => {
+    if (!rises) return undefined;
+    const over = arena.strips.filter((s) => raiseOf(arena, s) > y);
+    return (x, z) => over.some((s) => x >= s.x0 + LAP && x + cell <= s.x1 - LAP && z >= s.z0 + LAP && z + cell <= s.z1 - LAP);
+  };
   const nudged = <M extends THREE.Material>(material: M, by: number): M => {
     if (rises) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: by });
     return material;
@@ -858,34 +864,34 @@ export function createWorld(arena: Arena, rung: number): World {
     ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
-      hilly(new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / cell, (HALF * 2) / cell).rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
+      const sheet = new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / cell, (HALF * 2) / cell);
+      hilly(sheet.rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
+      const hidden = buriedAt(0);
+      if (hidden) {
+        const index = sheet.getIndex()!.array;
+        const position = sheet.getAttribute('position');
+        // Each square of it is six corners in a row, and the first of those is the one nearest the map's first corner.
+        const shown: number[] = [];
+        for (let i = 0; i < index.length; i += 6) if (!hidden(position.getX(index[i]!), position.getZ(index[i]!))) shown.push(...index.slice(i, i + 6));
+        sheet.setIndex(shown);
+      }
     }
   }
   const STRIPS = { road: 0x5a5d62, sidewalk: 0xbdb8ad, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0xa8946f };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
-  /** Tells whether a whole square of the ground's mesh is under a marking higher than `y`, on a map with rises. Most of it is, and it's a lot to draw for nothing. */
-  const buriedAt = (y: number): ((x: number, z: number) => boolean) | undefined => {
-    if (!rises) return undefined;
-    const over = arena.strips.filter((s) => raiseOf(arena, s) > y);
-    return (x, z) => over.some((s) => x >= s.x0 + LAP && x + cell <= s.x1 - LAP && z >= s.z0 + LAP && z + cell <= s.z1 - LAP);
-  };
   for (const s of arena.strips) {
     ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
-    mark(ground[s.look], s.x0, s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look]);
+    // Where a road crosses others that are a hair higher, it stops at the edge of each and goes on past it, or the two would flicker from high up.
+    const across = rises && s.look === 'road' ? arena.strips.filter((o) => o.look === 'road' && raiseOf(arena, o) > raiseOf(arena, s)).sort((a, b) => a.x0 - b.x0) : [];
+    let from = s.x0;
+    for (const to of [...across, null]) {
+      mark(ground[s.look], from, to ? to.x0 + LAP : s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look], s.x0);
+      if (to) from = to.x1 - LAP;
+    }
   }
-  const bare = buriedAt(0);
-  if (bare && plainGround) {
-    const { geometry } = plainGround;
-    const index = geometry.getIndex()!.array;
-    const position = geometry.getAttribute('position');
-    // Each square of it is six corners in a row, and its first is the one nearest the map's.
-    const shown: number[] = [];
-    for (let i = 0; i < index.length; i += 6) if (!bare(position.getX(index[i]!), position.getZ(index[i]!))) shown.push(...index.slice(i, i + 6));
-    geometry.setIndex(shown);
-  }
-  /** Lays a marking over the ground. */
-  function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0) {
-    if (arena.hills.length > 0) faces.draped(x0, x1, y, z0, z1, tile || 1, drawnHeight, cell, buriedAt(y));
+  /** Lays a marking over the ground. Its surface repeats every `tile` units from `start`. */
+  function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0, start = x0) {
+    if (arena.hills.length > 0) faces.draped(x0, x1, y, z0, z1, tile || 1, drawnHeight, cell, start, buriedAt(y));
     else faces.top(x0, x1, y, z0, z1, tile);
   }
   // Dashes down the middle of the roads.

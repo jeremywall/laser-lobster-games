@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, floorAt, MAP_KINDS, rayHit, roofAt } from '../src/arena.ts';
+import { buildArena, floorAt, groundAt, MAP_KINDS, rayHit, roofAt } from '../src/arena.ts';
 import type { Arena, Box } from '../src/arena.ts';
 import { stepWalk } from '../src/physics.ts';
 
@@ -55,7 +55,7 @@ test('you can walk up a roof, over it and down the other side, staying on the su
   }
   // Off the edge, you fall to the ground.
   for (let i = 0; i < 100; i++) stepWalk(a, body, 0, 1, 0.05, false);
-  assert.equal(body.y, 0);
+  assert.equal(body.y, groundAt(a, body.x, body.z));
 });
 
 test('shots hit the roof where it is drawn, and pass over and under the eaves', () => {
