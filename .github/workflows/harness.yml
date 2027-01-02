@@ -220,6 +220,7 @@ jobs:
           if [ "$OUTCOME" = "success" ] || [ $(($(date +%s) - ${STARTED:-0})) -ge 180 ]; then
             echo "going=true" >> "$GITHUB_OUTPUT"
           fi
+          echo "ended=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       # Did the session leave work without a pull request? The script is fetched from main, not
       # run from the checkout, because the session could have changed the copy there.
@@ -341,6 +342,24 @@ jobs:
           }
           Fix the cause, then add \`harness:ready\` again."
           fi
+
+      # Says where the time went, from the record Claude Code keeps of each session. The record holds
+      # everything Claude saw and this repository is public, so only the totals and plain command names
+      # leave this machine. It's only a report: if it fails, the build carries on.
+      - name: Report where the time went
+        if: always() && steps.pick.outputs.number && steps.going.outputs.going == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pick.outputs.number }}
+          ENDED: ${{ steps.going.outputs.ended }}
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GH_REPO/contents/tools/session-times/src/main.ts?ref=main" > "$RUNNER_TEMP/session-times.ts"
+          env -u GH_TOKEN node "$RUNNER_TEMP/session-times.ts" > "$RUNNER_TEMP/times.md"
+          cat "$RUNNER_TEMP/times.md" >> "$GITHUB_STEP_SUMMARY"
+          gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/times.md"
 
       # The next issue is picked when this job ends. Waiting here for the merge means the next build
       # of the same game starts from a main that already has this change.

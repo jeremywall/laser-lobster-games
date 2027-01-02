@@ -96,6 +96,7 @@ into the site or the server.
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `tools/test-runner` | What `pnpm test` runs |
+| `tools/session-times` | Says where a harness build's time went |
 | `tools/lag` | What `pnpm lag` runs: a pretend bad connection |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
 | `docs/HARNESS-SEQUENCE.md` | The same as a sequence diagram, from label to beta to prod |

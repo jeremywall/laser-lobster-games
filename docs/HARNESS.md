@@ -34,7 +34,7 @@ repository was public.
    a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
 5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
-   request.
+   request. A second comment says where the time went (see "Where the time goes").
 6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
    pushes them to the same branch.
 7. **It merges itself.** When `checks.yml` passes on the pull request, `harness-automerge.yml`
@@ -154,6 +154,20 @@ A session that stopped to ask questions skips all this. `.github/scripts/leftove
 what's left, and `.github/scripts/save-work.sh` pushes it. The `save` job is separate so the job
 Claude works in never has a workflow token that can write to the repository. The finishing session was
 tried out on GitHub with #478.
+
+### Where the time goes
+
+Claude Code keeps a record of each session on the build's machine, with the time of every step. After the
+sessions, "Report where the time went" reads it with `tools/session-times` and puts a table on the run's page
+and on the issue: thinking and writing, running tests, typecheck and build, pictures and other scripts,
+git, and files, with the five slowest commands. A finishing session gets its own table.
+
+- **Thinking and writing** is all the time no command was running, so it includes waiting for Claude's answers.
+- **A command that does several things** counts as one kind, tests first. When two run at once, the time counts once.
+- **It works for a session that was cut off,** because the record is written step by step.
+- **Only totals and plain command names are shown,** never what a command printed, as the record holds everything
+  Claude saw and the repository is public. It's gone when the machine is.
+- **Left out:** the session that sorts out a conflict, which comes later. If the report fails, the build carries on.
 
 ## Versions
 
@@ -341,6 +355,7 @@ merging, keeps its label.
 | `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
+| `tools/session-times` | Says where a build's time went; `harness.yml` fetches it from `main` |
 | `tools/test-runner` | What `pnpm test` runs: counts the tests, runs them and prints how far along it is |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 
