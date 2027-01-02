@@ -227,12 +227,12 @@ function sedan(): Build {
   return b;
 }
 
-/** `roof` is how high things on its roof sit, and `back` is where its tail is. */
-export const CARS: readonly { name: string; build: () => Build; roof: number; back: number }[] = [
-  { name: 'Wedge sports car', build: wedge, roof: 1.45, back: -2.3 },
-  { name: 'Boxy van', build: van, roof: 2, back: -2.3 },
-  { name: 'Tiny hatchback', build: hatch, roof: 1.72, back: -1.9 },
-  { name: 'Long convertible', build: convertible, roof: 1.45, back: -2.6 },
-  { name: 'Pickup', build: pickup, roof: 1.95, back: -2.4 },
-  { name: 'Square sedan', build: sedan, roof: 1.66, back: -2.45 },
+/** `roof` is how high things on its roof sit, `back` is where its tail is, and `stand` is where its driver stands at the end: how high, and how far forward. */
+export const CARS: readonly { name: string; build: () => Build; roof: number; back: number; stand: readonly [y: number, z: number] }[] = [
+  { name: 'Wedge sports car', build: wedge, roof: 1.45, back: -2.3, stand: [1.45, -0.25] },
+  { name: 'Boxy van', build: van, roof: 2, back: -2.3, stand: [1.88, -1] },
+  { name: 'Tiny hatchback', build: hatch, roof: 1.72, back: -1.9, stand: [1.72, -0.45] },
+  { name: 'Long convertible', build: convertible, roof: 1.6, back: -2.6, stand: [1.19, -0.72] },
+  { name: 'Pickup', build: pickup, roof: 2.1, back: -2.4, stand: [1.76, 0.15] },
+  { name: 'Square sedan', build: sedan, roof: 1.66, back: -2.45, stand: [1.66, -0.25] },
 ];

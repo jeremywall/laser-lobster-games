@@ -14,7 +14,7 @@ import type { PadItem } from './weapons.ts';
 /** Toward the middle of the sun. */
 const TO_SUN = new THREE.Vector3(Math.cos(SUN), 0.27, Math.sin(SUN)).normalize();
 /** How much brighter than full the lights are while the glow effect's on, so it can tell them from everything else. */
-const BLAZE = 1.5;
+const BLAZE = 1.3;
 
 /**
  * Plain colors with no lights: faces are a little lighter toward the sky, glowing parts are at
@@ -135,16 +135,15 @@ export function createPaint(): THREE.ShaderMaterial {
             sky = mix(vec3(0.03, 0.01, 0.08), sky, smoothstep(-0.06, 0.02, r.y));
             sky += vec3(1.0, 0.55, 0.2) * smoothstep(0.9, 0.97, dot(r, sun)) * 1.3;
             float edge = pow(1.0 - clamp(-dot(eye, n), 0.0, 1.0), 3.0);
-            c += sky * vShine * (0.16 + 0.84 * edge);
+            c += sky * vShine * (0.22 + 0.78 * edge);
           }
         #endif
         #ifdef ASSORTED
           if (vHurt > 0.01 && vGlow < 0.5) {
-            // Soot and bare patches, more of them the worse it is.
+            // Soft patches of soot, more of them the worse it is.
             vec3 q = vLocal;
-            float marks = sin(q.x * 4.2 + q.z * 5.3) * sin(q.y * 7.1 + q.z * 2.7 + 1.0) + 0.55 * sin(q.z * 11.0 + q.x * 8.0) * sin(q.y * 13.0 - q.x * 6.0);
-            float most = 1.25 - 1.35 * vHurt;
-            c = mix(c, vec3(0.022, 0.012, 0.035), smoothstep(most, most + 0.25, marks) * 0.86);
+            float soot = sin(q.x * 2.3 + q.z * 2.9) * sin(q.y * 3.1 + q.z * 1.7 + 1.0) + 0.3 * sin(q.z * 5.3 - q.x * 4.1);
+            c = mix(c, vec3(0.022, 0.012, 0.035), smoothstep(1.0 - 1.3 * vHurt, 2.1 - 1.3 * vHurt, soot) * 0.9);
           }
         #endif
         if (vGrid > 0.5) {
@@ -171,12 +170,12 @@ export function dress(paints: readonly THREE.ShaderMaterial[], sky: THREE.Mesh, 
     }
     m.uniforms.blaze!.value = glow ? BLAZE : 1;
   }
-  (sky.material as THREE.ShaderMaterial).uniforms.blaze!.value = glow ? 1.25 : 1;
+  (sky.material as THREE.ShaderMaterial).uniforms.blaze!.value = glow ? 1.1 : 1;
 }
 
 
-/** The whole arena as one mesh. */
-export function createArena(paint: THREE.Material): THREE.Mesh {
+/** The whole arena as one shape. */
+export function arenaShape(): THREE.BufferGeometry {
   const b = new Build();
   const at = (a: number, r: number, y: number): V => [Math.cos(a) * r, y, Math.sin(a) * r];
   const around = (n: number, fn: (a: number, c: number, i: number) => void) => {
@@ -211,8 +210,11 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
       b.face([at(c, inner, y - thick), at(a, inner, y - thick), at(a, outer, y - thick), at(c, outer, y - thick)], '#1a0d38');
       b.face([at(a, outer, y - thick), at(a, outer, y), at(c, outer, y), at(c, outer, y - thick)], '#4a2a8c');
       b.face([at(c, inner, y - thick), at(c, inner, y), at(a, inner, y), at(a, inner, y - thick)], '#4a2a8c');
-      b.ridge(at(a, outer, y), at(c, outer, y), 0.36, NEON.cyan);
-      b.ridge(at(a, inner, y), at(c, inner, y), 0.36, NEON.cyan);
+      // A glowing ridge along both edges. Its corners are shared from piece to piece, so there are no gaps.
+      for (const r of [inner, outer]) {
+        b.face([at(a, r - 0.16, y - 0.05), at(a, r, y + 0.2), at(c, r, y + 0.2), at(c, r - 0.16, y - 0.05)].reverse(), NEON.cyan, 'glow');
+        b.face([at(a, r + 0.16, y - 0.12), at(a, r, y + 0.2), at(c, r, y + 0.2), at(c, r + 0.16, y - 0.12)], NEON.cyan, 'glow');
+      }
       // A dashed line down the middle.
       const m = (inner + outer) / 2;
       if (i % 2 === 0) b.face([at(a, m - 0.15, y + 0.04), at(c, m - 0.15, y + 0.04), at(c, m + 0.15, y + 0.04), at(a, m + 0.15, y + 0.04)], NEON.violet, 'glow');
@@ -235,9 +237,9 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
       continue;
     }
     const lift = 0.05;
-    b.ridge(p(-hl, hw, y0 + lift), p(hl, hw, y1 + lift), 0.36, NEON.orange);
-    b.ridge(p(-hl, -hw, y0 + lift), p(hl, -hw, y1 + lift), 0.36, NEON.orange);
-    b.ridge(p(hl, -hw, y1), p(hl, hw, y1), 0.36, NEON.orange);
+    b.ridge(p(-hl, hw, y0 + lift), p(hl, hw, y1 + lift), 0.3, NEON.orange);
+    b.ridge(p(-hl, -hw, y0 + lift), p(hl, -hw, y1 + lift), 0.3, NEON.orange);
+    b.ridge(p(hl, -hw, y1), p(hl, hw, y1), 0.3, NEON.orange);
     // Chevrons pointing up the ramp.
     const rise = (l: number) => y0 + ((y1 - y0) * (l + hl)) / (2 * hl) + lift;
     for (let l = -hl + 2.2; l < hl - 2; l += 4) {
@@ -275,9 +277,84 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
   addPalms(b);
   addSignPosts(b);
 
-  const mesh = new THREE.Mesh(b.done(), paint);
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+  return b.done();
+}
+
+/** Everything nearer the middle than this is always drawn. */
+const CORE = 62;
+const SECTORS = 16;
+
+/**
+ * The arena in two draws: the middle, and as much of the rest as could be in view. The rest is
+ * sorted into slices, like a pizza, with the whole pizza in the buffer twice. So whichever slices
+ * are next to each other, they're one run of triangles.
+ */
+export class Arena {
+  readonly core: THREE.Mesh;
+  readonly rest: THREE.Mesh;
+  /** Where each slice starts in the run of triangles, and a box round it. */
+  private starts: number[] = [];
+  private boxes = Array.from({ length: SECTORS }, () => new THREE.Box3());
+  private turn: number;
+
+  constructor(paint: THREE.Material) {
+    const g = arenaShape();
+    const at = g.getAttribute('position');
+    const core: number[] = [];
+    const slices: number[][] = Array.from({ length: SECTORS }, () => []);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < at.count; i += 3) {
+      const mid = new THREE.Vector3();
+      for (let k = 0; k < 3; k++) mid.add(p.fromBufferAttribute(at, i + k));
+      mid.divideScalar(3);
+      const s = Math.min(SECTORS - 1, Math.floor((Math.atan2(mid.z, mid.x) / (Math.PI * 2) + 0.5) * SECTORS));
+      if (Math.hypot(mid.x, mid.z) < CORE) core.push(i, i + 1, i + 2);
+      else {
+        slices[s]!.push(i, i + 1, i + 2);
+        for (let k = 0; k < 3; k++) this.boxes[s]!.expandByPoint(p.fromBufferAttribute(at, i + k));
+      }
+    }
+    let n = 0;
+    for (const s of slices) {
+      this.starts.push(n);
+      n += s.length;
+    }
+    this.turn = n;
+    const mesh = (index: number[]) => {
+      // They share the corners, so they're only sent to the graphics chip once.
+      const part = new THREE.BufferGeometry();
+      for (const [name, data] of Object.entries(g.attributes)) part.setAttribute(name, data);
+      part.setIndex(index);
+      const m = new THREE.Mesh(part, paint);
+      m.matrixAutoUpdate = false;
+      m.frustumCulled = false;
+      return m;
+    };
+    this.core = mesh(core);
+    const all = slices.flat();
+    this.rest = mesh([...all, ...all]);
+  }
+
+  /** Leaves out the longest run of slices that can't be seen. */
+  show(view: THREE.Frustum): void {
+    const [from, count] = longestGap(this.boxes.map((b) => view.intersectsBox(b)));
+    this.rest.visible = count < SECTORS;
+    const first = (from + count) % SECTORS;
+    const start = this.starts[first]!;
+    const end = this.starts[from % SECTORS]!;
+    this.rest.geometry.setDrawRange(start, count === 0 ? this.turn : (end - start + this.turn) % this.turn);
+  }
+}
+
+/** The longest run of falses in a ring: where it starts, and how long it is. */
+export function longestGap(seen: readonly boolean[]): [from: number, count: number] {
+  let best: [number, number] = [0, 0];
+  for (let i = 0; i < seen.length; i++) {
+    let n = 0;
+    while (n < seen.length && !seen[(i + n) % seen.length]) n++;
+    if (n > best[1]) best = [i, n];
+  }
+  return best;
 }
 
 /** The dusk sky with its stars, the big striped sun, angular mountains, and a skyline across from the sun. It's all worked out for each pixel of one box. */
@@ -318,7 +395,7 @@ export function createSky(): THREE.Mesh {
         if (dot(d, sun) < 0.0) r = 9.0;
         if (up > 0.16 && r > 1.02) {
           // Stars, laid out on a flat sheet overhead. They don't twinkle.
-          vec2 sheet = d.xz / (up + 0.35) * 26.0;
+          vec2 sheet = d.xz / (up + 0.9) * 40.0;
           vec2 cell = floor(sheet);
           float luck = dice(cell);
           vec2 spot = vec2(0.25) + 0.5 * vec2(dice(cell + 7.0), dice(cell + 19.0));

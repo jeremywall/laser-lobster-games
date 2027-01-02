@@ -13,9 +13,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 const EDGE_SAMPLES = 4;
 /** Anything brighter than this glows. Full brightness is 1. */
-const GLOW_FROM = 1.06;
-const GLOW_STRENGTH = 0.5;
-const GLOW_RADIUS = 0.55;
+const GLOW_FROM = 1.08;
+const GLOW_STRENGTH = 0.2;
+const GLOW_RADIUS = 0.3;
 
 export interface Pipeline {
   render(): void;

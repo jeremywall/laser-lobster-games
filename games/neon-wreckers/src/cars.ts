@@ -52,6 +52,13 @@ export class Pose {
     this.hang += (loose - this.hang) * ease;
   }
 
+  /** Parks it somewhere, good as new, such as on the stage at the end. */
+  park(at: THREE.Matrix4): void {
+    this.at.copy(at);
+    this.hurt = this.hang = 0;
+    WHEELS.forEach((w, i) => this.wheels[i]!.copy(at).multiply(part.makeTranslation(w.x, WHEEL_RADIUS, w.z)));
+  }
+
   update(c: Body, dt: number, now: number): void {
     const fx = Math.sin(c.yaw);
     const fz = Math.cos(c.yaw);
