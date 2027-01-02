@@ -2322,9 +2322,23 @@ which is dropped last, to the top, which is dropped first:
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
 
 - **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
-  grass tufts, no clouds, no finishing pass, and Bonk Royale's own simple models in flat colors.
+  grass tufts, no clouds, no finishing pass, Bonk Royale's own simple models in flat colors, and simpler lighting (see "Low's lighting").
 - **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds, the lighter models and materials, and the big hills' rough ground, less of it and closer in.
 - **High:** all of the table. The edge smoothing is done by the finishing pass.
+
+### Low's lighting
+
+Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level". `stills/low.jpg` shows all four maps and a night at Low, before and after.
+
+- **What it is** (`lighting.ts`): without the `materials` step, everything that takes light is lit as three.js's `MeshLambertMaterial` is. That's how much sun and sky falls on each pixel, and little else, in
+  place of the realistic lighting of a `MeshStandardMaterial`. It goes with `materials`, so the rungs between Low and Medium have it too. Medium and High are as they were.
+- **How it changes over:** they're the same materials either way, made with `litMaterial`, which has to be used in place of `new THREE.MeshStandardMaterial` (a test checks). Each one puts itself right just before it's drawn, so what's
+  hidden, kept for later or not made yet is never wrong. three.js keeps both shaders, so only the first change to a level builds any, as before. The steps in both shaders have the same names, so other changes to them (`face`, `sway`, `fades`) go on either.
+  Anything that sets `onBeforeCompile` has to call the one that was there first.
+- **Matching the look:** everything has a slight pale sheen (`PALE`), as it had with the realistic lighting. Things that are smooth or metal, such as the sea, car windows and gun barrels (`SHINY`), still have the sun's glint and some sky in them, worked out more roughly.
+  In the pictures each map is within 2% as bright as it was, and the night within 5%.
+- **Bumps** on the surfaces are painted into their pictures when the map's built (`relief` in `textures.ts`), as if the sun was always from the same side. Before, the graphics chip worked them out again for every pixel, which took three more looks at the picture.
+  The windows' shine in those pictures is gone. Bumps are a bit softer on tree tops and house walls than they were.
 
 ### What High adds, from Bonk Royale HD
 
@@ -2411,6 +2425,9 @@ which is dropped last, to the top, which is dropped first:
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
 | `quality.ts` | `CALM_MAPS` | 3 calm rounds before Auto tries a step up |
+| `lighting.ts` | `PALE` | at Low, the share of the sky's light and the sun's that everything reflects without coloring it: 0.045 / 0.02 |
+| `lighting.ts` | `SHINY` | at Low, smoother than 0.5 or more of a metal than 0.2 and it still shines a bit |
+| `textures.ts` | `SKY` / `SUN` / `DIM` | the light the surfaces' bumps are painted by at Low: the sky is 0.17 as bright as the sun / where the sun is over the ground and on walls / 0.96 as bright overall |
 | `finish.ts` | `EDGE_SAMPLES` | 4 |
 | `finish.ts` | `BLOOM_THRESHOLD` / `BLOOM_STRENGTH` / `BLOOM_RADIUS` | 2.2 / 0.55 / 0.45 |
 | `finish.ts` | `VIGNETTE` | 0.28 |
@@ -3193,8 +3210,7 @@ which is dropped last, to the top, which is dropped first:
   the scope. Grass tufts stop being drawn 70 units away (95 with thick grass), and pickups at 110.
 - **Surfaces** are drawn in code when the map loads, so the game downloads no pictures: at High and Medium by
   `surfaces.ts` (see "The maps' surfaces"), and at Low on canvases (`textures.ts`), as follows. Most are pale and take their color from the faces they're on, so one brick
-  texture serves every building. Each one doubles as its own bump map. Windows have a roughness
-  map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
+  texture serves every building. The light and shade on its bumps is painted in too (see "Low's lighting"). Behind the window glass there's sometimes a
   curtain, a plant, a light on, or a cat.
 - **Hills:** on the Forest the map is a grid of 2-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
@@ -3370,6 +3386,18 @@ which is dropped last, to the top, which is dropped first:
   nothing. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once. It's the same at every quality level.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way.
+- **Where things are** (`places.ts`, at every quality level): before each frame three.js would work out where every single thing in the scene is, most of them standing still or hidden. Here each thing is compared with where
+  it was last time (`placeAll`), and it's only worked out again if it, or what it's on, has moved. Nothing under something hidden is looked at until it shows. Nobody has to say that they've moved something, so there's nothing to forget.
+  Measured with 7 bots at Low, all over 3 runs of 300 frames, in a headless browser on a server, so it's the page's own work and says nothing of the graphics chip or a real Chromebook:
+
+  | | Forest, before | Forest, after | Suburbs, before | Suburbs, after |
+  |---|---|---|---|---|
+  | The game's own work, a frame | 3.2 ms | 2.7 ms | 3.5 ms | 2.6 ms |
+  | Working out where things are | 0.82 ms (26%) | 0.26 ms (10%) | 1.06 ms (31%) | 0.28 ms (11%) |
+  | Things placed again, of all there are | 4,545 | 161 | 4,609 | 166 |
+  | Draws | 107 | 107 | 82 | 82 |
+  | Triangles | 216,000 | 216,000 | 111,000 | 111,000 |
+
 - **Slow devices:** see "Quality levels". Chromebooks, phones, tablets and 2-core devices start
   at Low; any device on Auto that can't keep up switches things off as it goes.
 
@@ -4216,3 +4244,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
   starts from a spot just below the middle of the view, not from the gun, which isn't drawn
   there. Not play-tested.
+- **Low's lighting and where things are** (#592) have tests (`lighting.test.ts`: nothing on any map costly at Low, every change of level and back, things hidden or kept meanwhile, no shader built again for nothing; `places.test.ts`: things that
+  start to move, show again, change hands or are moved and put back, people, a parked vehicle driving off, someone in disguise and a falling tree). In a headless browser, two minutes of a round on each map, with bots, events and the quality being changed, had every one of 9 million places
+  just where three.js would have it, and Medium was the same to the pixel in the Forest and the Suburbs, and High in the Suburbs. It hasn't been tried on a real Chromebook, so how much faster it is there isn't known: the frame counter on beta shows it.
+- **The picture of the sky that lights things is black.** `environment` in `world.ts` has it drawn by something that only sees 100 units (three.js's `fromScene`, unless it's told otherwise), and the sky is 900 away. So glass, metal and water don't reflect the sky as this page says,
+  and things in the shade are darker than meant. It was seen at Low, and by the code it's the same at every level. It was so before 1.20.0 and was left alone there, as putting it right would change how every level looks. Low's own lighting leaves the picture out, so it'd need adding in `lighting.ts` too.

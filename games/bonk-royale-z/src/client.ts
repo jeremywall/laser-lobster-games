@@ -10,6 +10,7 @@ import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
 import { blowsIn, isSat, loseFooting, newActing, OUT_SECONDS, stepActing, takeBlow } from './acting.ts';
 import type { Blow } from './acting.ts';
+import { litMaterial } from './lighting.ts';
 import { createChute } from './parachute.ts';
 import { createCrowd } from './crowd.ts';
 import { bestDetail, bigDetailAt, claddingAt, crowdDetail, detailAt, peopleDetail, poseEvery } from './detail.ts';
@@ -74,6 +75,7 @@ import type { Update } from './moment.ts';
 import { DELAY_MS, Playback } from './playback.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
+import { keepPlaces } from './places.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { DriveSelf, GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
@@ -550,7 +552,7 @@ const GNOME_STEP = 1.5;
  * have come alive, waddling about. One shape each, so they're cheap to draw on phones.
  */
 function createGnomes(scene: THREE.Scene, arena: Arena) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  const material = litMaterial({ vertexColors: true, roughness: 0.55 });
   const place = new THREE.Object3D();
   const ornaments = createCrowd(scene, createGnomeGeometry, material, arena.gnomes.length + MOST_GNOME_PROPS);
   const live = createCrowd(scene, createGnomeGeometry, material, GNOME_COUNT[1], { shadow: true });
@@ -1497,10 +1499,10 @@ const ARM_SUCKERS = 20;
 function createKraken(scene: THREE.Scene, arena: Arena) {
   const most = KRAKEN_ARMS;
   const body = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x9b4fd1, roughness: 0.5 }), most * ARM_BALLS,
+    new THREE.SphereGeometry(1, 10, 8), litMaterial({ color: 0x9b4fd1, roughness: 0.5 }), most * ARM_BALLS,
   );
   const suckers = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf8b8e4, roughness: 0.6 }), most * ARM_SUCKERS,
+    new THREE.SphereGeometry(1, 8, 6), litMaterial({ color: 0xf8b8e4, roughness: 0.6 }), most * ARM_SUCKERS,
   );
   // They're spread right round the island, so never skip drawing them.
   body.frustumCulled = suckers.frustumCulled = false;
@@ -1685,9 +1687,9 @@ function createKraken(scene: THREE.Scene, arena: Arena) {
  * they're about to pop, with a red circle on the ground showing how far the pop reaches.
  */
 function createChickens(scene: THREE.Scene, arena: Arena) {
-  const bodies = createCrowd(scene, createChickenGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
-  const wings = createCrowd(scene, createWingGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
-  const eggs = createCrowd(scene, createEggGeometry, new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
+  const bodies = createCrowd(scene, createChickenGeometry, litMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
+  const wings = createCrowd(scene, createWingGeometry, litMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
+  const eggs = createCrowd(scene, createEggGeometry, litMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
   /** One chicken: its body and two wings. */
   const henCost = (version: Detail) => bodies.cost(version) + wings.cost(version) * 2;
   const markers = Array.from({ length: EGG_MOST }, () => {
@@ -1811,12 +1813,12 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   // Extruded across the island, then turned so it runs along x, with its face toward -z.
   const body = new THREE.ExtrudeGeometry(shape, { depth: WAVE_WIDTH, bevelEnabled: false, curveSegments: 1 })
     .rotateY(Math.PI / 2).translate(-WAVE_WIDTH / 2, 0, 0);
-  const wave = new THREE.Mesh(body, new THREE.MeshStandardMaterial({
+  const wave = new THREE.Mesh(body, litMaterial({
     color: 0x2b8fd6, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
   }));
   const foam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16, 0.16, WAVE_WIDTH, 6, 1).rotateZ(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+    litMaterial({ color: 0xffffff, roughness: 0.8 }),
   );
   foam.position.set(0, 0.95, 0.2);
   const crest = new THREE.Group();
@@ -1824,7 +1826,7 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   // The flood water behind it: a flat sheet from its foot back out to sea.
   const sheet: THREE.Mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(WAVE_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x3aa0e0, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false }),
+    litMaterial({ color: 0x3aa0e0, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false }),
   );
   const root = new THREE.Group();
   root.add(crest, sheet);
@@ -1964,6 +1966,7 @@ export const game: ClientGame<State, Action> = {
     // --- The scene ---
 
     const scene = new THREE.Scene();
+    keepPlaces(scene);
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 1400);
     camera.rotation.order = 'YXZ';
     /** Wider on a tall screen. */
@@ -1971,6 +1974,7 @@ export const game: ClientGame<State, Action> = {
 
     // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
     const handScene = new THREE.Scene();
+    keepPlaces(handScene);
     const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
     // It's really in front of the camera, so it reflects what's round you there.
     placeSkyline(handScene, camera);

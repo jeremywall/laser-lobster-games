@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { floorAt, groundAt, seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { litMaterial } from './lighting.ts';
 import type { Level } from './quality.ts';
 import { isMarkGone, layScorch, mostCorners, mostTriangles } from './scorch.ts';
 import type { Bits, Laid, Land, Scorch } from './scorch.ts';
@@ -189,8 +190,10 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   const [position, normal, uv, color, nearer] = [attribute('position', 3), attribute('normal', 3), attribute('uv', 2), attribute('color', 4), attribute('nearer', 1)];
   const index = new THREE.BufferAttribute(new Uint16Array(slots * triangles * 3), 1).setUsage(THREE.DynamicDrawUsage);
   geometry.setIndex(index);
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1 });
-  material.onBeforeCompile = (shader) => {
+  const material = litMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1 });
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     shader.vertexShader = `attribute float nearer;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
         // In the same place on the screen, but a bit nearer as far as what hides what goes.
@@ -225,8 +228,10 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   const chip = new THREE.IcosahedronGeometry(1, 0);
   const fades = new THREE.InstancedBufferAttribute(new Float32Array(BITS_MOST), 1).setUsage(THREE.DynamicDrawUsage);
   chip.setAttribute('fade', fades);
-  const chips = new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.9, flatShading: true });
-  chips.onBeforeCompile = (shader) => {
+  const chips = litMaterial({ transparent: true, roughness: 0.9, flatShading: true });
+  const beforeChips = chips.onBeforeCompile;
+  chips.onBeforeCompile = (shader, renderer) => {
+    beforeChips.call(chips, shader, renderer);
     shader.vertexShader = `attribute float fade;\nvarying float vFade;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;')}`;
     shader.fragmentShader = `varying float vFade;\n${shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;')}`;
   };

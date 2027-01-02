@@ -3,6 +3,7 @@ import { seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { canCrack, LOOKS, layCracks, layRubble, unpackHits } from './cracks.ts';
 import type { Laid } from './cracks.ts';
+import { litMaterial } from './lighting.ts';
 import type { Level } from './quality.ts';
 import type { Vec } from './scorch.ts';
 import type { State } from './shared.ts';
@@ -323,8 +324,10 @@ function lump(): THREE.BufferGeometry {
 
 export function createCrackwork(scene: THREE.Object3D, first: Level): Crackwork {
   let level = first;
-  const material = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.95 });
-  material.onBeforeCompile = (shader) => {
+  const material = litMaterial({ transparent: true, depthWrite: false, roughness: 0.95 });
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     shader.vertexShader = `attribute float nearer;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
         // In the same place on the screen, but a bit nearer as far as what hides what goes.
@@ -345,7 +348,7 @@ export function createCrackwork(scene: THREE.Object3D, first: Level): Crackwork 
     material.map.anisotropy = 4;
   }
   paint();
-  const stones = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+  const stones = litMaterial({ roughness: 0.95, flatShading: true });
 
   const fades = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS_MOST), 1).setUsage(THREE.DynamicDrawUsage);
   const sheet = new THREE.PlaneGeometry(1, 1);

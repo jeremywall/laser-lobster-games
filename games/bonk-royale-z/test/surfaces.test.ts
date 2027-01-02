@@ -144,9 +144,9 @@ test('each quality level gets its own: the older surfaces at Low, small pictures
     setCladding(cladding);
     assert.equal(material.defines!.FACING, define);
     if (cladding !== 'none') assert.ok(material.version > before, 'the shader is built again');
-    // At Low there's the old color picture, which is its bumps too.
+    // At Low there's the old color picture, with the light and shade on its bumps painted in.
     assert.equal(!!material.map, cladding === 'none');
-    assert.equal(material.map, material.bumpMap);
+    assert.equal(material.bumpMap, null);
     const uniforms: Record<string, { value: unknown }> = {};
     const shader = { uniforms, vertexShader: '', fragmentShader: '#include <color_fragment>' };
     material.onBeforeCompile(shader as never, null as never);

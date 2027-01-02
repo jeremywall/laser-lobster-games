@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cladMaterial } from './cladding.ts';
 import { CRATE_SIZE } from './disguise.ts';
+import { litMaterial } from './lighting.ts';
 import { bevelBox, Clay, coat, of, surface } from './sculpt.ts';
 import type { Coat, Sculpture } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
@@ -30,7 +31,7 @@ let mapSurface: THREE.MeshStandardMaterial | null = null;
  * materials' pictures, wood and stone show a plain grain, worked out for each pixel.
  */
 export function mapMaterial(): THREE.MeshStandardMaterial {
-  return mapSurface ??= cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), true);
+  return mapSurface ??= cladMaterial(litMaterial({ vertexColors: true }), true);
 }
 
 /** Fills in which corners take the copy's color. */

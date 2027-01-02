@@ -382,7 +382,9 @@ if ( vGrain.w > 0.0 ) {
  */
 export function cladMaterial(material: THREE.MeshStandardMaterial, map = false): THREE.MeshStandardMaterial {
   material.defines ??= {};
-  material.onBeforeCompile = (shader) => {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms, skylineUniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 finish;\nvarying vec3 vFinish;${map ? MAP_VERTEX_START : ''}${VERTEX_START}`)

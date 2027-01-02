@@ -5,6 +5,7 @@ import { ARROW_COLOR, ARROW_OVER, arrowAt, paintOf, piecesOf, Rig, WHEEL_TURN, w
 import type { Piece, Shape } from './bodywork.ts';
 import { BODIES, wheelOf } from './coachwork.ts';
 import type { Detail } from './detail.ts';
+import { litMaterial } from './lighting.ts';
 import { painted } from './models.ts';
 import { Clay, clayMaterial, lightShadow, sculptureWithShadow, tinted } from './sculpt.ts';
 import type { Sculpture } from './sculpt.ts';
@@ -76,8 +77,8 @@ export const wheelShape = (kind: VehicleKind, version: Detail, radius: number, w
  * `best` is the best version there is now.
  */
 export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: number, y: number, z: number, was: Detail) => Detail, best: () => Detail, bumpUnder: (x: number, y: number, z: number, reach: number) => number = () => 0) {
-  const bodyLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
-  const wheelLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const bodyLook = litMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
+  const wheelLook = litMaterial({ vertexColors: true, roughness: 0.8 });
   const lampLook = new THREE.MeshBasicMaterial({ vertexColors: true });
   const shapes = new Map<string, THREE.BufferGeometry>();
   const shared = (key: string, make: () => THREE.BufferGeometry) => {
@@ -129,7 +130,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
   const plainArrow = mergeGeometries([
     new THREE.ConeGeometry(0.34, 0.5, 4).rotateX(Math.PI).translate(0, 0.25, 0), new THREE.BoxGeometry(0.2, 0.42, 0.2).translate(0, 0.7, 0),
   ].map((g) => (g.index ? g.toNonIndexed() : g)));
-  const arrowLook = new THREE.MeshStandardMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.9, roughness: 0.5 });
+  const arrowLook = litMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.9, roughness: 0.5 });
   const arrows = new THREE.InstancedMesh(plainArrow, arrowLook, Math.max(1, arena.vehicles.length));
   arrows.frustumCulled = false;
   arrows.count = 0;

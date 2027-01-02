@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { floorAt, groundAt, rayHit } from './arena.ts';
 import type { Arena, Look, Tree } from './arena.ts';
 import { runFoot } from './lean.ts';
+import { litMaterial } from './lighting.ts';
 import type { Level } from './quality.ts';
 import { builtOf, middleOf, ruin, thingOf, TREE_LEAN, unpackIds, unpackSinged, yawOf } from './smash.ts';
 import type { State } from './shared.ts';
@@ -115,7 +116,7 @@ const NOTHING: Heard = { breaks: [], falls: [] };
 export function createRubble(scene: THREE.Object3D, first: Level): Rubble {
   let level = first;
   const place = new THREE.Object3D();
-  const pieces = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), PIECES_MOST);
+  const pieces = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), litMaterial({ roughness: 0.9 }), PIECES_MOST);
   pieces.name = 'rubble';
   pieces.setColorAt(0, new THREE.Color());
   for (const list of [pieces.instanceMatrix, pieces.instanceColor!]) list.setUsage(THREE.DynamicDrawUsage);
@@ -223,7 +224,7 @@ export function createRubble(scene: THREE.Object3D, first: Level): Rubble {
         }
         const { trees } = builtOf(arena);
         const stumps = trees.length > 0
-          ? new THREE.InstancedMesh(stumpShape(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), trees.length) : null;
+          ? new THREE.InstancedMesh(stumpShape(), litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), trees.length) : null;
         if (stumps) {
           stumps.name = 'stumps';
           stumps.frustumCulled = false;
