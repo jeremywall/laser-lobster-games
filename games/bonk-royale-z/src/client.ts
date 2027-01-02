@@ -106,7 +106,7 @@ import { createCrackwork } from './crackwork.ts';
 import { createRubble } from './rubble.ts';
 import { createScorches } from './scorches.ts';
 import { createWorld, disposeAll } from './world.ts';
-import { createFireflies, createPersonGlow, personGlow } from './night.ts';
+import { createFireflies } from './night.ts';
 import type { Fireflies } from './night.ts';
 import { darkAt, sunsetAt } from './nightfall.ts';
 import type { World } from './world.ts';
@@ -317,11 +317,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   slimeCoat.visible = false;
   // Knocked down (see teams.ts): little stars going round and round over their head.
   const stars = createStars(version);
-  // At night, a faint glow round them, so they can still be seen in the dark.
-  const nightGlow = createPersonGlow(player.color);
   // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
   const body = new THREE.Group();
-  body.add(person.group, chute.group, glow, slimeCoat, nightGlow, stars);
+  body.add(person.group, chute.group, glow, slimeCoat, stars);
   root.add(body, label);
   scene.add(root);
   /** How big they're drawn, eased toward their size so they grow and shrink with a boing. */
@@ -505,11 +503,6 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       if (y <= ground) out.vy = 0;
       this.show({ ...last, y }, { ...view, alive: false, down: 0, gliding: false, riding: false, caught: null, washed: 0 }, dt, false, ground);
       return null;
-    },
-    /** How brightly they glow in the Forest's night (see night.ts), 0 for not at all. */
-    glowAtNight(level: number) {
-      nightGlow.visible = level > 0.005;
-      nightGlow.material.opacity = level;
     },
     hide() {
       root.visible = false;
@@ -3808,7 +3801,6 @@ export const game: ClientGame<State, Action> = {
           awayFromView(at.x, at.y + 1, at.z) / viewZoom(), state.phase === 'done' && p.alive && p.place === 1,
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
-        actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));
         // Sprinting kicks up a light puff of dust at their feet, and sliding a trail of it.
         const running = mineNow ? sprintingNow : p.sprinting;
         const sliding = mineNow ? slidingNow : p.sliding;

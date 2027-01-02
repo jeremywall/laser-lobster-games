@@ -1,7 +1,7 @@
 /**
  * The Forest's nightfall: in some Forest games, partway through the fight, the sky turns orange,
  * then deep blue, and the forest stays dark for the rest of the game. Fireflies drift through the
- * trees, people glow faintly so nobody is invisible, and muzzle flashes give shooters away. Bots
+ * trees, people are dark shapes lit only by the moon, and muzzle flashes give shooters away. Bots
  * see a bit less far in the dark. It never hurts anyone and never ends the game.
  *
  * The server decides when; states carry when dusk began, so every browser darkens together. How it

@@ -1601,7 +1601,7 @@ game as the sasquatch and any of the any-map surprises.
   night **for the rest of the game**, the end screen too. It never comes back to day.
 - **Heads-up:** as dusk starts, everyone hears a soft owl's "hoo, hoo-hoooo" over a chorus of
   crickets, and sees "🌙 Night is falling…".
-- **Looks** (`night.ts`, and `night` in `world.ts`): dark blue and cosy, never black.
+- **Looks** (`night.ts`, and `night` in `world.ts`): dark blue and cozy, never black.
   - **The sky:** over the first third of dusk an orange-pink sunset sky fades in over the day's
     (`sunsetAt`), then a deep blue night sky over that (`NIGHT` in `world.ts`), with 500 stars and
     a soft pale moon. The plain sky's sun sets. The clouds go pink, then dim to dark gray-blue.
@@ -1617,10 +1617,8 @@ game as the sasquatch and any of the any-map surprises.
     yellow-green glow lies on the ground, over every fold of it, out to 70 units from you
     (`POOL_RANGE`). None of it is a real light. **At Low** the glow on the ground is left out;
     the fireflies and the night stay.
-  - **People** get a faint glow round them, a soft sprite in a pale tint of their color:
-    brightest close up and down to a quarter of that 80 units away (`personGlow`). Trees and
-    walls still hide it, so you can sneak about, but nobody is invisible. Name tags are drawn the
-    same as by day, so they stay readable.
+  - **People** have no light of their own: they're dark shapes lit by the moon, like everything
+    else, so you can sneak about. Name tags are drawn the same as by day, so they stay readable.
   - **Muzzle flashes** are 1.8 times as big at night, and (with `fireLights`, High) their real
     light is twice as bright, reaches half as far again and lasts a little longer, so shooting
     gives you away. Your own shot's light in front of you is brighter too.
@@ -2727,7 +2725,6 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
 | `night.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_EACH` / `FIREFLY_SPREAD` / `FIREFLY_HEIGHT` | 90 / 9 / 3.5 / 0.5–3 up |
 | `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` | 0.7 / 60–110 away / yellow-green |
 | `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` / `POOL_LIFT` / `POOL_CELL` | 8 across / 0.28 / out to 70 / 0.06 over the ground / corners 1 apart |
-| `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
 | `world.ts` | `NIGHT` | the night's colors, fog (22–135), moonlight and sky light |
 | `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
 | `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
@@ -3338,8 +3335,8 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
   moon are made the first time dusk comes, and the sun, the sky light, the fog, the clouds and the
   reflections fade every frame from how dark it is. The fireflies are one cloud of 810 points,
   made with the Forest, drawn by a small shader that moves and blinks them on the graphics card;
-  the glows on the ground are one mesh of 90 squares, each laid over the ground in 1-unit cells like a target circle and faded by distance; each person's
-  glow is one sprite. No real lights are added, so nothing changes the shaders mid-fight.
+  the glows on the ground are one mesh of 90 squares, each laid over the ground in 1-unit cells like a target circle and faded by distance.
+  No real lights are added, so nothing changes the shaders mid-fight.
 - **The giant pigeon** (`createPigeon` in `models.ts`) is, at Low, about 27 simple shapes in shared
   materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
   cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
@@ -4271,7 +4268,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **Nightfall** has been checked by tests, typechecking and the build, and drawn in a headless browser (software graphics) at dusk and at night, which is how its colors were picked. It
   hasn't been played, heard or seen on a real device. The frame rate on a phone or a Chromebook at Low hasn't been measured with the beta FPS counter; the fireflies and their glow are one draw each, and Low already leaves out the glow on the ground. Whether bots seeing 70% as far is
   fair, whether the night is too dark or not dark enough on a dim screen, and the owl and cricket
-  sound are untried.
+  sound are untried. People having no glow (#597) was looked at as still frames at every level, in 1st and 3rd person: someone 5 away is plain to see, someone 20 away
+  is a dark shape that's easy to miss against trees, and someone 50 away is only given away by their name tag. Whether that's fun in a real fight is untried.
 - **The magic mushroom ring** has been checked by tests (when it comes, the test option, sprouting
   and shrinking, the bounce and your browser's matching bounce, eating, both sizes' hit box,
   speed and damage, wearing off, sounds and bots), typechecking and the build. It hasn't been
