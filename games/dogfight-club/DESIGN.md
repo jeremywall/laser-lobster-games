@@ -1,11 +1,11 @@
 # Dogfight Club
 
-Puppies in goggles fly chubby little planes round sunny islands.
+Puppies in goggles fly chubby little planes round sunny islands, shooting dog bones. Most takedowns in 4 minutes wins.
 
 The plan is issue #622, in 8 stages:
 
 1. **Stage 1 (#623), built:** the engine, and flying round.
-2. Guns, takedowns, parachutes and a whole game.
+2. **Stage 2 (#624), built:** guns, takedowns, parachutes and a whole game.
 3. Rubber duck missiles, and dodging them.
 4. Bots.
 5. The full look.
@@ -18,14 +18,25 @@ The plan is issue #622, in 8 stages:
 **Beta only for now:** the manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless test tools are on
 (see the README).
 
-**Most of it is in the engine,** [`packages/dogfight`](../../packages/dogfight/README.md), which Neon Aces will share: flying, the round, online
+**Most of it is in the engine,** [`packages/dogfight`](../../packages/dogfight/README.md), which Neon Aces will share: flying, the guns, health, takedowns, the round, online
 play, the camera, the controls, what's on the screen, and all their numbers. This folder has the world and how things look. The two
 games never import each other.
 
 ## A game
 
-4 s of flying in while it counts down, 4 minutes of free flying, and 6 s of "Time's up!", then back to the lobby. There's no score
-yet, so the lobby says nobody won.
+4 s of flying in while it counts down, a 4-minute fight, and 8 s of results, then back to the lobby. Everyone's for themselves. Most takedowns
+wins, and a tie for first shares it, even at 0.
+
+## Shooting and being shot down
+
+The engine's README has the rules and numbers. In short:
+
+- **Hold to shoot dog bones** straight ahead. They take a moment to arrive, so aim at the ring in front of a plane. It turns yellow when a bone would hit.
+- **The guns overheat** after 3.5 s of holding, and take about 3 s to cool.
+- **Health** is 100 and a bone takes 8. It comes back slowly once nobody's hit you for 6 s. Running into something hard takes a little, never the last of it.
+- **Shot down,** your plane bursts into confetti and your puppy floats down under a parachute in your color, while the camera goes slowly round it. After 3 s
+  the parachute pops and you're in a new plane, away from the others.
+- **A soap bubble** round a new plane means nothing can hurt it, for 2 s or until it shoots.
 
 ## Flying
 
@@ -53,6 +64,7 @@ The engine's, listed in [`docs/CONTROLS.md`](../../docs/CONTROLS.md) and in `con
 | Action | Keyboard | Controller | Touch |
 |---|---|---|---|
 | Fly | WASD or arrow keys | Left stick | Thumb joystick, on the left |
+| Shoot (hold) | Space | R2 (RT) | Shoot button, which fills as the guns heat up |
 | Boost (hold) | Shift | ✕ (A) | Boost button |
 | Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
 | Roll | Q and E | □ (X) and ○ (B) | Roll button, the way you're steering |
@@ -70,13 +82,17 @@ None yet. The lobby leaves bots out, and there's no mute button as there's nothi
 - **Cartoon sun** (`src/paint.ts`): no lights or shadows, just three flat tones worked out in the shader. Far things fade into the sky.
 - **The island meshes** are made from the same `groundAt` that planes skim over, and sand, grass and darker grass are picked by height.
 - **Puffs** (`src/look.ts`) trail from a boosting plane and splash up where one skims. They shrink near the camera, so they never hide what's ahead.
+- **Bones** spin end over end, under twice a second. They leave small and are drawn up to twice as big far off, so they can be seen: that's only for show, as
+  every shot is the same size to the engine.
+- **Confetti** is the plane's own color and six others, about 50 bits a plane, or 28 on a Chromebook or a phone. Like the puffs, it's small near the camera.
+- **The puppy** is the same shape in the plane and under the parachute (`puppy` in `src/models.ts`), with a tummy and paws added.
 - **Nothing flashes.** The propellers turn about one and a half times a second, so they don't flicker.
 
 ## How fast it runs
 
-Measured with 8 planes at 1280 x 720: 8 or 9 draws, 74,000 to 88,000 triangles, and 0.9 to 2 ms a frame of the game's own work (moving
+Measured with 8 planes fighting at 1280 x 720: 8 to 14 draws, DRAWN triangles, and WORK ms a frame of the game's own work (moving
 everything and handing it to the graphics chip). That was on a computer with no graphics chip, so it says nothing about frames a second.
-Every island is one draw, and so are all the planes, all the outlines, all the propellers, all the clouds and all the puffs. Chromebooks, and computers with 2
+Every island is one draw, and so are all the planes, all the outlines, all the propellers, all the clouds, all the puffs, all the bones, all the parachutes, all the bubbles and all the confetti. Chromebooks, and computers with 2
 cores or fewer, draw fewer pixels with no edge smoothing. They and phones get half as many puffs.
 
 ## Files
@@ -85,14 +101,14 @@ cores or fewer, draw fewer pixels with no edge smoothing. They and phones get ha
 |---|---|
 | `src/manifest.ts` | The name, the words in the game browser, and the controls |
 | `src/world.ts` | The islands and obstacles, for the server and the browser |
-| `src/look.ts` | What the engine calls to draw planes and events, and where the clouds are |
+| `src/look.ts` | What the engine calls to draw planes, shots and events, and where the clouds are |
 | `src/models.ts`, `src/shapes.ts` | Every shape, and the tools for building them |
-| `src/paint.ts` | The shaders: the cartoon colors, outlines, sea and sky |
+| `src/paint.ts` | The shaders: the cartoon colors, outlines, bubbles, sea and sky |
 | `src/server.ts`, `src/client.ts` | One line each, putting it on the engine |
 | `test/world.test.ts` | Starts are clear, hills can be skimmed, arches can be flown through, and nowhere gets a plane stuck |
 
 ## Known issues
 
-- Planes are small past about 150 units, so you find people by their names, the arrows and the radar. The world or the planes' size may
-  need tuning once there's shooting.
+- Planes are small past about 150 units, so you find people by their names, the arrows and the radar. Shots reach 200.
+  The world or the planes' size may need tuning after playing it.
 - Planes fly through each other. The plan doesn't say they should crash.

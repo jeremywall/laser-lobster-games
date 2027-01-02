@@ -19,8 +19,8 @@ const STRETCH = 3.5;
 /** In a loop it's this much further back, and looks this far toward the plane. */
 const LOOP_BACK = 9;
 const LOOP_LOOK = 0.6;
-/** Once you're taken down it goes slowly round what's left of your plane, in radians a second, a bit further back. */
-const WATCH = { round: 0.22, back: 6 } as const;
+/** Once you're taken down it goes slowly round what's left of your plane, in radians a second, a bit further back, with it low on the screen to leave room for the words. */
+const WATCH = { round: 0.22, back: 6, over: 2.5 } as const;
 /** How much of the plane's climb it follows, and how much of its lean. */
 const TILT = 0.75;
 const LEAN = 0.13;
@@ -102,7 +102,7 @@ export class Chase {
     const look = Math.max(this.loop * LOOP_LOOK, this.watch);
     const ahead = (from: number, way: number, plane: number) => (from + way * AHEAD) * (1 - look) + plane * look;
     this.lookX = ahead(this.on.x, sx * Math.cos(this.pitch), p.x);
-    this.lookY = ahead(this.on.y, Math.sin(this.pitch), p.y) + 0.6;
+    this.lookY = ahead(this.on.y, Math.sin(this.pitch), p.y) + 0.6 + this.watch * WATCH.over;
     this.lookZ = ahead(this.on.z, sz * Math.cos(this.pitch), p.z);
   }
 }

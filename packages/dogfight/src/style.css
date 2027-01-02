@@ -28,10 +28,10 @@
   position: absolute; inset: 20% 0 auto; padding: 0 20px; text-align: center; overflow-wrap: anywhere; color: var(--banner);
   font: 400 clamp(2rem, 9vmin, 4.6rem)/1.1 'Lilita One', sans-serif; -webkit-text-stroke: 0.16em var(--ink); paint-order: stroke fill;
 }
-.df-sub { font-size: 0.5em; color: var(--panel); }
+.df-sub { font-size: 0.5em; color: var(--panel); -webkit-text-stroke: 0.16em var(--ink); }
 
 /* Who took down whom, under the clock. */
-.df-feed { position: absolute; top: 62px; left: 50%; translate: -50%; display: grid; justify-items: center; gap: 3px; width: max-content; max-width: 46%; font-size: clamp(0.72rem, 2vmin, 0.95rem); }
+.df-feed { position: absolute; top: 68px; left: 50%; translate: -50%; display: grid; justify-items: center; gap: 3px; width: max-content; max-width: 46%; font-size: clamp(0.72rem, 2vmin, 0.95rem); }
 .df-line { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 1px 10px; border: 2px solid transparent; }
 .df-line.is-me { border-color: var(--ink); }
 .df-who { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -54,7 +54,8 @@
 .df-place { order: -1; flex: none; width: 1.7em; text-align: center; }
 .is-me > .df-name { text-decoration: underline; text-underline-offset: 3px; }
 .df.is-over :is(.df-meters, .df-left, .df-list, .df-marks, .df-feed, .df-hurt, .df-btn, .df-knob) { display: none; }
-.df-help { position: absolute; bottom: 118px; left: 50%; translate: -50%; width: max-content; max-width: min(620px, calc(100% - 40px)); padding-block: 8px; text-align: center; }
+/* Beside the meters. */
+.df-help { position: absolute; bottom: 14px; left: calc(50% + 160px); translate: -50%; width: max-content; max-width: min(560px, calc(100% - 360px)); padding-block: 8px; text-align: center; }
 .df-meters { position: absolute; bottom: 14px; left: 14px; display: grid; gap: 5px; width: min(300px, 46%); padding-block: 8px; }
 .df-meter { display: flex; align-items: center; gap: 10px; }
 .df-label { flex: none; width: 4.6em; white-space: nowrap; }
@@ -95,10 +96,12 @@
 .df[data-using='touch'] .df-meters { bottom: auto; top: 54px; left: 50%; translate: -50%; width: min(210px, 30%); padding: 3px 10px; }
 .df[data-using='touch'] .df-meters .df-label { width: auto; font-size: 0.8rem; }
 .df[data-using='touch'] .df-meters .df-track { height: 13px; }
-.df[data-using='touch'] .df-feed { top: 88px; }
-.df[data-using='touch'] .df-help { bottom: auto; top: 92px; max-width: min(400px, 44%); font-size: 0.85rem; }
+.df[data-using='touch'] .df-banner { top: max(20%, 88px); }
+/* Between your thumbs. */
+.df[data-using='touch'] :is(.df-help, .df-feed) { top: auto; bottom: 10px; left: calc(50% - 12px); max-width: 34%; font-size: 0.8rem; }
+.df[data-using='touch'] .df-hud:has(.df-help:not([hidden])) .df-feed { display: none; }
 @media (orientation: portrait) {
-  .df[data-using='touch'] .df-help { top: 190px; max-width: calc(100% - 32px); }
+  .df[data-using='touch'] :is(.df-help, .df-feed) { top: 190px; bottom: auto; left: 50%; max-width: calc(100% - 32px); }
   .df[data-using='touch'] .df-banner { top: 36%; }
 }
 /* Phones, either way up. */
@@ -111,15 +114,15 @@
   .df-btn.is-brake { right: 170px; }
   .df-btn.is-roll { right: 84px; bottom: 98px; }
   .df-btn.is-loop { right: 10px; bottom: 104px; }
-  .df-help { bottom: 62px; }
 }
 /* Eight names in one column would reach the buttons. */
 @media (max-height: 480px) {
   .df-list { grid-template-columns: 1fr 1fr; column-gap: 8px; width: 196px; }
 }
 @media (max-width: 480px) {
+  .df[data-using='touch'] .df-meters { width: 136px; }
+  .df-meter { gap: 6px; }
   .df-btn.is-brake { right: 88px; bottom: 98px; }
   .df-btn.is-roll { right: 10px; bottom: 92px; }
   .df-btn.is-loop { right: 10px; bottom: 166px; }
-  .df-help { max-width: calc(100% - 24px); }
 }

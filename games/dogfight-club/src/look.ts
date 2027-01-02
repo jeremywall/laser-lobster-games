@@ -75,6 +75,7 @@ export const look: Look = {
     const ahead = new THREE.Vector3(0, 0, 1);
     const facing = new THREE.Quaternion();
     const tumble = new THREE.Quaternion();
+    const turning = new THREE.Euler();
     const one = new THREE.Vector3(1, 1, 1);
     /** Puffs owed by each plane that's boosting. */
     const owed = new Map<string, number>();
@@ -92,6 +93,8 @@ export const look: Look = {
     return {
       draw({ planes: everyone, shots, camera, dt, time }) {
         const planes = everyone.filter((d) => d.plane.out === 0);
+        /** Puffs and confetti are small near the camera, so they never hide what's ahead. */
+        const clear = (at: THREE.Vector3) => Math.min(1, Math.max(0, camera.position.distanceTo(at) - 7) / 12);
         (sea.material.uniforms.time as { value: number }).value = time;
         bodies.count = edges.count = propellers.count = Math.min(planes.length, MOST_PLANES);
         planes.slice(0, MOST_PLANES).forEach((d, i) => {
@@ -116,7 +119,7 @@ export const look: Look = {
         down.forEach((d, i) => {
           const { x, y, z, yaw } = d.plane;
           floating.set(d.id, (floating.get(d.id) ?? new THREE.Vector3()).set(x, y, z));
-          m.makeRotationFromEuler(new THREE.Euler(Math.sin(time * 1.3 + i) * 0.1, yaw + Math.PI + Math.sin(time * 0.5) * 0.5, Math.sin(time * 1.7 + i) * 0.16, 'YXZ')).setPosition(x, y - 2, z);
+          m.makeRotationFromEuler(turning.set(Math.sin(time * 1.3 + i) * 0.1, yaw + Math.PI + Math.sin(time * 0.5) * 0.5, Math.sin(time * 1.7 + i) * 0.16, 'YXZ')).setPosition(x, y - 2, z);
           chutes.setMatrixAt(i, m);
           chutes.setColorAt(i, d.color);
           chuteEdges.setMatrixAt(i, m);
@@ -133,7 +136,7 @@ export const look: Look = {
         // --- Bones, spinning end over end ---
         bones.count = boneEdges.count = Math.min(shots.length, MOST_BONES);
         shots.slice(0, MOST_BONES).forEach((s, i) => {
-          facing.setFromUnitVectors(ahead, way.set(...s.way)).multiply(tumble.setFromEuler(new THREE.Euler(s.age * 11 + s.key, 0, s.key * 2.4, 'ZXY')));
+          facing.setFromUnitVectors(ahead, way.set(...s.way)).multiply(tumble.setFromEuler(turning.set(s.age * 11 + s.key, 0, s.key * 2.4, 'ZXY')));
           // Small as they leave, and a bit bigger far off, so they can be seen.
           const size = Math.min(1, 0.4 + s.age * 8) * (1 + Math.min(1, camera.position.distanceTo(spot.set(...s.spot)) / 150));
           m.compose(spot, facing, one).scale(way.setScalar(size));
@@ -149,7 +152,7 @@ export const look: Look = {
           b.at.addScaledVector(b.v, dt);
           b.turn.x += b.spin * dt;
           b.turn.y += b.spin * 0.6 * dt;
-          const size = Math.min(1, (1 - b.age / b.lasts) * 3);
+          const size = clear(b.at) * Math.min(1, (1 - b.age / b.lasts) * 3);
           confetti.setMatrixAt(i, m.compose(b.at, facing.setFromEuler(b.turn), way.setScalar(size)));
           confetti.setColorAt(i, b.color);
         });
@@ -166,9 +169,7 @@ export const look: Look = {
           p.vy -= (p.vy > 1 ? 14 : 0) * dt;
           const t = p.age / p.lasts;
           // Grows quickly, then shrinks away.
-          // Small near the camera, so they never hide what's ahead.
-          const clear = Math.min(1, Math.max(0, camera.position.distanceTo(spot.set(p.x, p.y, p.z)) - 7) / 12);
-          const size = clear * p.size * Math.min(1, t * 5 + 0.3) * (1 - t * t);
+          const size = clear(spot.set(p.x, p.y, p.z)) * p.size * Math.min(1, t * 5 + 0.3) * (1 - t * t);
           puffMesh.setMatrixAt(i, m.makeScale(size, size, size).setPosition(p.x, p.y, p.z));
         });
         puffMesh.count = puffs.length;

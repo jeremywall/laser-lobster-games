@@ -85,6 +85,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       renderer.domElement.className = 'df-canvas';
       wrap.append(renderer.domElement);
       const hud = el('df-hud', wrap);
+      // Under all the rest.
+      const hurt = el('df-hurt', hud);
       const clock = el('df-clock df-box', hud);
       const left = el('df-left', hud);
       const radar = el('df-radar', left, 'canvas') as HTMLCanvasElement;
@@ -97,7 +99,6 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       const list = el('df-list df-box', hud);
       // On top of the boxes, as one of them would hide an arrow.
       const marks = el('df-marks', hud);
-      const hurt = el('df-hurt', hud);
       const mark = el('df-mark', hud);
       const sight = el('df-sight', hud);
       const feed = el('df-feed', hud);
@@ -244,7 +245,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           if (id === null) continue;
           const who = el('df-who', node, 'span');
           who.style.setProperty('--player', byId.get(id)?.color ?? '#ffffff');
-          who.textContent = id === me ? 'You' : nameOf(id);
+          who.textContent = id !== me ? nameOf(id) : id === news.by ? 'You' : 'you';
           if (id === news.by) el('df-got', node, 'span').textContent = 'got';
         }
         if (news.by === null) node.append('went down');
