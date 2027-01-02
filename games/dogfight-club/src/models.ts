@@ -68,8 +68,8 @@ export function islandShape(): THREE.BufferGeometry {
   const b = new Build();
   const up = [0, 1, 0] as const;
   for (const isle of ISLANDS) {
-    const round = 36;
-    const rings = Math.round(isle.wide / 4.5);
+    const round = 30;
+    const rings = Math.round(isle.wide / 7);
     const spot = (ring: number, i: number) => {
       const a = (i / round) * Math.PI * 2;
       const r = (ring / rings) * isle.wide;
@@ -92,7 +92,7 @@ export function islandShape(): THREE.BufferGeometry {
       b.face([at(i, isle.wide * 0.96), at(i + 1, isle.wide * 0.96), at(i + 1, isle.wide * 1.14), at(i, isle.wide * 1.14)], [up, up, up, up], FOAM, 'bright');
     }
     // Bushes, low enough that planes skim over them.
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 11; i++) {
       const a = i * 2.4 + isle.x;
       const r = isle.wide * (0.42 + 0.34 * ((i * 0.618) % 1));
       const [x, z] = [isle.x + Math.cos(a) * r, isle.z + Math.sin(a) * r];

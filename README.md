@@ -94,6 +94,7 @@ into the site or the server.
 | `apps/server` | The lobby server: lobbies, codes, players, and running games |
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
+| `packages/dogfight` | The flight engine that Dogfight Club and Neon Aces share. Its [README](packages/dogfight/README.md) says how it works |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `tools/test-runner` | What `pnpm test` runs |
 | `tools/harness-log` | Logs each harness build for [the dashboard](docs/HARNESS.md#the-dashboard) |
@@ -294,7 +295,10 @@ checks the picks against the manifest, like test options, and the game reads eve
 **Who the host is.** `ctx.hostId` is the player who started the round. They aren't always first in
 `ctx.players`: the host changes when the old one leaves or loses their connection for a while.
 
-Games import only from `@lobster/game-sdk`, never from the lobby or each other.
+Games import only from `@lobster/game-sdk`, never from the lobby or each other. There's one exception:
+Dogfight Club and Neon Aces also import the flight engine they share, `@lobster/dogfight`
+(`packages/dogfight`). No other game may, and those two never import each other.
+`apps/web/test/sharing.test.ts` checks it.
 
 ## Keeping it safe for kids
 

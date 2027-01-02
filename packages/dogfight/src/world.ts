@@ -8,7 +8,7 @@ export interface World {
   /** How high a plane can climb. It starts leveling out `CEILING.band` below it. */
   ceiling: number;
   /**
-   * How high the ground (or the water) is here. Keep hills gentler than about 55 degrees, so planes
+   * How high the ground (or the water) is here. Keep hills gentler than about 58 degrees, so planes
    * skim over them instead of into them.
    */
   groundAt(x: number, z: number): number;
