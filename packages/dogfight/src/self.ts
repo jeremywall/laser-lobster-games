@@ -1,4 +1,4 @@
-import { angleTo, fly, lasts, TRICK } from './flight.ts';
+import { angleTo, drift, fly, lasts, TRICK } from './flight.ts';
 import type { Plane, Stick } from './flight.ts';
 import type { PlaneView } from './shared.ts';
 import { BOOST_MAX } from './tuning.ts';
@@ -30,11 +30,14 @@ const deep = (p: Plane): boolean => p.trick !== TRICK.none && p.age > TRICK_SLAC
 
 export class Self {
   body: Plane;
+  /** Taken down, and floating. */
+  out: boolean;
   private past: Past[] = [];
   private world: World;
 
   constructor(view: PlaneView, world: World) {
     this.body = copy(view);
+    this.out = view.out > 0;
     this.world = world;
   }
 
@@ -42,21 +45,28 @@ export class Self {
   step(stick: Readonly<Stick>, dt: number, now: number): void {
     this.past.push({ at: now, dt, stick });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
-    fly(this.body, stick, dt, this.world);
+    this.move(this.body, stick, dt);
+  }
+
+  private move(p: Plane, stick: Readonly<Stick>, dt: number): void {
+    if (this.out) drift(p, dt, this.world);
+    else fly(p, stick, dt, this.world);
   }
 
   /** `then` is the moment in our own past that the server's answer is about. */
   correct(view: PlaneView, then: number): void {
     const there = copy(view);
+    const changed = this.out !== view.out > 0;
+    this.out = view.out > 0;
     for (const p of this.past) {
       // The frame `then` falls inside counts for the part after it.
       const dt = Math.min(p.dt, (p.at - then) / 1000);
-      if (dt > 0) fly(there, p.stick, dt, this.world);
+      if (dt > 0) this.move(there, p.stick, dt);
     }
     const b = this.body;
     const miss = Math.hypot(there.x - b.x, there.y - b.y, there.z - b.z);
     const same = there.trick === b.trick;
-    if (miss > BIG_MISS || (!same && (deep(there) || deep(b)))) {
+    if (changed || miss > BIG_MISS || (!same && (deep(there) || deep(b)))) {
       this.body = there;
       return;
     }

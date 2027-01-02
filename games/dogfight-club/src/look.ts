@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { Drawing, DrawnPlane, Look } from '@lobster/dogfight/client';
-import { cloudShape, islandShape, planeShape, propellerShape, puffShape, thingsShape } from './models.ts';
+import { boneShape, bubbleShape, cloudShape, confettiShape, islandShape, parachuteShape, planeShape, propellerShape, puffShape, thingsShape } from './models.ts';
 import { rounded } from './shapes.ts';
-import { createOutline, createPaint, createSeaPaint, createSky, INK } from './paint.ts';
+import { createBubblePaint, createOutline, createPaint, createSeaPaint, createSky, INK } from './paint.ts';
 
 /** How Dogfight Club looks: sunny, round and friendly. */
 
 const MOST_PLANES = 8;
+/** Enough for everyone shooting at once. */
+const MOST_BONES = 80;
 const WHITE = new THREE.Color('#ffffff');
 
 /** Where the clouds are, and how big. They're only to look at, and planes fly right through them. */
@@ -17,6 +19,11 @@ const CLOUDS: readonly (readonly [x: number, y: number, z: number, size: number,
   // Out past where anybody can go.
   [700, 130, 260, 6, 0.4], [-640, 150, 420, 6.5, 2], [-760, 120, -260, 6, 1.2], [420, 160, -720, 7, 2.7], [-260, 130, -800, 6, 0.2], [220, 150, 820, 7, 1.5],
 ];
+
+const CONFETTI = ['#ff5a4f', '#ffd23f', '#3ecf5a', '#2f9bff', '#ff7ac6', '#ffffff'].map((c) => new THREE.Color(c));
+
+/** A bit of confetti, and how it's tumbling. */
+interface Bit { at: THREE.Vector3; v: THREE.Vector3; turn: THREE.Euler; spin: number; age: number; lasts: number; color: THREE.Color }
 
 interface Puff { x: number; y: number; z: number; vy: number; age: number; lasts: number; size: number }
 
@@ -31,7 +38,7 @@ function copies(shape: THREE.BufferGeometry, paint: THREE.Material, most: number
 }
 
 export const look: Look = {
-  colors: { ink: INK, panel: '#ffffff', boost: '#ff8a2a', banner: '#ffd23f' },
+  colors: { ink: INK, panel: '#ffffff', boost: '#ff8a2a', banner: '#ffd23f', health: '#3ecf5a', heat: '#ff5a4f' },
   create(scene, modest): Drawing {
     const paint = createPaint();
     const outline = createOutline();
@@ -40,6 +47,16 @@ export const look: Look = {
     const bodies = copies(planeShapes, paint, MOST_PLANES);
     const edges = copies(rounded(planeShapes), outline, MOST_PLANES);
     const propellers = copies(propellerShape(), paint, MOST_PLANES);
+    const chuteShape = parachuteShape();
+    const chutes = copies(chuteShape, paint, MOST_PLANES);
+    const chuteEdges = copies(rounded(chuteShape), outline, MOST_PLANES);
+    const bubbles = copies(bubbleShape(), createBubblePaint(), MOST_PLANES);
+    bubbles.renderOrder = 1;
+    const bone = boneShape();
+    const bones = copies(bone, paint, MOST_BONES);
+    const boneEdges = copies(rounded(bone), outline, MOST_BONES);
+    const mostBits = modest ? 90 : 180;
+    const confetti = copies(confettiShape(), paint, mostBits);
     const most = modest ? 60 : 120;
     const puffMesh = copies(puffShape(), paint, most);
     const clouds = copies(cloudShape(), paint, CLOUDS.length);
@@ -48,9 +65,17 @@ export const look: Look = {
     const spot = new THREE.Vector3();
     CLOUDS.forEach(([x, y, z, size, turn], i) => clouds.setMatrixAt(i, m.makeRotationY(turn).scale(spot.setScalar(size)).setPosition(x, y, z)));
     clouds.count = CLOUDS.length;
-    scene.add(createSky(), sea, new THREE.Mesh(islandShape(), paint), new THREE.Mesh(thingsShape(), paint), clouds, bodies, edges, propellers, puffMesh);
+    scene.add(createSky(), sea, new THREE.Mesh(islandShape(), paint), new THREE.Mesh(thingsShape(), paint), clouds, bodies, edges, propellers, chutes, chuteEdges, bubbles, bones, boneEdges, confetti, puffMesh);
 
     let puffs: Puff[] = [];
+    let bits: Bit[] = [];
+    /** Where each puppy under a parachute is. */
+    const floating = new Map<string, THREE.Vector3>();
+    const way = new THREE.Vector3();
+    const ahead = new THREE.Vector3(0, 0, 1);
+    const facing = new THREE.Quaternion();
+    const tumble = new THREE.Quaternion();
+    const one = new THREE.Vector3(1, 1, 1);
     /** Puffs owed by each plane that's boosting. */
     const owed = new Map<string, number>();
     const puff = (p: Puff) => {
@@ -59,9 +84,14 @@ export const look: Look = {
     /** Somewhere on a plane, in the world. */
     const on = (d: DrawnPlane, x: number, y: number, z: number) => spot.set(x, y, z).applyMatrix4(d.at);
     const some = (size: number) => (Math.random() - 0.5) * size;
+    /** A ring of puffs, for popping in and out. */
+    const pop = (x: number, y: number, z: number, many: number, wide: number) => {
+      for (let i = 0; i < many; i++) puff({ x: x + some(wide), y: y + some(wide * 0.6), z: z + some(wide), vy: 0.8, age: 0, lasts: 0.4 + Math.random() * 0.3, size: 0.9 + Math.random() * 0.6 });
+    };
 
     return {
-      draw({ planes, camera, dt, time }) {
+      draw({ planes: everyone, shots, camera, dt, time }) {
+        const planes = everyone.filter((d) => d.plane.out === 0);
         (sea.material.uniforms.time as { value: number }).value = time;
         bodies.count = edges.count = propellers.count = Math.min(planes.length, MOST_PLANES);
         planes.slice(0, MOST_PLANES).forEach((d, i) => {
@@ -81,6 +111,55 @@ export const look: Look = {
         for (const mesh of [bodies, edges, propellers]) mesh.instanceMatrix.needsUpdate = true;
         bodies.instanceColor!.needsUpdate = true;
 
+        // --- Puppies under parachutes, swinging a little ---
+        const down = everyone.filter((d) => d.plane.out > 0).slice(0, MOST_PLANES);
+        down.forEach((d, i) => {
+          const { x, y, z, yaw } = d.plane;
+          floating.set(d.id, (floating.get(d.id) ?? new THREE.Vector3()).set(x, y, z));
+          m.makeRotationFromEuler(new THREE.Euler(Math.sin(time * 1.3 + i) * 0.1, yaw + Math.PI + Math.sin(time * 0.5) * 0.5, Math.sin(time * 1.7 + i) * 0.16, 'YXZ')).setPosition(x, y - 2, z);
+          chutes.setMatrixAt(i, m);
+          chutes.setColorAt(i, d.color);
+          chuteEdges.setMatrixAt(i, m);
+        });
+        chutes.count = chuteEdges.count = down.length;
+        chutes.instanceColor!.needsUpdate = true;
+
+        // --- Bubbles round anybody who can't be hurt yet ---
+        const safe = planes.filter((d) => d.plane.safe > 0).slice(0, MOST_PLANES);
+        // It shrinks away at the end.
+        safe.forEach((d, i) => bubbles.setMatrixAt(i, turned.makeScale(1, 1, 1).multiplyScalar(Math.min(1, d.plane.safe * 4)).setPosition(0, 0.3, 0).premultiply(d.at)));
+        bubbles.count = safe.length;
+
+        // --- Bones, spinning end over end ---
+        bones.count = boneEdges.count = Math.min(shots.length, MOST_BONES);
+        shots.slice(0, MOST_BONES).forEach((s, i) => {
+          facing.setFromUnitVectors(ahead, way.set(...s.way)).multiply(tumble.setFromEuler(new THREE.Euler(s.age * 11 + s.key, 0, s.key * 2.4, 'ZXY')));
+          // Small as they leave, and a bit bigger far off, so they can be seen.
+          const size = Math.min(1, 0.4 + s.age * 8) * (1 + Math.min(1, camera.position.distanceTo(spot.set(...s.spot)) / 150));
+          m.compose(spot, facing, one).scale(way.setScalar(size));
+          bones.setMatrixAt(i, m);
+          boneEdges.setMatrixAt(i, m);
+        });
+
+        // --- Confetti, fluttering down ---
+        bits = bits.filter((b) => (b.age += dt) < b.lasts);
+        bits.forEach((b, i) => {
+          b.v.multiplyScalar(Math.exp(-2.2 * dt));
+          b.v.y -= 9 * dt;
+          b.at.addScaledVector(b.v, dt);
+          b.turn.x += b.spin * dt;
+          b.turn.y += b.spin * 0.6 * dt;
+          const size = Math.min(1, (1 - b.age / b.lasts) * 3);
+          confetti.setMatrixAt(i, m.compose(b.at, facing.setFromEuler(b.turn), way.setScalar(size)));
+          confetti.setColorAt(i, b.color);
+        });
+        confetti.count = bits.length;
+        confetti.instanceColor!.needsUpdate = true;
+        for (const mesh of [chutes, chuteEdges, bubbles, bones, boneEdges, confetti]) {
+          mesh.visible = mesh.count > 0;
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+
         puffs = puffs.filter((p) => (p.age += dt) < p.lasts);
         puffs.forEach((p, i) => {
           p.y += p.vy * dt;
@@ -96,7 +175,30 @@ export const look: Look = {
         puffMesh.visible = puffs.length > 0;
         puffMesh.instanceMatrix.needsUpdate = true;
       },
-      show({ plane, hard }) {
+      show(event) {
+        const { plane } = event;
+        const { x, y, z } = plane.plane;
+        if (event.what === 'shot') return;
+        if (event.what === 'hit') return pop(...event.spot, 2, 1.4);
+        if (event.what === 'down') {
+          // The plane bursts into confetti, with plenty in its own color.
+          pop(x, y, z, 10, 4);
+          for (let i = 0; i < (modest ? 28 : 50) && bits.length < mostBits; i++) {
+            bits.push({
+              at: new THREE.Vector3(x + some(3), y + some(2), z + some(3)), v: new THREE.Vector3(some(1), some(1) + 0.25, some(1)).normalize().multiplyScalar(8 + Math.random() * 22),
+              turn: new THREE.Euler(some(6), some(6), some(6)), spin: some(9), age: 0, lasts: 1.8 + Math.random() * 1.4, color: i % 3 === 0 ? plane.color : CONFETTI[i % CONFETTI.length]!,
+            });
+          }
+          return;
+        }
+        if (event.what === 'back') {
+          // The parachute pops, and there's a new plane.
+          const was = floating.get(plane.id);
+          if (was) pop(was.x, was.y, was.z, 8, 4);
+          floating.delete(plane.id);
+          return pop(x, y, z, 8, 7);
+        }
+        const { hard } = event;
         // Spray off the sea, dust off anything else.
         const many = Math.min(12, 4 + hard / 4);
         for (let i = 0; i < many; i++) {

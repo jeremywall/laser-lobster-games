@@ -8,6 +8,23 @@ const CREAM = '#fff6e0';
 const WHITE = '#ffffff';
 const both = (f: (side: 1 | -1) => void) => { f(1); f(-1); };
 
+/** A puppy's head, in goggles, as high as it sits in a plane. */
+function puppy(b: Build): void {
+  both((side) => {
+    // Floppy ears.
+    b.add(ball(0.24, 8, 7), '#8a5a30', { at: [0.5 * side, 1.5, 0.1], size: [0.6, 1.55, 0.85], turn: [0, 0, 0.25 * side] });
+    // Goggles.
+    b.add(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), '#bdf0ff', { at: [0.19 * side, 1.66, 0.62], turn: [Math.PI / 2, 0, 0], finish: 'bright' });
+    b.add(new THREE.TorusGeometry(0.18, 0.05, 5, 10), '#27306b', { at: [0.19 * side, 1.66, 0.67] });
+  });
+  // A red cap and a yellow scarf.
+  b.add(ball(0.52, 14, 10), '#e0a060', { at: [0, 1.5, 0.15] });
+  b.add(ball(0.26, 10, 8), '#f6d9ae', { at: [0, 1.36, 0.6], size: [1, 0.8, 1] });
+  b.add(ball(0.1, 8, 6), '#3a2420', { at: [0, 1.46, 0.85] });
+  b.add(new THREE.SphereGeometry(0.55, 14, 7, 0, Math.PI * 2, 0, 1.3), '#d9483b', { at: [0, 1.57, 0.08], turn: [-0.25, 0, 0] });
+  b.add(ball(0.26, 8, 6), '#ffd23f', { at: [0.12, 1.06, -0.5], size: [0.9, 0.5, 2.1], turn: [-0.2, -0.15, 0] });
+}
+
 /** The plane and its puppy. It's about 5.6 across, and the same size for everyone. */
 export function planeShape(): THREE.BufferGeometry {
   const b = new Build();
@@ -22,20 +39,11 @@ export function planeShape(): THREE.BufferGeometry {
     b.add(plate(ordered([[0.7, -0.65], [2.35, -0.55], [2.35, 0.75], [0.7, 1.05]]), 0.16, 0.1), CREAM, { at: [0, -0.15, 0] });
     b.add(plate(ordered([[2.3, -0.55], [2.75, -0.35], [2.85, 0.3], [2.3, 0.75]]), 0.17, 0.11), WHITE, { at: [0, -0.15, 0], finish: 'paint' });
     b.add(plate(ordered([[0.1, -2.85], [1.15, -2.75], [1.1, -2.2], [0.1, -1.75]]), 0.1, 0.07), CREAM, { at: [0, 0.5, 0] });
-    // Floppy ears.
-    b.add(ball(0.24, 8, 7), '#8a5a30', { at: [0.5 * side, 1.5, 0.1], size: [0.6, 1.55, 0.85], turn: [0, 0, 0.25 * side] });
-    // Goggles.
-    b.add(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), '#bdf0ff', { at: [0.19 * side, 1.66, 0.62], turn: [Math.PI / 2, 0, 0], finish: 'bright' });
-    b.add(new THREE.TorusGeometry(0.18, 0.05, 5, 10), '#27306b', { at: [0.19 * side, 1.66, 0.67] });
   });
   b.add(plate([[-2.9, 0.4], [-2.75, 1.65], [-2.2, 1.6], [-1.6, 0.5]].map(([z, y]) => [y!, z!] as [number, number]).reverse(), 0.1, 0.07), WHITE, { at: [0.05, 0, 0], turn: [0, 0, Math.PI / 2], finish: 'paint' });
-  // The puppy, with a red cap, a white collar and a yellow scarf.
+  // The collar of the cockpit.
   b.add(new THREE.TorusGeometry(0.66, 0.14, 7, 16), WHITE, { at: [0, 0.98, 0.1], turn: [Math.PI / 2, 0, 0] });
-  b.add(ball(0.52, 14, 10), '#e0a060', { at: [0, 1.5, 0.15] });
-  b.add(ball(0.26, 10, 8), '#f6d9ae', { at: [0, 1.36, 0.6], size: [1, 0.8, 1] });
-  b.add(ball(0.1, 8, 6), '#3a2420', { at: [0, 1.46, 0.85] });
-  b.add(new THREE.SphereGeometry(0.55, 14, 7, 0, Math.PI * 2, 0, 1.3), '#d9483b', { at: [0, 1.57, 0.08], turn: [-0.25, 0, 0] });
-  b.add(ball(0.26, 8, 6), '#ffd23f', { at: [0.12, 1.06, -0.5], size: [0.9, 0.5, 2.1], turn: [-0.2, -0.15, 0] });
+  puppy(b);
   return b.done();
 }
 
@@ -48,6 +56,52 @@ export function propellerShape(): THREE.BufferGeometry {
   }
   return b.done();
 }
+
+/** A dog bone, as long as z. */
+export function boneShape(): THREE.BufferGeometry {
+  const b = new Build();
+  b.add(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), CREAM, { turn: [Math.PI / 2, 0, 0] });
+  both((end) => both((side) => b.add(ball(0.34, 8, 6), CREAM, { at: [0.25 * side, 0, 0.82 * end] })));
+  return b.done();
+}
+
+/** How far above the puppy the middle of its parachute is. */
+const CANOPY = 4.2;
+
+/** A puppy under a parachute, in the player's color. It swings from the top. */
+export function parachuteShape(): THREE.BufferGeometry {
+  const b = new Build();
+  puppy(b);
+  // A round tummy, and paws.
+  b.add(ball(0.5, 12, 9), '#e0a060', { at: [0, 0.6, 0.05], size: [1, 1.15, 0.9] });
+  b.add(ball(0.34, 10, 8), '#f6d9ae', { at: [0, 0.55, 0.3], size: [1, 1.2, 0.8] });
+  both((side) => {
+    b.add(ball(0.19, 8, 6), '#e0a060', { at: [0.55 * side, 1.05, 0.15], size: [0.8, 1.5, 0.8], turn: [0, 0, 0.5 * side] });
+    b.add(ball(0.22, 8, 6), '#f6d9ae', { at: [0.3 * side, 0.05, 0.25], size: [0.9, 0.8, 1.4] });
+  });
+  // The canopy, in turns of color and cream, and its lines.
+  const slices = 8;
+  for (let i = 0; i < slices; i++) {
+    const a = (i / slices) * Math.PI * 2;
+    b.add(new THREE.SphereGeometry(2.7, 3, 6, a, (Math.PI * 2) / slices, 0, 1.25), i % 2 ? CREAM : WHITE, { at: [0, CANOPY, 0], size: [1, 0.85, 1], finish: i % 2 ? 'plain' : 'paint' });
+    // The underside, darker.
+    b.face([[0, CANOPY + 0.75, 0], [Math.cos(a) * 2.56, CANOPY + 0.72, Math.sin(a) * 2.56], [Math.cos(a + Math.PI / 4) * 2.56, CANOPY + 0.72, Math.sin(a + Math.PI / 4) * 2.56]], [[0, -1, 0], [0, -1, 0], [0, -1, 0]], i % 2 ? CREAM : WHITE, i % 2 ? 'plain' : 'paint');
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const [from, to] = [new THREE.Vector3(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35), new THREE.Vector3(Math.cos(a) * 2.45, CANOPY + 0.75, Math.sin(a) * 2.45)];
+    const way = to.clone().sub(from);
+    const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), 'YXZ');
+    b.add(new THREE.CylinderGeometry(0.04, 0.04, way.length(), 4), '#27306b', { at: from.add(to).multiplyScalar(0.5).toArray(), turn: [turn.x, turn.y, turn.z] });
+  }
+  return b.done();
+}
+
+/** A bit of confetti. */
+export const confettiShape = (): THREE.BufferGeometry => new Build().add(new THREE.BoxGeometry(0.75, 0.5, 0.08), WHITE, { finish: 'paint' }).done();
+
+/** The bubble round a plane that's just come back. */
+export const bubbleShape = (): THREE.BufferGeometry => ball(4.1, 24, 16);
 
 /** A puff of smoke or spray. */
 export const puffShape = (): THREE.BufferGeometry => new Build().add(new THREE.IcosahedronGeometry(1, 1), WHITE, { finish: 'paint' }).done();

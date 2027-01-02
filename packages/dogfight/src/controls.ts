@@ -6,7 +6,7 @@ import { readPads, shapeStick } from './gamepad.ts';
 import { HELD } from './shared.ts';
 
 export type Using = 'keys' | 'pad' | 'touch';
-export type TouchButton = 'boost' | 'brake' | 'roll' | 'loop';
+export type TouchButton = 'shoot' | 'boost' | 'brake' | 'roll' | 'loop';
 
 export interface Controls {
   /** What was used last. */
@@ -17,6 +17,8 @@ export interface Controls {
   readonly climb: number;
   /** `HELD` buttons down now, added together. A trick's stays on for a moment after it's pressed, and then not until it's pressed again. */
   readonly held: number;
+  /** Whether the shoot button's down, or has been tapped since the last frame. */
+  readonly shoot: boolean;
   /** Call once a frame with the time and the seconds since the last. */
   update(now: number, dt: number): void;
   destroy(): void;
@@ -55,6 +57,7 @@ export const WAYS: Readonly<Record<string, Way>> = {
 export const KEYS: Readonly<Record<string, number>> = {
   ShiftLeft: HELD.boost, ShiftRight: HELD.boost, KeyC: HELD.brake, KeyQ: HELD.left, KeyE: HELD.right, KeyR: HELD.loop,
 };
+export const SHOOT_KEY = 'Space';
 /** Turns up and down round. */
 export const FLIP_KEY = 'KeyI';
 const TRICKS = [HELD.left, HELD.right, HELD.loop];
@@ -99,6 +102,8 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
   let flipped = savedFlip();
   /** Tricks tapped and let go since the last frame. */
   let tapped = 0;
+  /** The shoot button: down now, or tapped since the last frame. */
+  let [shoot, shot] = [false, false];
 
   const use = (next: Using) => {
     if (next === using) return;
@@ -119,13 +124,18 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === FLIP_KEY && !e.repeat) flip();
-    if (!(e.code in KEYS) && !(e.code in WAYS)) return;
+    if (!(e.code in KEYS) && !(e.code in WAYS) && e.code !== SHOOT_KEY) return;
     e.preventDefault();
     use('keys');
     keys.add(e.code);
+    if (e.code === SHOOT_KEY) shot = true;
     if (!e.repeat) tapped |= (KEYS[e.code] ?? 0) & (HELD.left | HELD.right | HELD.loop);
   }
-  const onKeyUp = (e: KeyboardEvent) => { keys.delete(e.code); };
+  const onKeyUp = (e: KeyboardEvent) => {
+    // Space would also press whichever button was clicked last.
+    if (e.code === SHOOT_KEY && keys.has(e.code)) e.preventDefault();
+    keys.delete(e.code);
+  };
   function endThumb() {
     thumb = null;
     stick = { steer: 0, up: 0 };
@@ -139,6 +149,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
     for (const b of Object.values(buttons)) b.classList.remove('is-down');
     pad = readPads([]);
     tapped = 0;
+    shoot = shot = false;
   }
 
   const undo: (() => void)[] = [];
@@ -177,6 +188,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
       e.preventDefault();
       fingers.set(e.pointerId, name);
       node.classList.add('is-down');
+      if (name === 'shoot') shot = true;
       if (name === 'loop') tapped |= HELD.loop;
       // One button for both ways: the way you're steering.
       if (name === 'roll') tapped |= steer < 0 ? HELD.left : HELD.right;
@@ -195,6 +207,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
     get steer() { return steer; },
     get climb() { return flipped ? -up || 0 : up; },
     get held() { return held; },
+    get shoot() { return shoot; },
     update(now, dt) {
       let pads: readonly (Gamepad | null)[] = [];
       // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
@@ -213,6 +226,8 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
       for (const t of TRICKS) if (tapped & t) presses.tap(t, now);
       tapped = 0;
       held = presses.read(down, now);
+      shoot = shot || pad.shoot || keys.has(SHOOT_KEY) || [...fingers.values()].includes('shoot');
+      shot = false;
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
