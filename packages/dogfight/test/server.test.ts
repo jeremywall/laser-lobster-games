@@ -11,11 +11,11 @@ import { EMPTY } from './help.ts';
 
 const manifest: GameManifest = { id: 'test', name: 'Test', version: '1.0.0', tagline: '', emoji: '', minPlayers: 1, maxPlayers: 8 };
 
-function start() {
+function start(bots: string[] = []) {
   let check = () => {};
   let winners: string[] | null = null;
   const ctx: GameContext = {
-    players: ['a', 'b'].map((id) => ({ id, name: id, color: '#f00' })), hostId: 'a', testOptions: {}, options: {},
+    players: ['a', 'b'].map((id) => ({ id, name: id, color: '#f00', isBot: bots.includes(id) })), hostId: 'a', testOptions: {}, options: {},
     sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish: (result) => { winners = result.winnerIds; },
   };
   const g = createServer(manifest, EMPTY).create(ctx);
@@ -65,6 +65,23 @@ test('a round runs on the clock: in, 4 minutes of flying where you steer, and ou
   assert.ok(Math.abs(now - (READY_SECONDS + PLAY_SECONDS + DONE_SECONDS) * 1000) < 200, `it ended at ${now}`);
   // Nobody took anybody down, and the one who's left shares that with nobody.
   assert.deepEqual(winners(), ['a']);
+});
+
+test('bots play by themselves, and nobody else does', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { check, view } = start(['b']);
+  let [mine, theirs, shots] = [0, 0, 0];
+  for (; now < 40_000; now += 10) {
+    check();
+    const [a, b] = view().planes;
+    mine = Math.max(mine, Math.abs(a!.turn));
+    theirs = Math.max(theirs, Math.abs(b!.turn));
+    shots = Math.max(shots, a!.health < 100 ? 1 : 0);
+  }
+  assert.ok(mine < 0.01, `the one who did nothing turned at ${mine}`);
+  assert.ok(theirs > 0.5, `the bot only turned at ${theirs}`);
+  assert.equal(shots, 1, 'the bot never hit them');
 });
 
 test('everyone starts apart, facing the middle', () => {

@@ -1,5 +1,6 @@
 import type { GameManifest, ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
+import { Bot, spreadSkills } from './bot.ts';
 import { Match } from './match.ts';
 import { ALL_HELD } from './shared.ts';
 import type { SentShot } from './shared.ts';
@@ -15,9 +16,16 @@ export function createServer(manifest: GameManifest, world: World): ServerGame {
     manifest,
     create(ctx) {
       const match = new Match(ctx.players.map((p) => p.id), world);
+      const robots = ctx.players.filter((p) => p.isBot);
+      const skills = spreadSkills(robots.length);
+      const bots = robots.map((p, i) => new Bot(p.id, skills[i]!, world));
       const pace = new Pace(performance.now(), TICK_MS);
       ctx.every(CHECK_MS, () => {
         for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {
+          if (bots.length > 0) {
+            const now = match.view();
+            for (const bot of bots) bot.think(now, match);
+          }
           match.madeAt = pace.next();
           match.tick();
           // Send every tick, even when catching up, so browsers have each step to glide between.

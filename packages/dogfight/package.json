@@ -9,7 +9,8 @@
     "./server": "./src/server.ts",
     "./client": "./src/client.ts",
     "./flight": "./src/flight.ts",
-    "./tuning": "./src/tuning.ts"
+    "./tuning": "./src/tuning.ts",
+    "./test/bots": "./test/bots.ts"
   },
   "dependencies": {
     "@lobster/game-sdk": "workspace:*",

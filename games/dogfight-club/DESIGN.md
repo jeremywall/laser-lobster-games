@@ -7,18 +7,18 @@ The plan is issue #622, in 8 stages:
 1. **Stage 1 (#623), built:** the engine, and flying round.
 2. **Stage 2 (#624), built:** guns, takedowns, parachutes and a whole game.
 3. **Stage 3 (#625), built:** rubber duck missiles, and dodging them.
-4. Bots.
+4. **Stage 4 (#626), built:** bots.
 5. The full look.
 6. Sounds and music.
 7. Neon Aces, on the same engine, and then (8) its sounds and music.
 
-1 to 8 players, tagged Action. It's 3D, drawn with three.js, with the camera behind your plane. Its version is in `package.json`, read by
+1 to 8 players, with bots, tagged Action. It's 3D, drawn with three.js, with the camera behind your plane. Its version is in `package.json`, read by
 `src/manifest.ts`.
 
 **Beta only for now:** the manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless test tools are on
 (see the README).
 
-**Most of it is in the engine,** [`packages/dogfight`](../../packages/dogfight/README.md), which Neon Aces will share: flying, the guns, the missiles, health, takedowns, the round, online
+**Most of it is in the engine,** [`packages/dogfight`](../../packages/dogfight/README.md), which Neon Aces will share: flying, the guns, the missiles, the bots, health, takedowns, the round, online
 play, the camera, the controls, what's on the screen, and all their numbers. This folder has the world and how things look. The two
 games never import each other.
 
@@ -82,9 +82,19 @@ The engine's, listed in [`docs/CONTROLS.md`](../../docs/CONTROLS.md) and in `con
 | Loop | R | △ (Y) | Loop button |
 | Turn up and down round | I | Share (View) | "Up climbs" button, top left |
 
-## Bots and sounds
+## Bots
 
-None yet. The lobby leaves bots out, and there's no mute button as there's nothing to hear.
+The lobby's bots play, and they're the engine's. Its README has how they think, their numbers, and how they do against people. In short:
+
+- **They chase, shoot bones in bursts, and launch ducks** once they're locked on. They roll or turn away from ducks, loop or turn when they're chased, fly off when they're hurt, and go round the islands, arches,
+  stacks and balloons.
+- **They fly by the same rules as you** and only know what's on your screen. They see things a moment late, and two shots in three miss.
+- **Some are better than others.** In a game of 8 the clumsiest gets about 2 takedowns and the sharpest about 4 or 5.
+- **They don't gang up.** They look for somebody nobody's after, go more for whoever's doing well, and leave you be for a while once you've been shot down.
+
+## Sounds
+
+None yet. There's no mute button, as there's nothing to hear.
 
 ## How it looks
 
@@ -120,10 +130,12 @@ cores or fewer, draw fewer pixels with no edge smoothing. They and phones get ha
 | `src/paint.ts` | The shaders: the cartoon colors, outlines, bubbles, sea and sky |
 | `src/server.ts`, `src/client.ts` | One line each, putting it on the engine |
 | `test/world.test.ts` | Starts are clear, hills can be skimmed, arches can be flown through, and nowhere gets a plane stuck |
+| `test/bots.test.ts` | Whole games of bots round the islands: they play to the end, with nobody stuck or ganged up on |
 
 ## Known issues
 
 - Planes are small past about 150 units, so you find people by their names, the arrows and the radar. Shots reach 200.
   The world or the planes' size may need tuning after playing it.
 - How strong the ducks are was set with pretend players. It may need tuning after playing it: the numbers are `MISSILES`, `LOCK`, `MISSILE` and `SHAKE` in the engine's `src/tuning.ts`.
+- The bots were set against pretend players. They may be too easy or too hard for real ones: the numbers are `BOT` in the engine's `src/tuning.ts`. Somebody who only flies about, and never dodges, is shot down about 5 times a game.
 - Planes fly through each other. The plan doesn't say they should crash.
