@@ -1888,8 +1888,11 @@ export const game: ClientGame<State, Action> = {
       setTextureScale(has(rung, 'bigTextures'));
       world = createWorld(arena, rung);
       settleAt = performance.now() + SETTLE_MS;
+      pipeline?.setGlow(world.mood.bloom);
+      // Red arcs need a dark edge in front of a pink sky.
+      wrap.classList.toggle('is-neon', kind === 'neon');
       scene.add(world.group);
-      scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
+      scene.fog = new THREE.Fog(world.mood.fog ?? world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
       skyLight = world.environment(renderer);
       shineFromSky();
@@ -3097,6 +3100,7 @@ export const game: ClientGame<State, Action> = {
         pipeline = null;
       }
       pipeline?.setBloom(on('bloom'));
+      pipeline?.setGlow(world?.mood.bloom);
       setSharpness(sharpnessAt());
       showQuality();
     }

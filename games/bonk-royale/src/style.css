@@ -57,6 +57,11 @@
   will-change: transform, opacity;
 }
 .nr-incoming-arc.is-hit { inset: -6px; border-width: 9px; border-top-color: var(--hit); }
+/* On Neon the sky's pink and orange, so each arc has a dark edge round it. It's behind the arc, and part of it, so it costs next to nothing. */
+.is-neon .nr-incoming-arc::before {
+  content: ''; position: absolute; z-index: -1; inset: -8px; border-radius: 50%; border: 11px solid transparent; border-top-color: #10001ccc;
+}
+.is-neon .nr-incoming-arc.is-hit::before { inset: -12px; border-width: 15px; }
 .nr-pops { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .nr-pop {
   position: absolute; left: 22px; top: -40px; font: 400 1.4rem/1 'Lilita One', sans-serif; color: #ffe14d;
