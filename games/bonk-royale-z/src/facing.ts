@@ -106,7 +106,7 @@ function wear(facing: Facing, cladding: Cladding): void {
   if (cladding === 'none') {
     if (!facing.old) {
       const old = OLD[name]();
-      relief(old.map, bump ?? old.bump ?? 1, LYING.has(name));
+      relief(old.map, bump ?? old.bump ?? 1, LYING.has(name) ? 'ground' : 'wall');
       old.map.repeat.set(repeat, repeat);
       facing.old = old.map;
     }

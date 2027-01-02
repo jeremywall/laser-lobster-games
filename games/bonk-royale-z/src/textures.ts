@@ -77,14 +77,18 @@ function blotches(g: CanvasRenderingContext2D, size: number, random: () => numbe
 /** A picture, and how strong its bumps are: the lighter it is, the higher it stands. */
 export interface Surface { map: THREE.Texture; bump?: number }
 
-/** How strong the sun is next to the light from the whole sky, and how high it stands over a surface, for `relief`. */
-const LIGHT = { sky: 0.17, sun: [0.47, 0.34, 0.81] as const };
+/**
+ * For `relief`: how bright the whole sky is next to the sun, and where the sun is (along the picture, down it and out
+ * of it) over the ground and on a wall, where it mostly comes from above.
+ */
+const SKY = 0.17;
+const SUN = { ground: [0.47, 0.3, 0.83], wall: [0.3, -0.8, 0.52] } as const;
+
 /**
  * Paints the light and shade on a surface's bumps into its picture, `bump` times as strong as they come. Working it out for
- * every pixel on the screen, as three.js's `bumpMap` does, means reading the picture three more times there. `lying` is
- * for the ground, where the sun comes from a different side of the picture than it does on a wall.
+ * every pixel on the screen, as three.js's `bumpMap` does, means reading the picture three more times there.
  */
-export function relief(map: THREE.Texture, bump: number, lying: boolean): void {
+export function relief(map: THREE.Texture, bump: number, on: keyof typeof SUN): void {
   const source = map.image as HTMLCanvasElement;
   const { width, height } = source;
   const g = source.getContext('2d')!;
@@ -93,16 +97,17 @@ export function relief(map: THREE.Texture, bump: number, lying: boolean): void {
   const high = new Float32Array(width * height);
   const level = Float32Array.from({ length: 256 }, (_, v) => bump * Math.pow(v / 255, 2.2));
   for (let i = 0; i < high.length; i++) high[i] = level[data[i * 4]!]!;
-  const [sx, across, up] = LIGHT.sun;
-  const sy = lying ? across : -across;
+  const [sx, sy, out] = SUN[on];
+  // From one spot to the next but one, so the shade's still there from a few steps away, where the picture's drawn smaller.
+  const step = 2 * TEXTURE_SCALE;
   const lit = new Float32Array(high.length);
   for (let y = 0, i = 0; y < height; y++) {
-    const below = ((y + 1) % height) * width;
+    const below = ((y + step) % height) * width;
     for (let x = 0; x < width; x++, i++) {
-      const dx = high[y * width + ((x + 1) % width)]! - high[i]!;
+      const dx = high[y * width + ((x + step) % width)]! - high[i]!;
       const dy = high[below + x]! - high[i]!;
-      const falls = (up - dx * sx - dy * sy) / Math.sqrt(1 + dx * dx + dy * dy);
-      lit[i] = (LIGHT.sky + Math.max(0, falls)) / (LIGHT.sky + up);
+      const falls = (out - dx * sx - dy * sy) / Math.sqrt(1 + dx * dx + dy * dy);
+      lit[i] = (SKY + Math.max(0, falls)) / (SKY + out);
     }
   }
   for (let i = 0; i < high.length; i++) {
