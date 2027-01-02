@@ -21,7 +21,7 @@ function seeded(seed: number) {
 
 /** An empty, flat field with one tree in the middle. */
 function treeField(kind: Tree['kind'], size = 1): { a: Arena; tree: Tree } {
-  const a = mapOf('forest', 1);
+  const a = { ...mapOf('forest', 1) };
   const tree: Tree = { x: 0, z: 0, y: 0, size, kind };
   Object.assign(a, { boxes: [], hills: [], pads: [], trees: [tree] });
   return { a, tree };

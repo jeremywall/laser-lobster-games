@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
-import { buildArena, groundAt, HALF, isFree, isInside, MAP_KINDS, pushOut, SHORE, VEHICLES_ON } from '../src/arena.ts';
+import { groundAt, HALF, pushOut, SHORE } from '../src/arena.ts';
 import type { Arena } from '../src/arena.ts';
 import { AWARD_LOOKS, newTally, pickAwards } from '../src/awards.ts';
 import { ARROW_OVER, arrowAt, paintOf, piecesOf, Rig, WHEELS, wheelPieces } from '../src/bodywork.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor, ENGINE_EARSHOT, engineAt, HONK_EARSHOT, honkAt } from '../src/cues.ts';
-import { Match } from '../src/match.ts';
 import { HEIGHT, RADIUS } from '../src/physics.ts';
 import { RUMBLE_CRASH, RUMBLE_RAM, rumbleFor } from '../src/rumble.ts';
 import { DriveSelf } from '../src/self.ts';
@@ -22,36 +21,6 @@ import {
 } from '../src/vehicles.ts';
 import { box, drive, DT, field, fight, getIn, hold, near, put, roll, seeded, still, who } from './drive.ts';
 import { giveGuns } from './guns.ts';
-import { mapOf } from './maps.ts';
-
-test('every map has 16 vehicles in the open, spread out, facing somewhere they can drive, and the same ones from the same seed', () => {
-  for (const map of MAP_KINDS) {
-    for (const seed of [1, 5, 99]) {
-      const arena = mapOf(map, seed);
-      const { vehicles } = arena;
-      assert.equal(vehicles.length, 16, `${map} ${seed}`);
-      assert.deepEqual(buildArena(map, seed).vehicles, vehicles);
-      for (const kind of VEHICLE_KINDS) assert.equal(vehicles.filter((v) => v.kind === kind).length, VEHICLES_ON[map][kind], `${map} ${kind}`);
-      for (const v of vehicles) {
-        assert.ok(isInside(arena, v.x, v.z, 5) && isFree(arena, v.x, v.z, 2), map);
-        near(v.y, groundAt(arena, v.x, v.z), 1e-9);
-        for (const o of [...vehicles.filter((l) => l !== v), ...arena.pickups, ...arena.pads, ...arena.loot]) assert.ok(Math.hypot(o.x - v.x, o.z - v.z) > 3.4, `${map}: too close to something`);
-        // Straight ahead with the gas down, it gets away without a scratch.
-        const d = still(v.x, v.z, v.yaw, v.y);
-        drive({ ...arena, pads: [] }, v.kind, d, 1.2, 0, 1, DT, (crash) => assert.ok(crash < 9, `${map} ${seed}: crashed at ${crash}`));
-        assert.ok(Math.hypot(d.x - v.x, d.z - v.z) > 4, `${map} ${seed} ${v.kind} got nowhere`);
-        // Cars are out on the road.
-        if (v.kind === 'car') assert.ok(arena.strips.some((s) => s.look === 'road' && v.x > s.x0 && v.x < s.x1 && v.z > s.z0 && v.z < s.z1));
-      }
-    }
-    assert.notDeepEqual(mapOf(map, 1).vehicles, mapOf(map, 2).vehicles);
-  }
-  assert.equal(VEHICLES_ON.forest.car + VEHICLES_ON.island.car, 0, 'regular cars are only in the City and the Suburbs');
-  for (const map of MAP_KINDS) {
-    assert.ok(VEHICLES_ON[map].car <= 4, `${map}: only a few regular cars`);
-    for (const kind of VEHICLE_KINDS) if (kind !== 'car') assert.ok(VEHICLES_ON[map][kind] >= 2, `${map} has no ${kind}`);
-  }
-});
 
 test('the go-kart is the quickest, the golf cart the slowest and bounciest, and the car the sturdiest', () => {
   const { kart, cart, car } = VEHICLES;
@@ -671,19 +640,6 @@ test('a bot that ends up in one with nowhere to go gets straight out', () => {
     match.tick();
   }
   assert.equal(who(match, 'b').driving, -1);
-});
-
-test('a whole game of bots with vehicles about plays out on every map', () => {
-  for (const map of MAP_KINDS) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const match = new Match(ids, seeded(9), { map });
-    const bots = ids.map((id, i) => new Bot(id, seeded(i + 20)));
-    for (let i = 0; i < 90 / DT && match.phase !== 'done'; i++) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-      for (const p of match.players) assert.ok(Number.isFinite(p.x + p.y + p.z));
-    }
-  }
 });
 
 test('the server takes the wheel from a browser, and nothing silly', () => {

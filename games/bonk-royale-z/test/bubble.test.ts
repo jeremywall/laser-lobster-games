@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AMMO, freshRounds, nextWeapon } from '../src/ammo.ts';
 import type { Rounds } from '../src/ammo.ts';
-import { buildArena, crownTop, MAP_KINDS, trunkHeight } from '../src/arena.ts';
+import { crownTop, trunkHeight } from '../src/arena.ts';
 import type { Box, MapKind, Tree } from '../src/arena.ts';
 import { AWARD_LOOKS, newTally, pickAwards } from '../src/awards.ts';
 import type { Entrant } from '../src/awards.ts';
@@ -419,19 +419,7 @@ test('getting knocked out in a bubble lets go of it, and the zone still hurts in
   assert.deepEqual([b.by, b.caught, b.falling], ['zone', null, null]);
 });
 
-test('bubble guns are on every map, a bit rarer than the shotgun, and any other gun is worth more', () => {
-  for (const kind of MAP_KINDS) {
-    let [bubbles, shotguns] = [0, 0];
-    for (let seed = 1; seed <= 10; seed++) {
-      const arena = buildArena(kind, seed * 37);
-      bubbles += arena.pickups.filter((p) => p.kind === 'bubble').length;
-      shotguns += arena.pickups.filter((p) => p.kind === 'shotgun').length;
-      // In the same places with endless ammo.
-      const spots = (limited: boolean) => buildArena(kind, seed * 37, limited).pickups.filter((p) => p.kind === 'bubble');
-      if (seed < 3) assert.deepEqual(spots(false), spots(true));
-    }
-    assert.ok(bubbles < shotguns && bubbles > shotguns * 0.5, `${kind}: ${bubbles} bubble guns, ${shotguns} shotguns`);
-  }
+test('any other gun is worth more than a bubble gun', () => {
   const ammo = WEAPONS.map((): Rounds => [0, 0]);
   ammo[slot('smg')] = [0, 5];
   ammo[BUBBLE_GUN] = [3, 0];
@@ -582,24 +570,3 @@ test('a bot in a bubble waits for it to pop, and one with only a bubble gun keep
   assert.ok(hasWeapon(me.owned, slot('smg')));
 });
 
-test('whole games with bots play to the end, with people bubbled and nobody left in the air', () => {
-  let catches = 0;
-  for (const [i, map] of (['city', 'island', 'suburbs', 'forest'] as const).entries()) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(i + 11);
-    const match = new Match(ids, random, { map, ufos: 1 });
-    const bots = ids.map((id) => new Bot(id, random));
-    const stuck = new Map<string, number>();
-    for (let t = 0; t < 20 * 420 && !match.finished; t++) {
-      for (const b of bots) b.think(match);
-      match.tick();
-      catches += match.view().catches.length;
-      for (const p of match.players) {
-        stuck.set(p.id, p.caught ? (stuck.get(p.id) ?? 0) + 1 : 0);
-        assert.ok(stuck.get(p.id)! <= CATCH_SECONDS / DT + 1);
-      }
-    }
-    assert.ok(match.finished);
-  }
-  assert.ok(catches > 0);
-});

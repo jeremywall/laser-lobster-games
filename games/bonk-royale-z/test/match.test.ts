@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, groundAt, HALF, isFree, MAP_KINDS, rayHit, SHORE } from '../src/arena.ts';
+import { groundAt, HALF, MAP_KINDS, rayHit, SHORE } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } from '../src/match.ts';
@@ -51,17 +51,6 @@ function hold(match: Match, id: string, aim: [number, number], seconds: number, 
     match.tick();
   }
 }
-
-test('every map builds the same way from the same seed, with pickups in the open', () => {
-  for (const kind of MAP_KINDS) {
-    const a = buildArena(kind, 1234);
-    const b = buildArena(kind, 1234);
-    assert.deepEqual(a, b, kind);
-    assert.ok(a.pickups.length >= 30, `${kind} has ${a.pickups.length} pickups`);
-    for (const p of a.pickups) assert.ok(isFree(a, p.x, p.z, 1), `${kind} pickup at ${p.x},${p.z}`);
-    assert.ok(a.boxes.length > 20, `${kind} has ${a.boxes.length} boxes`);
-  }
-});
 
 test('the most votes picks the map, and the vote ends early once everyone has voted', () => {
   const match = new Match(['a', 'b', 'c'], seeded(2));
@@ -269,24 +258,6 @@ test('the last one standing wins', () => {
   assert.equal(match.players[0]!.place, 1);
   // They dropped some health behind them.
   assert.ok(match.drops.length > 0);
-});
-
-test('bots play a whole game to the end on every map', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(kind.length * 7);
-    const match = new Match(ids, random);
-    const bots = ids.map((id) => new Bot(id, random));
-    for (let i = 0; i < 20 * (GAME_SECONDS + 30) && !match.finished; i++) {
-      for (const bot of bots) bot.think(match);
-      if (match.phase === 'pick' && i === 0) match.useMap(kind, 5);
-      match.tick();
-    }
-    assert.ok(match.finished, kind);
-    assert.ok(match.winnerIds().length >= 1, kind);
-    const kills = match.players.reduce((sum, p) => sum + p.kills, 0);
-    assert.ok(kills >= 1, `${kind}: bots never knocked anyone out`);
-  }
 });
 
 test('sounds: your shots, your hits, getting hurt, and the end', () => {

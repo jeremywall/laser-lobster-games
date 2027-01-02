@@ -31,7 +31,7 @@ const DEGREES = 180 / Math.PI;
 
 /** An empty map with one hill, `h` high and `r` across, in the middle. */
 function oneHill(h = 8, r = 40): Arena {
-  const a = mapOf('forest', 5);
+  const a = { ...mapOf('forest', 5) };
   const hill: Hill = { x: 0, z: 0, r, h };
   Object.assign(a, { boxes: [], trees: [], pickups: [], pads: [], hills: [hill], peak: h + 0.5 });
   return a;

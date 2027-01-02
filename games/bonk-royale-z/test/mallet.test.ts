@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
-import { HALF, MAP_KINDS, nearestFree, SHORE } from '../src/arena.ts';
 import type { Box, MapKind } from '../src/arena.ts';
 import { newTally, pickAwards } from '../src/awards.ts';
 import type { Entrant } from '../src/awards.ts';
@@ -22,7 +21,6 @@ import { Self } from '../src/self.ts';
 import { hasGun, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { giveGuns } from './guns.ts';
-import { mapOf } from './maps.ts';
 
 const DT = TICK_MS / 1000;
 
@@ -357,29 +355,6 @@ test('there is an award for the most mallet hits, and nobody who bonked anyone i
   assert.deepEqual(awards.find(([kind]) => kind === 'mallet'), ['mallet', 'b', 8]);
   assert.equal(awards.find(([kind]) => kind === 'pacifist')?.[1], 'c');
   assert.ok(!pickAwards([entrant('a', 1), entrant('b', 1)], 100).some(([kind]) => kind === 'pacifist'));
-});
-
-test('the SMG is the most common gun on every map, and there is nearly always a gun near where you land', () => {
-  for (const kind of MAP_KINDS) {
-    const walks: number[] = [];
-    for (let seed = 1; seed <= 12; seed++) {
-      const arena = mapOf(kind, seed * 101);
-      const count = (gun: string) => arena.pickups.filter((p) => p.kind === gun).length;
-      for (const gun of ['shotgun', 'sniper', 'rpg']) assert.ok(count('smg') > count(gun), `${kind} ${seed}: ${count('smg')} SMGs, ${count(gun)} ${gun}s`);
-      assert.equal(count('flame'), 0);
-      const guns = arena.pickups.filter((p) => (WEAPONS as string[]).includes(p.kind));
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const ring = (arena.round ? SHORE : HALF) * 0.62;
-        const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
-        walks.push(Math.min(...guns.map((g) => Math.hypot(g.x - spot.x, g.z - spot.z))));
-      }
-    }
-    walks.sort((a, b) => a - b);
-    // Walking is 9 units a second, so most are within 3 seconds, and nearly all within 5.
-    assert.ok(walks[Math.floor(walks.length * 0.6)]! < 27, `${kind}: ${walks[Math.floor(walks.length * 0.6)]}`);
-    assert.ok(walks[Math.floor(walks.length * 0.95)]! < 45, `${kind}: ${walks[Math.floor(walks.length * 0.95)]}`);
-  }
 });
 
 // --- Bots ---

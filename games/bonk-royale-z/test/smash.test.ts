@@ -532,7 +532,7 @@ test('bots finish whole games with lots destroyed', () => {
 });
 
 test('a tree with one rocket still stops shots where it did, and you stand on its top where it leans to', () => {
-  const a = mapOf('suburbs', 5);
+  const a = { ...mapOf('suburbs', 5) };
   const index = a.trees.findIndex((t) => t.size >= BIG_TREE);
   const t = a.trees[index]!;
   const way = 16;

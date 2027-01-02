@@ -7,7 +7,7 @@ import { mapOf } from './maps.ts';
 
 /** An empty field with one house (walls 4 high, ridge along x) in the middle. */
 function houseField(): { a: Arena; house: Box } {
-  const a = mapOf('suburbs', 1);
+  const a = { ...mapOf('suburbs', 1) };
   const house = a.boxes.find((b) => b.look === 'house')!;
   a.boxes = [house];
   a.trees = [];

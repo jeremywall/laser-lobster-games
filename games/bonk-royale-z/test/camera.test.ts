@@ -179,7 +179,7 @@ test('a wall behind you pulls the camera in at once, and it eases back out', () 
 
 /** An empty, flat field: nothing in it but what a test adds. */
 function field(): Arena {
-  const a = mapOf('suburbs', 1);
+  const a = { ...mapOf('suburbs', 1) };
   a.boxes = [];
   a.hills = [];
   a.trees = [];
