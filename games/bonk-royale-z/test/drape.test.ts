@@ -227,7 +227,7 @@ test('foundations moved nothing: everything stands where it did before there wer
   ])).digest('hex').slice(0, 16);
   // The Forest was laid out afresh for its valleys in 1.19.0, and this is how.
   const before = {
-    island: { 5: '9b7765eab7647e94', 77: 'a18b5bf8b7de02b4', 1234: '022a1ffd2f62a71b' }, forest: { 5: '6d04732714f50ae1', 77: '536bc3023b948fba', 1234: 'e9d9a90b61ad0cd7' },
+    island: { 5: '9b7765eab7647e94', 77: 'a18b5bf8b7de02b4', 1234: '022a1ffd2f62a71b' }, forest: { 5: '1f93c10f78647471', 77: '7e3fbe988e944820', 1234: 'fc1dd8276e45e0e0' },
   };
   for (const kind of ['island', 'forest'] as const) for (const seed of [5, 77, 1234] as const) assert.equal(where(maps.find((a) => a.kind === kind && a.seed === seed)!), before[kind][seed], `${kind} ${seed}`);
 });

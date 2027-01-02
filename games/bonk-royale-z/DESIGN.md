@@ -2516,7 +2516,7 @@ which is dropped last, to the top, which is dropped first:
 | `valleys.ts` | `VALLEYS` (deep / long / half how wide the floor is / how steep) | the main one 11.6–13.2 / 128–172 / 5.5–8.5 / 0.54–0.645, another 7.6–9.3 / 98–134 / 7.5–11 / 0.45–0.61, a third 7.6–8.4 / 94–104 / 7.5–9 / 0.52–0.58 |
 | `valleys.ts` | `THIRD_CHANCE` / `EASY_WAY` / `WIND` / `BENDS` | 0.75, if it fits / 0.345 rise over run / winds 0.42–0.7 rad either side / 0.9–1.4 bends |
 | `valleys.ts` | `SHELF_CHANCE` / `SHELF_DOWN` / `SHELF_WIDE` / `SHELF_LONG` | 0.75, and always on one side / 0.42–0.6 of how deep it is / half as wide as 3–4.2 / 22–38 |
-| `valleys.ts` | `BITES` / `BITE_DOWN` / `GULLY_SIDES` / `GULLY_WIDE` | 5–8 tries / 1.8–4.2 down / 0.5 / 3 either side of its middle |
+| `valleys.ts` | `BITES` / `BITE_DOWN` / `GULLY_SIDES` / `GULLY_WIDE` | 3–5 / 1.8–4.2 down / 0.5 / 3 either side of its middle |
 | `valleys.ts` | `FOOT` / `BLEND` / `RIM` | how rounded: 4 / 2 / 4 |
 | `arena.ts` | `VALLEY_CLEARING` / `VALLEY_APART` | 26 from the very middle / ordinary hills' middles at least 0.72 of their radius from anywhere that's dug out |
 | `arena.ts` | `VALLEY_ROCKS` / `VALLEY_LOGS` / `VALLEY_TREES` | 3–5 / 2–3 / 6–10 on each floor first |

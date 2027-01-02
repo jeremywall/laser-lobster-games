@@ -44,7 +44,7 @@ const SHELF_LONG: [number, number] = [22, 38];
 const SHELF_CHANCE = 0.75;
 /** Bites out of the rim, which make it uneven: how far down their floor is, and how many a valley tries for. */
 const BITE_DOWN: [number, number] = [1.8, 4.2];
-const BITES: [number, number] = [5, 8];
+const BITES: [number, number] = [3, 5];
 /** How rounded the foot of its sides is, and how softly pieces run into each other, and the rim into the ground. */
 const FOOT = 4;
 const BLEND = 2;
@@ -232,7 +232,7 @@ export function planValley(random: () => number, kind: keyof typeof VALLEYS, x: 
   const bites = BITES[0] + Math.floor(random() * (BITES[1] - BITES[0] + 1));
   for (let k = 0; k < bites; k++) {
     const i = Math.round(first + (last - first) * ((k + random()) / bites));
-    cut(random() < 0.5 ? 1 : -1, i - 1, i + 1 + Math.floor(random() * 2), exact(between(BITE_DOWN)), exact(2.5 + random() * 2.5));
+    cut(random() < 0.5 ? 1 : -1, i, i + 1 + Math.floor(random() * 2), exact(between(BITE_DOWN)), exact(2.5 + random() * 2.5));
   }
 
   const all = lines.flatMap((l) => l.pieces.map((p) => p.from));

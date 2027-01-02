@@ -73,7 +73,7 @@ test('every Forest has 2 or 3 valleys, a main one and smaller ones, and no other
       assert.ok(usual >= 58 && usual <= 92, `${name} is ${usual} across`);
       // Its rims are uneven.
       const uneven = [0, 1].map((side) => Math.max(...across.map((w) => w[side]!)) - Math.min(...across.map((w) => w[side]!)));
-      assert.ok(Math.min(...uneven) > 1.5 && Math.max(...uneven) > 3.5, `${name}: ${uneven.join(' and ')}`);
+      assert.ok(Math.min(...uneven) >= 2 && Math.max(...uneven) >= 4, `${name}: ${uneven.join(' and ')}`);
       for (const m of floorOf(v)) assert.ok(m.wide * 2 > 10, `${name}: a floor ${m.wide * 2} wide`);
     }
     assert.ok(a.deepest < 0 && all.every((v) => v.h > a.deepest));
