@@ -32,6 +32,8 @@ permissions:
 concurrency:
   group: harness-automerge
   cancel-in-progress: false
+  # Two builds' checks can finish together. Without this, GitHub drops all but the newest one waiting.
+  queue: max
 
 jobs:
   merge:

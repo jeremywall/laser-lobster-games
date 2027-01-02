@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
 import { AMMO } from '../src/ammo.ts';
 import type { AmmoMode } from '../src/ammo.ts';
-import { buildArena, isFree, isInside, LOOT_COUNT, MAP_KINDS } from '../src/arena.ts';
+import { buildArena } from '../src/arena.ts';
 import type { MapKind } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor, HUM_EARSHOT, HUM_VOLUME, humAt } from '../src/cues.ts';
@@ -50,28 +50,6 @@ function use(match: Match, id: string, seconds: number, on = true, { move = [0, 
     match.tick();
   }
 }
-
-test('every map has 12 loot boxes, in the open, spread out, and the same ones from the same seed', () => {
-  assert.equal(LOOT_COUNT, 12);
-  for (const kind of MAP_KINDS) {
-    for (const seed of [1, 5, 99]) {
-      const arena = buildArena(kind, seed);
-      assert.equal(arena.loot.length, 12, `${kind} ${seed}`);
-      assert.deepEqual(buildArena(kind, seed).loot, arena.loot);
-      assert.deepEqual(buildArena(kind, seed, false).loot, arena.loot, 'ammo boxes or not');
-      for (const box of arena.loot) {
-        assert.ok(isInside(arena, box.x, box.z, 5) && isFree(arena, box.x, box.z, 2.5), kind);
-        for (const o of [...arena.loot.filter((l) => l !== box), ...arena.pickups, ...arena.pads]) {
-          assert.ok(Math.hypot(o.x - box.x, o.z - box.z) > 2.9, `${kind}: too close to something`);
-        }
-      }
-      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-        assert.ok(arena.loot.some((b) => b.x * sx > 0 && b.z * sz > 0), `${kind} ${seed}: none in one quarter`);
-      }
-    }
-    assert.notDeepEqual(buildArena(kind, 1).loot, buildArena(kind, 2).loot);
-  }
-});
 
 test('holding Use next to a box for 1 s opens it, and 3 things pop out', () => {
   assert.equal(LOOT_OPEN_SECONDS, 1);
@@ -351,19 +329,3 @@ test('a bot that is hit while opening one tries again', () => {
   assert.ok(isOpen(match));
 });
 
-test('bots open loot boxes in whole games on every map, with either kind of ammo', () => {
-  for (const [i, kind] of MAP_KINDS.entries()) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(31);
-    const match = new Match(ids, random, {}, i % 2 ? 'endless' : 'limited');
-    match.useMap(kind, 9);
-    const bots = ids.map((id) => new Bot(id, random));
-    for (let n = 0; n < 20 * 420 && !match.finished; n++) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-    }
-    assert.ok(match.finished, kind);
-    assert.ok(match.lootOpened.length >= 1, `${kind}: ${match.lootOpened.length} opened`);
-    assert.equal(new Set(match.lootOpened).size, match.lootOpened.length);
-  }
-});

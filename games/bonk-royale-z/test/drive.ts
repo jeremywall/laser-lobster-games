@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { buildArena } from '../src/arena.ts';
 import type { Arena, Box, MapKind } from '../src/arena.ts';
 import { Match } from '../src/match.ts';
 import { TICK_MS } from '../src/shared.ts';
 import { newVehicle, stepDrive } from '../src/vehicles.ts';
 import type { Drive, Vehicle, VehicleKind } from '../src/vehicles.ts';
+import { mapOf } from './maps.ts';
 
 /** What the tests about vehicles share: an empty field to drive on, and ways to get in and go. */
 
@@ -64,5 +64,5 @@ export function drive(arena: Arena, kind: VehicleKind, d: Drive, seconds: number
 }
 export const still = (x = 0, z = 0, yaw = 0, y = 0): Drive => ({ x, y, z, yaw, vx: 0, vy: 0, vz: 0 });
 export function field(kind: MapKind = 'city', boxes: Box[] = []): Arena {
-  return { ...buildArena(kind, 7), boxes, trees: [], hills: [], pads: [], loot: [], pickups: [] };
+  return { ...mapOf(kind, 7), boxes, trees: [], hills: [], pads: [], loot: [], pickups: [] };
 }

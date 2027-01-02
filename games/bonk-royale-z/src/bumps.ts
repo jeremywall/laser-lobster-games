@@ -1,5 +1,5 @@
 /**
- * The fine detail on the big hills: roots, stones and mossy clumps in the Forest, and weathered rock and
+ * The fine detail on the big hills and in the valleys: roots, stones and mossy clumps in the Forest, and weathered rock and
  * tufts of grass on the Island. A picture of how high it all is really pushes the ground in and out on the
  * graphics card (displacement mapping), so a hill is rough up close and against the sky.
  *
@@ -20,7 +20,7 @@ export const BUMP = 0.2;
 /** How wide one picture is on the ground, in units, and how many pixels across it is at High and at Medium. */
 export const BUMP_WIDE = 14;
 export const BUMP_PIXELS = { full: 1024, light: 512 } as const;
-/** A big hill has none where it's lower than the first of these, and all of it from the second. */
+/** A big hill has none where it's lower than the first of these, and all of it from the second. A valley's the same the other way up: by how far down it is. */
 const FOOT = [1, 3.5] as const;
 /** How much room things standing on a hill have round them with no detail, and how far it takes to come back. */
 const CLEAR = { box: 0.6, strip: 0.5, pad: 3, pickup: 1.1, loot: 1.6, vehicle: 2.4, tree: 0.15, bush: 0.9 };
@@ -202,7 +202,7 @@ export const ACROSS = HALF * 2 + 1;
 /** Rougher than this, out of 1, counts as having any. A little under it is nothing, so ground beside a clear spot is exactly flat. */
 export const LEAST = 0.05;
 
-/** How rough each spot of the map is, from 0 to 1: all of it on the big hills, easing off to none at their feet and round everything standing on them. */
+/** How rough each spot of the map is, from 0 to 1: all of it on the big hills and in the valleys, easing off to none at their feet and rims, and round everything standing on them. */
 export function roughness(arena: Arena): Float32Array {
   const rough = new Float32Array(ACROSS * ACROSS);
   /** Every spot within `reach` of a rectangle, with how far it is from it. */
@@ -216,12 +216,13 @@ export function roughness(arena: Arena): Float32Array {
       }
     }
   };
-  for (const { x, z, r, big } of arena.hills) {
-    if (!big) continue;
+  for (const { x, z, r, big, valley } of arena.hills) {
+    const shape = big ?? valley;
+    if (!shape) continue;
     round(x, x, z, z, r, (i, away) => {
       if (away >= r) return;
-      const y = bigHeight(big, (i % ACROSS) - HALF - x, Math.floor(i / ACROSS) - HALF - z);
-      rough[i] = Math.max(rough[i]!, step(...FOOT, y));
+      const y = bigHeight(shape, (i % ACROSS) - HALF - x, Math.floor(i / ACROSS) - HALF - z);
+      rough[i] = Math.max(rough[i]!, step(...FOOT, Math.abs(y)));
     });
   }
   // Between two spots it's what's between them, so it's nothing for a whole square further out than it has to be.

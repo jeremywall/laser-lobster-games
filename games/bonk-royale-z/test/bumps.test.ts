@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, groundAt, HALF, PAD_RADIUS, seeded, trunkRadius } from '../src/arena.ts';
+import { groundAt, HALF, PAD_RADIUS, seeded, trunkRadius } from '../src/arena.ts';
 import type { Arena } from '../src/arena.ts';
 import { ACROSS, BUMP, BUMP_PIXELS, Bumps, FINEST, hillBytes, hillPictures, LEAST, levelFor, MELT, melted, REACH, sunk, TILE } from '../src/bumps.ts';
 import type { Fineness, HillKind } from '../src/bumps.ts';
@@ -9,18 +9,13 @@ import { setCladding } from '../src/cladding.ts';
 import { bumpsAt, claddingAt } from '../src/detail.ts';
 import { LADDER, LEVELS } from '../src/quality.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
-
-// The older surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
 const KINDS: HillKind[] = ['forest', 'island'];
-const maps = KINDS.flatMap((kind) => [5, 77, 1234].map((seed) => buildArena(kind, seed)));
-const bumpsOf = new Map<Arena, Bumps>(maps.map((a) => [a, new Bumps(a)]));
+const maps = once(() => KINDS.flatMap((kind) => [5, 77, 1234].map((seed) => mapOf(kind, seed))));
+const allBumps = once(() => new Map<Arena, Bumps>(maps().map((a) => [a, new Bumps(a)])));
+const bumpsOf = (a: Arena) => allBumps().get(a)!;
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
 /** Spots all over the big hills. */
 const spots = (a: Arena, count: number) => {
@@ -45,8 +40,8 @@ test('the ground is never pushed further than its limit, and mostly much less', 
     assert.ok(Math.abs(mean - 0.5) * 2 * BUMP < 0.03, `${kind} is off by ${(mean - 0.5) * 2 * BUMP} on average`);
   }
   assert.ok(BUMP <= 0.2);
-  for (const a of maps) {
-    const bumps = bumpsOf.get(a)!;
+  for (const a of maps()) {
+    const bumps = bumpsOf(a)!;
     let [far, small, rough] = [0, 0, 0];
     for (const [x, z] of spots(a, 4000)) {
       const [at, most] = [bumps.at(x, z), bumps.most(x, z)];
@@ -62,9 +57,9 @@ test('the ground is never pushed further than its limit, and mostly much less', 
   }
 });
 
-test('it is nothing off the big hills, and under and round everything standing on them', () => {
-  for (const a of maps) {
-    const bumps = bumpsOf.get(a)!;
+test('it is nothing off the big hills and out of the valleys, and under and round everything standing on them', () => {
+  for (const a of maps()) {
+    const bumps = bumpsOf(a)!;
     const none = (what: string, x: number, z: number) => {
       assert.equal(bumps.most(x, z), 0, `${nameOf(a)}: bumps at ${what}`);
       assert.equal(bumps.at(x, z), 0);
@@ -84,7 +79,7 @@ test('it is nothing off the big hills, and under and round everything standing o
     for (const p of a.vehicles) round('a vehicle', p.x, p.z, 1.5);
     for (const t of a.trees) round('a tree', t.x, t.z, trunkRadius(t));
     // A big hill's edge, and everywhere away from them.
-    const big = a.hills.filter((h) => h.big);
+    const big = a.hills.filter((h) => h.big || h.valley);
     for (const h of big) {
       for (let i = 0; i < 90; i++) {
         const [x, z] = [h.x + Math.sin(i * 0.07) * h.r, h.z + Math.cos(i * 0.07) * h.r];
@@ -96,8 +91,8 @@ test('it is nothing off the big hills, and under and round everything standing o
 });
 
 test('it comes and goes smoothly: no steps in how rough the ground is', () => {
-  for (const a of maps) {
-    const { rough } = bumpsOf.get(a)!;
+  for (const a of maps()) {
+    const { rough } = bumpsOf(a)!;
     for (let k = 0; k < ACROSS; k++) for (let i = 1; i < ACROSS; i++) {
       const step = Math.max(Math.abs(rough[k * ACROSS + i]! - rough[k * ACROSS + i - 1]!), Math.abs(rough[i * ACROSS + k]! - rough[(i - 1) * ACROSS + k]!));
       assert.ok(step < 0.95, `${nameOf(a)}: from ${rough[k * ACROSS + i - 1]} to ${rough[k * ACROSS + i]}`);
@@ -106,8 +101,8 @@ test('it comes and goes smoothly: no steps in how rough the ground is', () => {
 });
 
 test('a finely drawn tile meets a plain one on ground with nothing on it, so there is no gap between them', () => {
-  for (const a of maps) {
-    const bumps = bumpsOf.get(a)!;
+  for (const a of maps()) {
+    const bumps = bumpsOf(a)!;
     let fine = 0;
     for (let z = 0; z < HALF * 2; z += TILE) for (let x = 0; x < HALF * 2; x += TILE) {
       if (bumps.tileIsRough(x, z)) { fine++; continue; }
@@ -172,7 +167,7 @@ test('each quality level draws its own version: none at Low, a coarse one at Med
   assert.ok(hillBytes('full') < 12e6 && hillBytes('light') < 3e6);
 
   for (const kind of KINDS) {
-    const a = buildArena(kind, 5);
+    const a = mapOf(kind, 5);
     const top = a.hills.find((h) => h.big)!;
     const at = [top.x, top.z, groundAt(a, top.x, top.z)] as const;
     const world = createWorld(a, LEVELS.low);
@@ -182,7 +177,7 @@ test('each quality level draws its own version: none at Low, a coarse one at Med
     };
     const plain = () => world.group.children.filter((c) => c instanceof THREE.Mesh && c.material.customProgramCacheKey().endsWith('/hill') && c.visible).length;
     /** Somewhere rough. */
-    const [x, z] = spots(a, 500).find(([px, pz]) => Math.abs(bumpsOf.get(maps.find((m) => m.kind === kind && m.seed === 5)!)!.at(px, pz)) > 0.05)!;
+    const [x, z] = spots(a, 500).find(([px, pz]) => Math.abs(bumpsOf(maps().find((m) => m.kind === kind && m.seed === 5)!)!.at(px, pz)) > 0.05)!;
     const y = groundAt(a, x, z);
     world.follow(...at);
     assert.equal(finest(), -1, 'Low has only the plain ground');
@@ -204,7 +199,7 @@ test('each quality level draws its own version: none at Low, a coarse one at Med
     disposeAll(world.group);
     setCladding('none');
   }
-  const flat = createWorld(buildArena('city', 5), LEVELS.high);
+  const flat = createWorld(mapOf('city', 5), LEVELS.high);
   flat.follow(0, 0, 0);
   assert.equal(flat.bump(0, 0), 0);
   assert.equal(flat.group.getObjectByName('ground 0'), undefined, 'maps with no big hills have none of it');

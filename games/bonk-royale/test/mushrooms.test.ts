@@ -35,7 +35,7 @@ function clearing(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('forest', 11);
   for (const key of ['ufoAt', 'squatchAt', 'lowGravityAt', 'chickenAt', 'discoAt', 'nightAt', 'mushroomAt'] as const) match[key] = Infinity;
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], loot: [], pads: [] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') tick(match);
   for (const p of match.players) Object.assign(p, { gliding: false, rising: false });
@@ -98,7 +98,7 @@ test('it can be forced soon in the Forest, or kept away, from the beta test opti
   assert.deepEqual(testPicks({ mushrooms: 'never' }), { mushrooms: false });
   assert.deepEqual(testPicks({ mushrooms: 'maybe' }), {});
   assert.equal(new Match(['a'], seeded(1), { map: 'forest', mushrooms: true }).mushroomAt, TEST_SOON);
-  for (const map of ['city', 'island', 'suburbs'] as const) {
+  for (const map of ['city', 'island', 'suburbs', 'neon'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, mushrooms: true }).mushroomAt, Infinity, map);
   }
   for (let seed = 0; seed < 20; seed++) {

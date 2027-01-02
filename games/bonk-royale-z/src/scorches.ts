@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { floorAt, groundAt, seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { litMaterial } from './lighting.ts';
 import type { Level } from './quality.ts';
 import { isMarkGone, layScorch, mostCorners, mostTriangles } from './scorch.ts';
 import type { Bits, Laid, Land, Scorch } from './scorch.ts';
@@ -26,6 +27,8 @@ export const SCORCH_CELLS: Record<Level, number> = { low: 6, medium: 8, high: 8 
 export const SCORCH_PIXELS: Record<Level, number> = { low: 64, medium: 128, high: 128 };
 /** The marks are a burnt brown. On these they're grayer, or as pale as the sand: what their red, green and blue are multiplied by. */
 const TINTS: Partial<Record<Bits, readonly [number, number, number]>> = { stone: [0.85, 0.95, 1.1], metal: [0.85, 0.95, 1.1], sand: [1.7, 1.55, 1.3] };
+/** On Neon's dark ground and walls soot wouldn't show, so the marks there are pale ash. */
+const ASH = [7, 5.6, 9.5] as const;
 /** How many bits fly off for each rocket, and how many there can be at once. */
 export const BITS_AT: Record<Level, number> = { low: 10, medium: 20, high: 32 };
 export const BITS_MOST = 128;
@@ -189,8 +192,10 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   const [position, normal, uv, color, nearer] = [attribute('position', 3), attribute('normal', 3), attribute('uv', 2), attribute('color', 4), attribute('nearer', 1)];
   const index = new THREE.BufferAttribute(new Uint16Array(slots * triangles * 3), 1).setUsage(THREE.DynamicDrawUsage);
   geometry.setIndex(index);
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1 });
-  material.onBeforeCompile = (shader) => {
+  const material = litMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1 });
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     shader.vertexShader = `attribute float nearer;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
         // In the same place on the screen, but a bit nearer as far as what hides what goes.
@@ -225,8 +230,10 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
   const chip = new THREE.IcosahedronGeometry(1, 0);
   const fades = new THREE.InstancedBufferAttribute(new Float32Array(BITS_MOST), 1).setUsage(THREE.DynamicDrawUsage);
   chip.setAttribute('fade', fades);
-  const chips = new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.9, flatShading: true });
-  chips.onBeforeCompile = (shader) => {
+  const chips = litMaterial({ transparent: true, roughness: 0.9, flatShading: true });
+  const beforeChips = chips.onBeforeCompile;
+  chips.onBeforeCompile = (shader, renderer) => {
+    beforeChips.call(chips, shader, renderer);
     shader.vertexShader = `attribute float fade;\nvarying float vFade;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;')}`;
     shader.fragmentShader = `varying float vFade;\n${shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;')}`;
   };
@@ -273,7 +280,7 @@ export function createScorches(scene: THREE.Object3D, first: Level): Scorches {
       nearer.setX(from + i, laid.stands);
     }
     mark.shows = laid.shows;
-    mark.tint = TINTS[laid.side.bits[0]!] ?? [1, 1, 1];
+    mark.tint = on!.arena.kind === 'neon' ? ASH : TINTS[laid.side.bits[0]!] ?? [1, 1, 1];
     mark.triangles = laid.triangles.map((n) => from + n);
     touch(mark.slot, position, normal, uv, nearer);
     shade(mark);

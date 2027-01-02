@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE, tipAt } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, lowestOf, PAD_RADIUS, rayHit, SHORE, tipAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -23,6 +23,7 @@ import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
+import { rimLight } from './neon.ts';
 import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from './bodywork.ts';
 import { createGarage } from './garage.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
@@ -72,14 +73,16 @@ import { createSounds } from './sounds.ts';
 import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
+import { lightUp } from './lighting.ts';
+import { placeAll } from './placing.ts';
 import {
-  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle, simplyLit,
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
 import { setTextureScale } from './textures.ts';
 import { createWorld, disposeAll } from './world.ts';
-import { createFireflies, createPersonGlow, personGlow } from './night.ts';
+import { createFireflies } from './night.ts';
 import type { Fireflies } from './night.ts';
 import { darkAt, sunsetAt } from './nightfall.ts';
 import type { World } from './world.ts';
@@ -141,6 +144,8 @@ const LEAP_EASE = 0.8;
 const LEAP_CONFIRM = 1500;
 /** Up here the wind is at its loudest, and it dies away as you float down. */
 const WIND_HIGH = 60;
+/** How high the zone's wall reaches over the flat ground. */
+const ZONE_WALL = 24;
 /** A bounce pad further away than this only shows its beam of light. */
 const PAD_DETAIL = 70;
 /** And so does a loot box further away than this. */
@@ -168,7 +173,7 @@ const GNOME_SHOW = 70;
 
 const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', bubble: '🫧', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
-  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
+  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', neon: '🌆', random: '🎲',
 };
 /** How far each shot kicks the view up, in radians. */
 const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, bubble: 0.015, flame: 0 };
@@ -246,11 +251,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   slimeCoat.visible = false;
   // Knocked down (see teams.ts): little stars going round and round over their head.
   const stars = createStars();
-  // At night, a faint glow round them, so they can still be seen in the dark.
-  const nightGlow = createPersonGlow(player.color);
   // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
   const body = new THREE.Group();
-  body.add(person.group, chute, glow, slimeCoat, nightGlow, stars);
+  body.add(person.group, chute, glow, slimeCoat, stars);
   root.add(body, label);
   scene.add(root);
   /** How big they're drawn, eased toward their size so they grow and shrink with a boing. */
@@ -352,11 +355,6 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
     ouch(shielded: boolean) {
       hurt = 1;
       if (shielded) shieldFlash = 1;
-    },
-    /** How brightly they glow in the Forest's night (see night.ts), 0 for not at all. */
-    glowAtNight(level: number) {
-      nightGlow.visible = level > 0.005;
-      nightGlow.material.opacity = level;
     },
     hide() {
       root.visible = false;
@@ -1867,7 +1865,7 @@ export const game: ClientGame<State, Action> = {
         return t;
       })();
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(1, 1, 24, 200, 1, true).translate(0, 12, 0),
+        new THREE.CylinderGeometry(1, 1, ZONE_WALL, 200, 1, true).translate(0, ZONE_WALL / 2, 0),
         new THREE.MeshBasicMaterial({
           color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
         }),
@@ -1877,6 +1875,12 @@ export const game: ClientGame<State, Action> = {
       return { mesh, texture };
     })();
 
+    /** Light from the whole sky, for the realistic lighting. Low's simple lighting does without (see lighting.ts). */
+    let skyLight: THREE.Texture | null = null;
+    const shineFromSky = () => { scene.environment = handScene.environment = simplyLit(rung) ? null : skyLight; };
+    /** Gives something about to be drawn the lighting this rung has. Most have it already, and then it does nothing. */
+    const lightFor = (node: THREE.Object3D) => lightUp(node, simplyLit(rung));
+
     /** The Forest's fireflies, made with the map, hidden until night falls. */
     let fireflies: Fireflies | null = null;
 
@@ -1885,10 +1889,16 @@ export const game: ClientGame<State, Action> = {
       setTextureScale(has(rung, 'bigTextures'));
       world = createWorld(arena, rung);
       settleAt = performance.now() + SETTLE_MS;
+      pipeline?.setGlow(world.mood.bloom);
+      // Red arcs need a dark edge in front of a pink sky.
+      wrap.classList.toggle('is-neon', kind === 'neon');
+      // And everyone needs a light edge in front of dark ground.
+      if (kind === 'neon') for (const actor of actors.values()) rimLight(actor.person.group);
       scene.add(world.group);
-      scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
+      scene.fog = new THREE.Fog(world.mood.fog ?? world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
-      scene.environment = handScene.environment = world.environment(renderer);
+      skyLight = world.environment(renderer);
+      shineFromSky();
       scene.environmentIntensity = 0.75;
       handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
@@ -2775,6 +2785,9 @@ export const game: ClientGame<State, Action> = {
       return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
     }
 
+    /** Somewhere between two updates, or just past the newest: never under the ground there. */
+    const onLand = (x: number, y: number, z: number) => ({ x, y: y < 0 ? Math.max(y, arena ? groundAt(arena, x, z) : 0) : y, z });
+
     function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
       const b = moment.b.players.find((p) => p.id === id) ?? now;
       let a = moment.a.players.find((p) => p.id === id) ?? b;
@@ -2783,7 +2796,7 @@ export const game: ClientGame<State, Action> = {
       const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
       const t = smooth ? moment.t : Math.min(1, moment.t);
       return {
-        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
+        ...onLand(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t)),
         yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)), pitch: mix(a.pitch, b.pitch, Math.min(1, t)),
       };
     }
@@ -3079,6 +3092,7 @@ export const game: ClientGame<State, Action> = {
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
       renderer.shadowMap.enabled = on('shadows');
+      shineFromSky();
       effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
       if (on('finish') && !pipeline) {
         pipeline = createPipeline(renderer, scene, camera, handScene, handCamera);
@@ -3089,6 +3103,7 @@ export const game: ClientGame<State, Action> = {
         pipeline = null;
       }
       pipeline?.setBloom(on('bloom'));
+      pipeline?.setGlow(world?.mood.bloom);
       setSharpness(sharpnessAt());
       showQuality();
     }
@@ -3211,7 +3226,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.aliens.find((o) => o[0] === b[0]) ?? b;
         const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
         aliens.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+          ...onLand(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
           caught: b[6] === 3,
         });
       }
@@ -3220,8 +3235,8 @@ export const game: ClientGame<State, Action> = {
       const sb = moment.b.squatch;
       const sa = moment.a.squatch ?? sb;
       squatchSpot = sb && sa ? {
-        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
-        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
+        ...onLand(mix(sa[0], sb[0], Math.min(1, moment.t)), mix(sa[1], sb[1], Math.min(1, moment.t)), mix(sa[2], sb[2], Math.min(1, moment.t))),
+        yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
       } : null;
       if (squatchSpot && sb) {
         squatchActor ??= createSquatchActor(scene);
@@ -3249,7 +3264,7 @@ export const game: ClientGame<State, Action> = {
       for (const b of moment.b.animals) {
         const a = moment.a.animals.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
-        const [x, y, z] = [mix(a[1], b[1], t), Math.max(0, mix(a[2], b[2], t)), mix(a[3], b[3], t)];
+        const { x, y, z } = onLand(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
         const air = arena ? y - floorAt(arena, x, z, y + 0.01) : 0;
         animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
       }
@@ -3267,7 +3282,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.gnomes.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
         gnomeSpots.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
+          ...onLand(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
         });
       }
       if (gnomeView) {
@@ -3446,7 +3461,7 @@ export const game: ClientGame<State, Action> = {
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
       const onboard = aboard();
       const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
-      shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      shown = { ...onLand(base.x + slack.x, base.y + slack.y, base.z + slack.z), yaw: view.yaw, pitch: view.pitch };
       // The one we're driving, where we've driven it to, for everything that draws or hears it.
       if (driving) {
         const { body, id } = driving;
@@ -3505,7 +3520,6 @@ export const game: ClientGame<State, Action> = {
           state.phase === 'play' && dancing(state, at), !has(rung, 'finish'), seated,
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
-        actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));
         // Sprinting kicks up a light puff of dust at their feet, and sliding a trail of it.
         const running = mineNow ? sprintingNow : p.sprinting;
         const sliding = mineNow ? slidingNow : p.sliding;
@@ -3661,8 +3675,10 @@ export const game: ClientGame<State, Action> = {
       const zone = state.zone;
       zoneWall.mesh.visible = !!zone && state.phase !== 'ready';
       if (zone) {
-        zoneWall.mesh.position.set(zone.x, 0, zone.z);
-        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1, Math.max(0.1, zone.r));
+        // It starts at the lowest ground there is, so it reaches the floor of a valley.
+        const low = arena ? lowestOf(arena) : 0;
+        zoneWall.mesh.position.set(zone.x, low, zone.z);
+        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1 - low / ZONE_WALL, Math.max(0.1, zone.r));
         zoneWall.texture.offset.x = time * 0.05;
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
@@ -3760,6 +3776,9 @@ export const game: ClientGame<State, Action> = {
       drawIncoming(state, now);
 
       const hands = !!self && !driving && !zoomedIn && !behind && leaping <= 0;
+      // Only what has moved is worked out again, and anything new gets this quality's lighting.
+      placeAll(scene, lightFor);
+      if (hands) placeAll(handScene, lightFor);
       if (pipeline) pipeline.render(hands);
       else {
         renderer.render(scene, camera);
@@ -3894,7 +3913,8 @@ export const game: ClientGame<State, Action> = {
         model.group.position.set(mix(a[1], b[1], t), y, mix(a[3], b[3], t));
         // Each wobbles a little out of step with the others.
         model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
-        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
+        // Its beam reaches the ground, down in a valley too.
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y - (arena ? Math.min(0, groundAt(arena, b[1], b[3])) : 0));
       }
 
       const near = watchingSpot ?? shown;
@@ -4468,7 +4488,7 @@ export const game: ClientGame<State, Action> = {
         }
       });
       setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
-        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–6. Arrows and Enter work too.');
       const teams = teamsText(state, me, nameOf);
       voteTeams.hidden = !teams;
       setText(voteTeams, teams ?? '');
@@ -5015,7 +5035,7 @@ export const game: ClientGame<State, Action> = {
         controls.destroy();
         window.removeEventListener('keydown', onVoteKey);
         sounds.destroy();
-        scene.environment?.dispose();
+        skyLight?.dispose();
         disposeAll(scene);
         disposeAll(handScene);
         pipeline?.dispose();

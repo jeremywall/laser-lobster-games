@@ -88,9 +88,11 @@ test('with it off, nobody is hurt at the far corners or in the sea, and it is st
   for (const kind of MAP_KINDS) {
     const match = endless(['a', 'b', 'c', 'd'], { map: kind });
     const far = HALF - 1;
-    hold(match, 600, [[far, far], [-far, far], [far, -far], [-far, -far]]);
+    // A normal game's over after 6.
+    const long = kind === 'city' ? 600 : 420;
+    hold(match, long, [[far, far], [-far, far], [far, -far], [-far, -far]]);
     assert.equal(match.phase, 'play', kind);
-    assert.ok(match.playTime > 599);
+    assert.ok(match.playTime > long - 1);
     for (const p of match.players) {
       assert.ok(p.alive);
       assert.equal(p.hp, MAX_HP, `${p.id} on ${kind}`);
@@ -204,7 +206,8 @@ test('events use the whole map to pick their place', () => {
   /** How far out each one turned up, in many games, with someone in a far corner. */
   const spots = { ufos: [] as number[], sasquatch: [] as number[], zoo: [] as number[], mushrooms: [] as number[], pigeon: [] as number[] };
   const out = (p: { x: number; z: number }) => Math.hypot(p.x, p.z);
-  for (let seed = 0; seed < 40; seed++) {
+  // Until every one has been far enough out, in up to 40 games.
+  for (let seed = 0; seed < 40 && Object.values(spots).some((far) => Math.max(...far) <= 190); seed++) {
     const city = endless(['a'], { map: 'city', ufos: 1, zoo: true, pigeon: true }, 'none', seed);
     const forest = endless(['a'], { map: 'forest', sasquatch: true, mushrooms: true }, 'none', seed);
     for (const match of [city, forest]) hold(match, TEST_SOON + 0.1, [[HALF - 15, HALF - 15]]);

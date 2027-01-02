@@ -45,6 +45,18 @@ Three separate games, in three folders. Work on **Bonk Royale** (`games/bonk-roy
   models, copied from Bonk Royale. Don't copy changes from Bonk Royale to Z, or from Z to Bonk
   Royale, and neither imports code from the other.
 
+## Dogfight Club and Neon Aces
+
+Two games on one flight engine, `packages/dogfight`. Flying, online play, the camera, the controls and
+every rule and number are in the engine. Each game's folder (`games/dogfight-club`, `games/neon-aces`)
+has only its world, its looks, its sounds and its words.
+
+- **Only these two games may import `packages/dogfight`.** They never import each other. Every other
+  game imports only from `@lobster/game-sdk`.
+- **The engine knows nothing about either game.** Something only one game needs goes in that game.
+- **A change to the engine is tested in both games.** `pnpm test --changed` does that by itself; also
+  try it in both.
+
 ## Versions
 
 The platform (the site and server, everything in `apps/` and `packages/`) has one version, in
@@ -68,6 +80,10 @@ you change the harness workflows.
 - **Kinds of work:** `ticket:bug`, `ticket:new-game` (titled `Game: <name>`),
   `ticket:feature` and `ticket:harness` (changes to the harness itself). Issues hold games not
   yet built; `DESIGN.md` holds games that exist.
+- **Which game:** an issue that changes a game gets a `game:<folder>` label, such as
+  `game:bonk-royale-z` (one for each game it changes). The harness builds issues at once only
+  when their games differ, and builds one without the label alone. For a game's stages, mark each one
+  as blocked by the one before. See "The pool" in `docs/HARNESS.md`.
 - **Building a game:** carry the issue's idea into the new game's `DESIGN.md`.
 - **Pull requests:** one per issue, ending with `Closes #<number>`. Bump versions as in
   "Versions" above, and say in the pull request which versions changed.

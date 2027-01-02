@@ -39,6 +39,7 @@ function fight(ids: string[], mode?: AmmoMode, kind: MapKind = 'city') {
   arena.boxes = [];
   arena.trees = [];
   arena.hills = [];
+  arena.valleys = [];
   arena.pickups = [];
   arena.loot = [];
   arena.pads = [];

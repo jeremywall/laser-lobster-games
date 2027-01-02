@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, MAP_KINDS } from '../src/arena.ts';
 import { alienDrop } from '../src/invasion.ts';
 import { pigeonLoot } from '../src/pigeon.ts';
 import { CHEST_WEAPONS, chestWeapon } from '../src/pirates.ts';
@@ -15,11 +14,7 @@ function seeded(seed: number) {
 
 test('the flamethrower is archived: nothing hands it out, but it is still a weapon', () => {
   assert.ok(WEAPONS.includes('flame'));
-  for (const kind of MAP_KINDS) {
-    for (let seed = 1; seed <= 20; seed++) {
-      for (const p of buildArena(kind, seed).pickups) assert.notEqual(p.kind, 'flame', `${kind} seed ${seed}`);
-    }
-  }
+  // test/layout.test.ts checks that none lie about on any map.
   const random = seeded(3);
   for (let i = 0; i < 500; i++) {
     assert.ok(!pigeonLoot(random).includes('flame'));

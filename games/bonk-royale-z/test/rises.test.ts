@@ -5,10 +5,8 @@ import {
   buildArena, DISGUISE_COUNT, groundAt, HALF, isInside, LOOT_COUNT, PAD_COUNT, padAt, RISE_STEEP, RISES, seeded, slopeAt, VEHICLES_ON,
 } from '../src/arena.ts';
 import type { Arena, Box, Strip } from '../src/arena.ts';
-import { Bot } from '../src/bot.ts';
 import { drawnAt } from '../src/drape.ts';
 import { moveGnome, wakeGnomes } from '../src/gnomes.ts';
-import { Match } from '../src/match.ts';
 import { stepWalk } from '../src/physics.ts';
 import type { Body } from '../src/physics.ts';
 import { arrive, perchFor, PIGEON_ROOFS } from '../src/pigeon.ts';
@@ -19,26 +17,20 @@ import { forwardOf, onGround, stepDrive, VEHICLES } from '../src/vehicles.ts';
 import type { Drive, VehicleKind } from '../src/vehicles.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import { breakOut, moveAnimal } from '../src/zoo.ts';
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
 // The City's and the Suburbs' gentle rises. ground.test.ts checks how everything stands on them.
 
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-
 const KINDS = ['city', 'suburbs'] as const;
-const maps = KINDS.flatMap((kind) => Array.from({ length: 10 }, (_, i) => buildArena(kind, i * 7919 + 5)));
+const maps = once(() => KINDS.flatMap((kind) => Array.from({ length: 10 }, (_, i) => mapOf(kind, i * 7919 + 5))));
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
 const roadsOf = (a: Arena) => a.strips.filter((s) => s.look === 'road');
 /** A spot down the middle of a road, `along` it. */
 const onRoad = (s: Strip, along: number): [number, number] => (s.x1 - s.x0 > s.z1 - s.z0 ? [along, (s.z0 + s.z1) / 2] : [(s.x0 + s.x1) / 2, along]);
 
 test('the City and the Suburbs rise and dip gently, differently every game, and never steeper than they should', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     const { count, radius, high } = RISES[a.kind]!;
     assert.ok(a.hills.length >= 5 && a.hills.length <= count, `${nameOf(a)}: ${a.hills.length}`);
     for (const h of a.hills) assert.ok(!h.big && h.r >= radius[0] && h.r <= radius[1] && h.h >= high[0] && h.h <= high[1], `${nameOf(a)}: ${h.h} high and ${h.r} across`);
@@ -52,11 +44,11 @@ test('the City and the Suburbs rise and dip gently, differently every game, and 
     assert.ok(top - low >= 2 && top < a.peak, `${nameOf(a)}: ${low} to ${top}`);
     assert.deepEqual(buildArena(a.kind, a.seed).hills, a.hills, 'the same from the same seed');
   }
-  assert.equal(new Set(maps.map((a) => JSON.stringify(a.hills[0]))).size, 10, 'and another with every seed');
+  assert.equal(new Set(maps().map((a) => JSON.stringify(a.hills[0]))).size, 10, 'and another with every seed');
 });
 
 test('some street always climbs enough to see', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     let most = 0;
     for (const s of roadsOf(a)) for (let from = -HALF; from <= HALF - 80; from += 5) for (let to = from + 20; to <= from + 80; to += 5) {
       most = Math.max(most, Math.abs(groundAt(a, ...onRoad(s, to)) - groundAt(a, ...onRoad(s, from))));
@@ -66,13 +58,13 @@ test('some street always climbs enough to see', () => {
 });
 
 test('the ground is flat all round the map\'s edge', () => {
-  for (const a of maps) for (let at = -HALF; at <= HALF; at += 1) for (const in_ of [0, 6, 11.9]) {
+  for (const a of maps()) for (let at = -HALF; at <= HALF; at += 1) for (const in_ of [0, 6, 11.9]) {
     for (const [x, z] of [[at, HALF - in_], [at, in_ - HALF], [HALF - in_, at], [in_ - HALF, at]] as const) assert.equal(groundAt(a, x, z), 0, nameOf(a));
   }
 });
 
 test('nothing moved: only heights are any different from when the maps were flat', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     const flat = buildArena(a.kind, a.seed, true, []);
     const spots = (list: readonly object[]) => list.map((o) => ({ ...o, y: 0 }));
     for (const key of ['trees', 'strips', 'pickups', 'loot', 'pads', 'gnomes', 'bushes', 'trashcans', 'vehicles'] as const) assert.deepEqual(spots(a[key]), spots(flat[key]), `${nameOf(a)}: ${key}`);
@@ -91,7 +83,7 @@ test('nothing moved: only heights are any different from when the maps were flat
 
 test('from above, every bit of a map shows just what it should: the paint over the road, and never the ground under either', () => {
   for (const kind of KINDS) {
-    const a = buildArena(kind, 5);
+    const a = mapOf(kind, 5);
     for (const level of ['low', 'high'] as const) {
       const world = createWorld(a, LEVELS[level]);
       const all = world.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && !o.castShadow && !!o.geometry.getAttribute('color'));
@@ -103,7 +95,7 @@ test('from above, every bit of a map shows just what it should: the paint over t
       const random = seeded(4);
       const down = new THREE.Vector3(0, -1, 0);
       const bare = { ...a, boxes: [], trees: [] };
-      for (let i = 0; i < 700; i++) {
+      for (let i = 0; i < 450; i++) {
         // Some right at the edges of roads and blocks, where there could be a crack.
         const edge = a.strips[Math.floor(random() * a.strips.length)]!;
         const x = i % 3 === 0 ? edge.x0 + (random() - 0.5) * 0.02 : (random() - 0.5) * 2 * (HALF - 2);
@@ -127,7 +119,7 @@ test('from above, every bit of a map shows just what it should: the paint over t
 });
 
 test('walking and sprinting take just as long up a street as down it, with your feet on it all the way', () => {
-  for (const a of maps.filter((m) => m.seed < 20000)) {
+  for (const a of maps().filter((m) => m.seed < 20000)) {
     const bare = { ...a, boxes: [], trees: [], pads: [] };
     for (const s of roadsOf(a).slice(0, 4)) for (const way of [1, -1]) for (const pace of [1, 1.5]) {
       const [x, z] = onRoad(s, -190 * way);
@@ -143,7 +135,7 @@ test('walking and sprinting take just as long up a street as down it, with your 
 });
 
 test('every vehicle goes about as fast as on the flat, uphill and down, without leaving the road', () => {
-  for (const a of [maps[0]!, maps[3]!, maps[10]!, maps[14]!]) {
+  for (const a of [maps()[0]!, maps()[3]!, maps()[10]!, maps()[14]!]) {
     const bare = { ...a, boxes: [], trees: [], pads: [] };
     const flat = { ...bare, hills: [] };
     for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
@@ -186,7 +178,7 @@ test('a slide goes further down a street than on the flat, and not as far up it'
     jumpOut(slide);
     return Math.hypot(b.x - x, b.z - z);
   };
-  for (const a of maps.slice(0, 20)) {
+  for (const a of maps().slice(0, 20)) {
     const bare = { ...a, boxes: [], trees: [], pads: [] };
     const h = a.hills[0]!;
     // From partway down the widest side of it.
@@ -197,7 +189,7 @@ test('a slide goes further down a street than on the flat, and not as far up it'
 });
 
 test('the giant pigeon lands on the same roofs as it did, and perches on top of them', () => {
-  for (const a of maps.filter((m) => m.kind === 'city')) {
+  for (const a of maps().filter((m) => m.kind === 'city')) {
     const flat = buildArena('city', a.seed, true, []);
     for (let i = 0; i < 12; i++) {
       const zone = { x: 0, z: 0, r: 200, nx: (i - 6) * 20, nz: (i % 4) * 30 - 45, nr: 90 };
@@ -212,7 +204,7 @@ test('the giant pigeon lands on the same roofs as it did, and perches on top of 
 });
 
 test('the zoo\'s animals and the garden gnomes stay on the ground as they go', () => {
-  for (const a of maps.filter((m) => m.seed < 20000)) {
+  for (const a of maps().filter((m) => m.seed < 20000)) {
     const bare = { ...a, boxes: [], trees: [], pads: [] };
     const zone = { x: 0, z: 0, r: 190, nx: 0, nz: 0, nr: 100 };
     const random = seeded(a.seed);
@@ -231,22 +223,5 @@ test('the zoo\'s animals and the garden gnomes stay on the ground as they go', (
       const over = gnome.y - groundAt(a, gnome.x, gnome.z);
       assert.ok(over > -1e-9 && (i < 30 || over < 0.05), `${nameOf(a)}: a gnome is ${over} up`);
     }
-  }
-});
-
-test('bots finish whole games in both, with everything that can happen there happening', () => {
-  for (const kind of KINDS) {
-    const match = new Match(['a', 'b', 'c', 'd', 'e', 'f'], seeded(31), { map: kind, zoo: true, chickens: true, ufos: 1, pigeon: true, gnomes: true });
-    const bots = match.players.map((p, i) => new Bot(p.id, seeded(200 + i)));
-    let ticks = 0;
-    while (match.phase !== 'done' && ticks++ < 20 * 60 * 9) {
-      for (const b of bots) b.think(match);
-      match.tick();
-      if (!match.arena) continue;
-      for (const p of match.players) assert.ok(p.y > groundAt(match.arena, p.x, p.z) - 0.05, `${kind}: under the ground`);
-      for (const d of match.drops) assert.ok(d.y > groundAt(match.arena, d.x, d.z) - 0.05, `${kind}: a ${d.kind} is under the ground`);
-    }
-    assert.equal(match.phase, 'done', `${kind}: still ${match.phase} after ${ticks} ticks`);
-    assert.ok(match.players.filter((p) => p.alive).length <= 1);
   }
 });

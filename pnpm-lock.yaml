@@ -236,6 +236,9 @@ importers:
       '@lobster/dodgeball':
         specifier: workspace:*
         version: link:../../games/dodgeball
+      '@lobster/dogfight-club':
+        specifier: workspace:*
+        version: link:../../games/dogfight-club
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -266,6 +269,9 @@ importers:
       '@lobster/lawn-time-ago':
         specifier: workspace:*
         version: link:../../games/lawn-time-ago
+      '@lobster/neon-wreckers':
+        specifier: workspace:*
+        version: link:../../games/neon-wreckers
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
@@ -350,6 +356,9 @@ importers:
       '@lobster/dodgeball':
         specifier: workspace:*
         version: link:../../games/dodgeball
+      '@lobster/dogfight-club':
+        specifier: workspace:*
+        version: link:../../games/dogfight-club
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -380,6 +389,9 @@ importers:
       '@lobster/lawn-time-ago':
         specifier: workspace:*
         version: link:../../games/lawn-time-ago
+      '@lobster/neon-wreckers':
+        specifier: workspace:*
+        version: link:../../games/neon-wreckers
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
@@ -574,6 +586,22 @@ importers:
         specifier: 0.188.0
         version: 0.188.0
 
+  games/dogfight-club:
+    dependencies:
+      '@lobster/dogfight':
+        specifier: workspace:*
+        version: link:../../packages/dogfight
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
+
   games/grandmas-purse:
     dependencies:
       '@lobster/game-sdk':
@@ -651,6 +679,19 @@ importers:
         version: link:../../packages/game-sdk
 
   games/lawn-time-ago:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
+
+  games/neon-wreckers:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
@@ -779,6 +820,19 @@ importers:
         specifier: 0.188.0
         version: 0.188.0
 
+  packages/dogfight:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
+
   packages/game-sdk: {}
 
   packages/protocol:
@@ -790,11 +844,15 @@ importers:
         specifier: 0.4.6
         version: 0.4.6
 
+  tools/harness-log: {}
+
   tools/lag:
     devDependencies:
       ws:
         specifier: 8.23.4
         version: 8.23.4
+
+  tools/session-times: {}
 
   tools/test-runner: {}
 

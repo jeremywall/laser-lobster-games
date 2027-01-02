@@ -1,4 +1,4 @@
-import { floorAt, isFree, isInside, standAt, steepAt } from './arena.ts';
+import { groundAt, isFree, isInside, standAt, steepAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Rest } from './lean.ts';
 
@@ -102,7 +102,7 @@ export interface Shroom {
 }
 
 /** Ground steeper than this (rise over run) isn't a good place for a mushroom. */
-const RING_STEEP = 0.4;
+export const RING_STEEP = 0.4;
 
 interface Circle { x: number; z: number; r: number; nx: number; nz: number; nr: number }
 
@@ -155,7 +155,7 @@ export function sproutRing(arena: Arena, zone: Circle, people: readonly { x: num
     const x = best.x + dx;
     const z = best.z + dz;
     if (!isInside(arena, x, z, 3) || !isFree(arena, x, z, 1.2)) return;
-    shrooms.push({ id, kind, x, y: floorAt(arena, x, z, 0), z, backAt: 0 });
+    shrooms.push({ id, kind, x, y: groundAt(arena, x, z), z, backAt: 0 });
   });
   return shrooms;
 }

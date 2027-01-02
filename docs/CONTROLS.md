@@ -39,10 +39,12 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Boo Patrol](#boo-patrol)
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
+- [Dogfight Club](#dogfight-club)
 - [Grandma's Purse](#grandmas-purse)
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Lawn Time Ago](#lawn-time-ago)
+- [Neon Wreckers](#neon-wreckers)
 - [Paper Pilots](#paper-pilots)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
@@ -159,7 +161,7 @@ only the 🗣️ button in the top bar (see "Voice chat").
 | Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
 | Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
 | Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
-| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Map vote: vote | Enter or Space for the one picked, or 1–6 for that map | ✕ (A) | Tap or click a map card |
 | Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
 | Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
 | Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
@@ -379,10 +381,11 @@ aren't made here. T is taken here too, so push-to-talk is only the 🗣️ butto
 | Swap shoulders (3rd person) | X | — | — |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
 | Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, bottom left |
+| Switch to Auto quality (only while "Running slow? Try Auto quality" shows) | Y | Options (Menu on Xbox) | "Use Auto" button, at the top |
 | Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
 | Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
 | Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
-| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Map vote: vote | Enter or Space for the one picked, or 1–6 for that map | ✕ (A) | Tap or click a map card |
 | Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
 | Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
 | Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
@@ -442,6 +445,28 @@ the bottom says what Grab or Use will do there.
 | Move | Arrows or WASD | Left stick or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
 | Pick up / put down | Space or J | ✕ (A) or R1 (RB) | Grab button |
 | Use: chop, wash, spray (hold) | Enter or K (hold) | □ (X) or R2 (RT) (hold) | Use button (hold) |
+
+## Dogfight Club
+
+Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`, and the game's own `src/speakers.ts` for the music. You're always flying
+forward. Your plane banks by itself as you turn, and levels out when you let go. A roll or a loop happens once for each
+press, however long you hold it. Up climbs, and a setting turns that round: it's remembered on the device. On a touch
+screen the buttons show once you touch it, and hide if you press a key or use a controller. The guns shoot for as long as you
+hold them, until they're too hot, and a shot bends a little toward a plane you're nearly aiming at, a bit more on touch. A rubber duck
+launches once for each press, and only when you're locked on: keep a plane in front of you for a second first. The Duck button shows how many you
+have, and turns yellow when you're locked on. The music setting is remembered on the device too.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Fly | WASD or arrow keys | Left stick | Thumb joystick (appears where you touch, on the left) |
+| Shoot (hold) | Space | R2 (RT) | Shoot button |
+| Launch a duck, once you’re locked on | F or Enter | R1 (RB) | Duck button |
+| Boost (hold) | Shift | ✕ (A) | Boost button |
+| Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
+| Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |
+| Loop | R | △ (Y) | Loop button |
+| Turn up and down round | I | Share (View) | “Up climbs” button, top left (tap or click it) |
+| Music: normal, low or off | N | Click the right stick (R3) | “Music” button, top left (tap or click it) |
 
 ## Grandma's Purse
 
@@ -506,6 +531,25 @@ the history book (tap or click it), which also turns by itself.
 | Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
 | Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
 | Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
+
+## Neon Wreckers
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the car drives itself; the
+buttons show once you touch the screen and hide if you press a key or use a controller. The weapon button always shows what
+you're holding, and how many uses are left. There's nothing extra to aim: the laser fires straight ahead, missiles and the magnet
+go for the car nearest to straight ahead (it has a green diamond on it), mines and hairspray drop behind you, and the boombox goes
+off all round you. Repair kits and turbo refills work as you drive over them.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Steer | A and D, or ← and → | Left stick, or d-pad ← and → (full lock) | ◀ and ▶ buttons |
+| Gas | W or ↑ | R2 (RT), by how far it’s squeezed, or ✕ (A) | Automatic on touch |
+| Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed, or ○ (B) | Brake button |
+| Turbo (hold) | Shift | R1 (RB) | Turbo button |
+| Drift (hold while steering) | Space | □ (X) | Drift button |
+| Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button, which shows what you have |
+| Music: normal, low or off | N | Click the right stick (R3) | "Music" button, top left |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
 
 ## Paper Pilots
 

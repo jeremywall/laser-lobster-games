@@ -37,7 +37,8 @@ finished test's line says how far along the whole run is:
 - **One package:** run `pnpm test` in its folder, or `pnpm test --filter @lobster/bonk-golf` from
   the root. `--filter` works as it does in `pnpm -r` and can be repeated.
 - **What you changed:** `pnpm test --changed` tests the packages changed since `origin/main`,
-  committed or not, and the ones that use them. A change to the root setup tests everything.
+  committed or not, and the ones that use them. A change to the root setup tests everything, except a new site version
+  or a game added to the lockfile.
 - **The count is of tests, not time.** Bonk Royale's take far longer than most.
 - **If the count is off,** the run says so at the end, with the files it was wrong about, and
   doesn't fail for it. The counter loads each test file with a stand-in for `node:test` that counts
@@ -93,8 +94,11 @@ into the site or the server.
 | `apps/server` | The lobby server: lobbies, codes, players, and running games |
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
+| `packages/dogfight` | The flight engine that Dogfight Club and Neon Aces share. Its [README](packages/dogfight/README.md) says how it works |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `tools/test-runner` | What `pnpm test` runs |
+| `tools/harness-log` | Logs each harness build for [the dashboard](docs/HARNESS.md#the-dashboard) |
+| `tools/session-times` | Says where a harness build's time went |
 | `tools/lag` | What `pnpm lag` runs: a pretend bad connection |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
 | `docs/HARNESS-SEQUENCE.md` | The same as a sequence diagram, from label to beta to prod |
@@ -291,7 +295,10 @@ checks the picks against the manifest, like test options, and the game reads eve
 **Who the host is.** `ctx.hostId` is the player who started the round. They aren't always first in
 `ctx.players`: the host changes when the old one leaves or loses their connection for a while.
 
-Games import only from `@lobster/game-sdk`, never from the lobby or each other.
+Games import only from `@lobster/game-sdk`, never from the lobby or each other. There's one exception:
+Dogfight Club and Neon Aces also import the flight engine they share, `@lobster/dogfight`
+(`packages/dogfight`). No other game may, and those two never import each other.
+`apps/web/test/sharing.test.ts` checks it.
 
 ## Keeping it safe for kids
 

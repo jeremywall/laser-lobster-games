@@ -3,6 +3,8 @@ import { seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { canCrack, LOOKS, layCracks, layRubble, unpackHits } from './cracks.ts';
 import type { Laid } from './cracks.ts';
+import { litMaterial } from './lighting.ts';
+import { NEON } from './neonlook.ts';
 import type { Level } from './quality.ts';
 import type { Vec } from './scorch.ts';
 import type { State } from './shared.ts';
@@ -280,6 +282,8 @@ const RUBBLE: Record<string, readonly (number | null)[]> = {
   building: [null, null, 0x8a5240, 0x9d978b, 0x77736b], house: [null, null, 0x7a5c42, 0xa9a396, 0x5a5f66], cabin: [0x6e4a2e, 0x8a6a4e, 0xb98a58, 0x98938a], hut: [0xc79a55, 0xd2a676, 0xe0c27a, 0x8a6a48],
 };
 
+const NEON_RUBBLE: readonly (number | null)[] = [null, null, 0x8a5240, 0x6a5c92, 0x4b3f70];
+
 export interface Crackwork {
   /** Brings the damaged buildings up to date with a state. Only the ones that have changed since last time are laid again. */
   show(state: Pick<State, 'cracked'>, arena: Arena, world: Ground): void;
@@ -323,8 +327,10 @@ function lump(): THREE.BufferGeometry {
 
 export function createCrackwork(scene: THREE.Object3D, first: Level): Crackwork {
   let level = first;
-  const material = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.95 });
-  material.onBeforeCompile = (shader) => {
+  const material = litMaterial({ transparent: true, depthWrite: false, roughness: 0.95 });
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     shader.vertexShader = `attribute float nearer;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       {
         // In the same place on the screen, but a bit nearer as far as what hides what goes.
@@ -345,7 +351,7 @@ export function createCrackwork(scene: THREE.Object3D, first: Level): Crackwork 
     material.map.anisotropy = 4;
   }
   paint();
-  const stones = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+  const stones = litMaterial({ roughness: 0.95, flatShading: true });
 
   const fades = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS_MOST), 1).setUsage(THREE.DynamicDrawUsage);
   const sheet = new THREE.PlaneGeometry(1, 1);
@@ -458,8 +464,9 @@ export function createCrackwork(scene: THREE.Object3D, first: Level): Crackwork 
 
     if (now.laid.wear !== 'bad' || was?.laid.wear === 'bad') return;
     const box = builtOf(arena).boxes[index]!;
-    const colors = RUBBLE[box.look]!;
-    const own = (box.look === 'house' ? HOUSE : BUILDING)[box.tint % (box.look === 'house' ? HOUSE : BUILDING).length]!;
+    const isNeon = arena.kind === 'neon';
+    const colors = isNeon ? NEON_RUBBLE : RUBBLE[box.look]!;
+    const own = isNeon ? NEON.stone : (box.look === 'house' ? HOUSE : BUILDING)[box.tint % (box.look === 'house' ? HOUSE : BUILDING).length]!;
     const first = pieces;
     for (const chunk of layRubble(arena, index, spots, RUBBLE_AT[level], lies)) {
       place.position.set(...chunk.at);

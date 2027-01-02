@@ -11,10 +11,11 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
   hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
   creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
-- **Only the looks change, apart from the land and what rockets do to it.** The rules, weapons, bots, controls and sounds stay as they
+- **Only the looks change, apart from the land, what rockets do to it, and how lag is hidden on a bumpy connection.** The rules, weapons, bots, controls and sounds stay as they
   were copied, and what you see is still what you hit. The **big hills** on the Island and in the
   Forest (issue #539, version 1.7.0) are a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
-  "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
+  "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises".
+  The Forest has deep **valleys** too (issue #588, version 1.19.0); see "Valleys". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
 - **The trees are fractal** (issue #541, version 1.9.0): grown by rules that repeat themselves, down to the twigs and leaves. See "Fractal trees". That's only a look too.
 - **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0), then every other
   way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
@@ -22,7 +23,11 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Rockets mark the map** (issue #569, version 1.14.0): burnt marks that stay until the match is over, and flying bits. See "Scorch marks". They're only a look too.
 - **Rockets destroy trees and smaller things** (issue #570, version 1.15.0), which does change the game: cover can go. See "What rockets destroy".
 - **Rockets damage buildings** (issue #571, version 1.17.0): cracks, broken windows, rubble and smoke, but they never fall. See "Damaged buildings". That's only a look.
-- **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
+- **Smoother players on a bumpy connection** (issue #585, version 1.18.0): the one change brought over from Bonk Royale since (its 1.56.0, issue #559). How far in the past everyone else is drawn stretches when updates
+  come late. See "Everything else" under "How it's built". On a steady connection it plays as it did.
+- **A fifth map, Neon** (issue #595, version 1.21.0), which Bonk Royale Z has to itself: 1980s synthwave. See "Neon".
+- **Maps are built two to three times as fast** (issue #607, version 1.22.0), and are exactly the same. See "Building a map quickly" under "How it's built".
+- **It's a snapshot.** Other than that, later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
 - **Beta only:** the manifest sets `testOnly: true`, so the game browser hides it and the server
@@ -149,10 +154,10 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 
 ## The vote
 
-- **Choices:** City, Island, Suburbs, Forest, or Random.
-- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
+- **Choices:** City, Island, Suburbs, Forest, Neon, or Random.
+- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the five.
   Nobody voting picks at random too.
-- **Voting:** click or tap a map, or press 1–5. The arrows or Q and E move along the maps, and
+- **Voting:** click or tap a map, or press 1–6 (6 is Random). On a phone held upright the six cards are two rows of three, and on its side one row. The arrows or Q and E move along the maps, and
   Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
 - **Bots** vote at random 1–4 seconds in.
 
@@ -175,11 +180,12 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   show, and nothing bumps into them, until the gnome uprising. About half the houses (`BUSH_SHARE`) have a
   bush or two against the wall, front or back, also just for show.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out, all over rolling hills (see "Hills"). There are 130 bushes
+  middle and four smaller ones further out, all over rolling hills (see "Hills") with 2 or 3 deep valleys between them (see "Valleys"). There are 130 bushes
   (`BUSH_COUNT`) too, just for show.
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
+- **Neon:** a dusk that never ends, with folded mountains, a canyon, a small town along one wide road, and an open grid with cover all over it. See "Neon".
 - **Hills:** the Island and the Forest have hills, and the City and the Suburbs have low rises instead (see "Rises"). Each map
   gets its own from its seed, like everything else, and everything else stands on them (`Hill` and `groundAt` in
   `arena.ts`). The Island has 9 and the Forest 16 (`HILLS`), of which 3 and 5 are big ones (see "Big hills"). The rest are
@@ -193,13 +199,13 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
-- **One rule for everything on the ground** (`ground.ts`), on all four maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
+- **One rule for everything on the ground** (`ground.ts`), on all five maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
   through it, so a new map, or hills on a map that had none, need nothing more. It's also tested with made-up hills in the City and the Suburbs, much steeper than their rises.
 
   | How it stands | What does |
   | --- | --- |
-  | **Leans** with the slope, its whole foot on the ground | crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
-  | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, and fountains, as their water's level |
+  | **Leans** with the slope, its whole foot on the ground | Neon's cubes and low walls, crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
+  | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, Neon's pyramids, and fountains, as their water's level |
   | Goes **along** the ground, with its posts upright | fences, hedges, and the low wall round a square map |
   | Lies **draped** over the ground as it's drawn | roads and the paint on them, sidewalks, lawns, clearings, target circles, the burnt marks rockets leave, and the fireflies' glow |
   | Stands **upright**, its foot down to the lowest ground round it | trees, palms, grass, and eggs |
@@ -239,7 +245,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
   pickups, bounce pads and gnomes. See "Loot boxes" below.
 - **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
-  shopping cart, and 3 regular cars in the City and Suburbs. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
+  shopping cart, and 3 regular cars in the City and Suburbs. Neon has 3 too. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
   them moved nothing. Cars stand on the roads. Each is in the open on flat enough ground, facing at least 14 units of clear way (`VEHICLE_AHEAD`), 45 from the
   next one (`VEHICLE_SPREAD`, less if the map's crowded), and clear of pickups, pads, loot boxes, gnomes, bushes and trash cans. The parked cars are still only cover. See "Vehicles" below.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
@@ -295,6 +301,44 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
 - **Things that fly or flood:** the pigeon ride (70 up), UFOs (45) and the zone's wall clear every top. Cannonballs and the kraken's tentacles come down
   steeper than any hill, so they go over them. With the tsunami, about 15 to 21% of the Island, beach and all, is
   high enough to stay dry (9 to 16% before), so there's usually a hill to run for but most of the island still gets washed.
+
+### Valleys
+
+Somewhere low to match the big hills, in the Forest (Neon's canyon is dug the same way; see "Neon"): cover to fight from and through, below the flat ground. `stills/valleys.jpg` shows one before and after.
+
+- **How many and how big:** every Forest has 2 or 3, different every game. The main one is 11.5–13.5 deep and about 128–172 long from rim to rim along its middle, and the others
+  7.5–9.5 deep and 94–134 long. They're mostly 65–90 across, and winding, with a floor 11–22 wide to drive along (`VALLEYS` in `valleys.ts`). About two in five have a third one (`THIRD_CHANCE`, when there's room), which is as small as
+  they get. Hills and valleys share the room there is, so the ordinary hills are in other places than before 1.19.0, and there are as many of them.
+- **Shapes:** the sides are at most about 32 degrees, less than the steepest of a big hill. There's an easy way out, about 19 degrees (`EASY_WAY`), at both ends and up a winding gully on each side. Most have a shelf or
+  two partway up (`SHELF_DOWN`, `SHELF_WIDE`), nearly level and 6–8 wide, and bites out of the rim that make it uneven (`BITES`).
+- **Where:** clear of the clearing in the middle (`VALLEY_CLEARING`), the last 12 of the map, the big hills and each other. One can run right along a big hill's foot, which makes the hill look taller, but never cuts into it.
+  Only the foot of an ordinary hill is ever in one's way (`VALLEY_APART`), and it's cut into.
+- **Nobody gets stuck:** people, bots and every vehicle can walk or drive straight up any side, as on a big hill.
+- **Cover both ways:** from the floor you can't see over the rim, and from the rim you look down in. Each floor gets 3–5 rocks, 2 or 3 logs and 6–10 trees of its own (`VALLEY_ROCKS`, `VALLEY_LOGS`, `VALLEY_TREES`), on top of whatever
+  else ends up there, and two pickups worth going down for (`VALLEY_PICKUPS`): a sniper rifle, a rocket launcher or a shotgun, and armor or a shield. They count toward what the map has, so there's as much of everything as before.
+- **Looks:** bare earth on the sides, a little less steep than on a hill, and mossier, darker ground on the floor (`HILL_LOOK` in `world.ts`). The big hills' rough ground carries on into them at Medium and High. On the minimap they're darker the
+  deeper they are. The zone's wall goes down into them, and so does a UFO's beam.
+
+### Neon
+
+1980s synthwave, and only in Bonk Royale Z (issue #595, 1.21.0). Everything on it is made up: no real brands, songs, films or cars. `stills/neon.jpg` shows the strip, the open grid, the mountains, the sun and the little map, at Low and High.
+
+- **Where things go** is in `neon.ts`, from the seed like the other maps, with the road along x on about half of them and along z on the rest. The town and the road are on flat ground, and the land keeps off them, the last 12 units of the map, and itself.
+- **Mountains** (`mountains.ts`): folded out of flat triangles like paper, with a glowing line along every crease. One 23–25 high (`TALLEST`) stands right over the town, on one side or the other, with up to 3 more 16–19.5 high (`TALL`, at least 2) and up to 6 low
+  ones, 6.5–11.5 (`LOW`). Their ways down take turns, a ridge and then a gully, 6 to 10 of them, and one ridge runs out further than the rest: that's the gentle way up, at most about 0.45 steep. The steepest face of a tall one is 0.66 (`TALL_STEEP`), the same as the other maps' big hills.
+- **The canyon** is 9–12 deep and winds 118–158 from rim to rim. It's planned and dug by the Forest's valley code (`canyon` in `VALLEYS`), then folded into flat faces about 7 across (`foldDug`). Both ends are an easy way out, and there's a gully up each side. Its floor
+  has rocks, cubes and palms of its own, and the same two pickups worth going down for as a Forest valley.
+- **The strip:** one road 14 wide right across the map, and three side streets through the town about 62 apart. Dark blocky buildings stand in line along the main road, 10 from its middle, with alleys 3–4.5 wide between them, a wider alley behind, and a second row at the back: 24 to 40 in all, 7.5–16 high.
+  About two in five are low (5.2, `LOW_ROOF`), and the ones on the main road have three blocks like stairs behind them, each a jump up, to their roofs. Cars are parked along the road and the streets.
+- **The signs** (`SIGNS` in `neonlook.ts`) are 12 silly shops: Pixel Pinchers (an arcade), Roller Lobster (a roller rink), The Wobbly Waffle (a diner), Be Kind, Unwind (a video store), and so on. Every building on the main road has one.
+- **The open grid:** cubes, pyramids, low walls, rocks, crates, palms and a few cars. After they're scattered, anywhere flat that's still over 10 from all of it gets something (`LONELY`), so on flat ground cover is within 11 nineteen times in twenty and never over 18 off. Steep
+  mountainsides are bare, as on other maps' big hills. Cubes, pyramids and walls never break. Crates and palms do, as anywhere. A pyramid is a pitched roof on a low foot, so you can hop onto it and walk up.
+- **Everything else** is as on the other maps: 210 pickups, ammo boxes, 12 loot boxes, 10 pads, 16 vehicles (3 cars), and disguises (a crate and a palm, in this map's colors). Footsteps and other sounds are the City's, and there's no music.
+- **Events:** UFOs, the chicken rain, the disco storm and low gravity. None of the other maps' own.
+- **Reading it in the dark:** people have a light rim (`NEON.rim`). The ground's grid fades out round pads, loot boxes and pickups, so they stand out. Big scenery keeps to magenta, orange, cyan and blue, and nothing on it is the zone wall's violet or the red of hit arcs. Signs swell and dim by 13% every
+  5.5 seconds (`SIGN_PULSE`), and nothing else on the map flashes or pulses at all.
+- **Rockets:** marks are pale ash, as soot wouldn't show (`ASH` in `scorches.ts`). A damaged building's glowing edges go out round where it was hit, in pieces 1.3 long, and a sign that's hit goes dark, in the road's reflection too. Bits of crates and palms are this map's colors.
+- **The little map** shows the road, the sidewalks, purple buildings, and the mountains and the canyon with their creases.
 
 ## Rules
 
@@ -1557,7 +1601,7 @@ game as the sasquatch and any of the any-map surprises.
   night **for the rest of the game**, the end screen too. It never comes back to day.
 - **Heads-up:** as dusk starts, everyone hears a soft owl's "hoo, hoo-hoooo" over a chorus of
   crickets, and sees "🌙 Night is falling…".
-- **Looks** (`night.ts`, and `night` in `world.ts`): dark blue and cosy, never black.
+- **Looks** (`night.ts`, and `night` in `world.ts`): dark blue and cozy, never black.
   - **The sky:** over the first third of dusk an orange-pink sunset sky fades in over the day's
     (`sunsetAt`), then a deep blue night sky over that (`NIGHT` in `world.ts`), with 500 stars and
     a soft pale moon. The plain sky's sun sets. The clouds go pink, then dim to dark gray-blue.
@@ -1573,10 +1617,8 @@ game as the sasquatch and any of the any-map surprises.
     yellow-green glow lies on the ground, over every fold of it, out to 70 units from you
     (`POOL_RANGE`). None of it is a real light. **At Low** the glow on the ground is left out;
     the fireflies and the night stay.
-  - **People** get a faint glow round them, a soft sprite in a pale tint of their color:
-    brightest close up and down to a quarter of that 80 units away (`personGlow`). Trees and
-    walls still hide it, so you can sneak about, but nobody is invisible. Name tags are drawn the
-    same as by day, so they stay readable.
+  - **People** have no light of their own: they're dark shapes lit by the moon, like everything
+    else, so you can sneak about. Name tags are drawn the same as by day, so they stay readable.
   - **Muzzle flashes** are 1.8 times as big at night, and (with `fireLights`, High) their real
     light is twice as bright, reaches half as far again and lasts a little longer, so shooting
     gives you away. Your own shot's light in front of you is brighter too.
@@ -1736,6 +1778,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   - ✕ jumps. □ reloads, or, held next to a loot box or a vehicle, opens it or gets you in. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
   - Share (Create on newer pads, View or Back on Xbox) steps the Quality setting on: Auto, Low,
     Medium, High (see "Quality levels"), with a note saying which.
+  - Options (Menu on Xbox) switches to Auto quality, only while "Running slow? Try Auto quality" shows (see "Quality"). Otherwise it does nothing.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - D-pad ↓ turns you into the disguise you carry, unless the dance wheel is open.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
@@ -1860,6 +1903,17 @@ through Auto, Low, Medium and High, by mouse, touch, or Share on a controller. A
 default, and on Auto the button says where it stands, such as "Quality: Auto (High)". The
 device remembers the choice in `localStorage` (`bonk-royale-z-quality`). What each level draws is
 in "Quality levels".
+
+**"Running slow? Try Auto quality"** comes up when Medium or High was picked by hand and the game is slow, with a
+"Use Auto" button that switches to Auto (see "Picking the level" for when). It's only a suggestion: left alone, it goes away
+after 8 s and nothing changes. `stills/slow.jpg` shows it on a computer and on a phone both ways up.
+
+- **Taking it:** click or tap the button, or press Y on the keyboard (a locked mouse can't click) or Options on a controller
+  (Menu on Xbox). The button says which key it is for what you're using. Y and Options do nothing at any other time.
+- **Where it is:** the top-left corner, over the list of who got whom, which moves down for it. On a phone on its side it's
+  beside the count of who's left, or on a small one (up to 700 wide) between that and the little map. On a phone held upright
+  it's a strip across the top, and the count, the list and the map move down for it. It's never near the crosshair,
+  the health bars or the Fire, Jump, Swap and Use buttons, and a drag can start on any of it but the button.
 
 ### Teams
 
@@ -2302,9 +2356,23 @@ which is dropped last, to the top, which is dropped first:
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
 
 - **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
-  grass tufts, no clouds, no finishing pass, and Bonk Royale's own simple models in flat colors.
+  grass tufts, no clouds, no finishing pass, Bonk Royale's own simple models in flat colors, and simpler lighting (see "Low's lighting").
 - **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds, the lighter models and materials, and the big hills' rough ground, less of it and closer in.
 - **High:** all of the table. The edge smoothing is done by the finishing pass.
+
+### Low's lighting
+
+Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level". `stills/low.jpg` shows all four maps and a night at Low, before and after.
+
+- **What it is** (`lighting.ts`): without the `materials` step, everything that takes light is lit as three.js's `MeshLambertMaterial` is. That's how much sun and sky falls on each pixel, and little else, in
+  place of the realistic lighting of a `MeshStandardMaterial`. It goes with `materials`, so the rungs between Low and Medium have it too. Medium and High are as they were.
+- **How it changes over:** they're the same materials either way, made with `litMaterial`, which has to be used in place of `new THREE.MeshStandardMaterial` (a test checks). Each one puts itself right just before it's drawn, so what's
+  hidden, kept for later or not made yet is never wrong. three.js keeps both shaders, so only the first change to a level builds any, as before. The steps in both shaders have the same names, so other changes to them (`face`, `sway`, `fades`) go on either.
+  Anything that sets `onBeforeCompile` has to call the one that was there first.
+- **Matching the look:** everything has a slight pale sheen (`PALE`), as it had with the realistic lighting. Things that are smooth or metal, such as the sea, car windows and gun barrels (`SHINY`), still have the sun's glint and some sky in them, worked out more roughly.
+  In the pictures each map is within 2% as bright as it was, and the night within 5%.
+- **Bumps** on the surfaces are painted into their pictures when the map's built (`relief` in `textures.ts`), as if the sun was always from the same side. Before, the graphics chip worked them out again for every pixel, which took three more looks at the picture.
+  The windows' shine in those pictures is gone. Bumps are a bit softer on tree tops and house walls than they were.
 
 ### What High adds, from Bonk Royale HD
 
@@ -2371,6 +2439,13 @@ which is dropped last, to the top, which is dropped first:
 - **Picked by hand:** Low, Medium or High starts there and stays there, whatever the device,
   with no stepping down. Picking one mid-round switches straight away. Picking Auto starts again
   from where the device starts and forgets where it settled.
+- **Suggesting Auto** (`tip.ts`, issue #593): on Medium or High picked by hand, slow frames are counted just as on Auto, from
+  6 s after the map is built and not on the pigeon ride (`canJudge`). When the count reaches 3 s, "Running slow? Try Auto quality"
+  shows for 8 s (`TIP_LASTS`), at most once in a round, and only during the fight, not over the awards. Its button is the same as picking
+  Auto by hand. It never shows on Low or Auto.
+  - **Ignored twice:** when the 8 s run out it counts as ignored, saved in `localStorage` (`bonk-royale-z-tip-ignored`).
+    After two in a row (`TIP_IGNORES`) it isn't shown again until Quality is changed, which sets the count back to 0. Rounds where it
+    never came up don't count either way, and neither does one that ended before the 8 s were up.
 - **What can't change mid-round:** the screen's own edge smoothing is chosen when the game
   starts (on unless the round starts at Low), and anything the map was built without (bigger
   textures, the map's high-poly things, grass tufts or thick grass, wind, the sea's extras) waits for the next map. Shadows,
@@ -2391,6 +2466,10 @@ which is dropped last, to the top, which is dropped first:
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
 | `quality.ts` | `CALM_MAPS` | 3 calm rounds before Auto tries a step up |
+| `tip.ts` | `TIP_LASTS` / `TIP_IGNORES` | 8 s / ignored 2 times in a row, and it stops |
+| `lighting.ts` | `PALE` | at Low, the share of the sky's light and the sun's that everything reflects without coloring it: 0.045 / 0.02 |
+| `lighting.ts` | `SHINY` | at Low, smoother than 0.5 or more of a metal than 0.2 and it still shines a bit |
+| `textures.ts` | `SKY` / `SUN` / `DIM` | the light the surfaces' bumps are painted by at Low: the sky is 0.17 as bright as the sun / where the sun is over the ground and on walls / 0.96 as bright overall |
 | `finish.ts` | `EDGE_SAMPLES` | 4 |
 | `finish.ts` | `BLOOM_THRESHOLD` / `BLOOM_STRENGTH` / `BLOOM_RADIUS` | 2.2 / 0.55 / 0.45 |
 | `finish.ts` | `VIGNETTE` | 0.28 |
@@ -2493,6 +2572,13 @@ which is dropped last, to the top, which is dropped first:
 | `hills.ts` | `BIG_TALLEST` / `BIG_HEIGHT` / `BIG_STEEP` | the tallest 22.5–25, the others 16–18.5 before gullies are cut / at most 0.67 rise over run (34 degrees) |
 | `hills.ts` | `RIDGES` / `EASY_STEEP` / `RIDGE_STEEP` / `SHOULDER_CHANCE` | 3–5 / 0.37–0.41 / 0.4–0.48 / 0.65 |
 | `hills.ts` | `GULLIES` / `GULLY_DEEP` / `GULLY_STEEP` / `GULLY_SIDES` | up to 3 / 2.2–3.4 / floor at most 0.58 steep / sides at least 0.32 |
+| `valleys.ts` | `VALLEYS` (deep / long / half how wide the floor is / how steep) | the main one 11.6–13.2 / 128–172 / 5.5–8.5 / 0.54–0.645, another 7.6–9.3 / 98–134 / 7.5–11 / 0.45–0.61, a third 7.6–8.4 / 94–104 / 7.5–9 / 0.52–0.58 |
+| `valleys.ts` | `THIRD_CHANCE` / `EASY_WAY` / `WIND` / `BENDS` | 0.75, if it fits / 0.345 rise over run / winds 0.42–0.7 rad either side / 0.9–1.4 bends |
+| `valleys.ts` | `SHELF_CHANCE` / `SHELF_DOWN` / `SHELF_WIDE` / `SHELF_LONG` | 0.75, and always on one side / 0.42–0.6 of how deep it is / half as wide as 3–4.2 / 22–38 |
+| `valleys.ts` | `BITES` / `BITE_DOWN` / `GULLY_SIDES` / `GULLY_WIDE` | 3–5 / 1.8–4.2 down / 0.5 / 3 either side of its middle |
+| `valleys.ts` | `FOOT` / `BLEND` / `RIM` | how rounded: 4 / 2 / 4 |
+| `arena.ts` | `VALLEY_CLEARING` / `VALLEY_APART` | 26 from the very middle / ordinary hills' middles at least 0.72 of their radius from anywhere that's dug out |
+| `arena.ts` | `VALLEY_ROCKS` / `VALLEY_LOGS` / `VALLEY_TREES` | 3–5 / 2–3 / 6–10 on each floor first |
 | `hills.ts` | `FLAT_TOP` / `CREST` / `BLEND` / `FOOT` | 16–23 across / 3 / 3 / 3 |
 | `bumps.ts` | `BUMP` | the rough ground goes at most 0.2 up or down |
 | `bumps.ts` | `BUMP_WIDE` / `BUMP_PIXELS` / `PATCH_WIDE` / `PATCHES` | one picture is 14 units wide / 1024 pixels across at High, 512 at Medium / laid from another of 3 parts over blotches in a picture 149 units wide |
@@ -2500,7 +2586,7 @@ which is dropped last, to the top, which is dropped first:
 | `bumps.ts` | `CLEAR` / `EASE` | clear round boxes 0.6, clearings 0.5, pads 3, pickups 1.1, loot boxes 1.6, vehicles 2.4, trunks 0.15, bushes 0.9 (and up to 1.4 more, so it's certain) / back over 1.6 |
 | `bumps.ts` | `REACH` | how close each level comes in: 105 / 52 / 24 / 9 units at High (corners 1, 0.5, 0.25 and 0.125 apart), 46 / 20 at Medium (1 and 0.5) |
 | `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
-| `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
+| `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high / in a valley, bare from 0.33 to 0.55 steep, and mossy from 3 to 8 deep |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `LEDGE` | you step up 0.3 by yourself, which is more than any leaning top rises in a step |
 | `arena.ts` | `RAISE` / `BARE` / `CROSSING` | drawn over the plain ground: lawns 0.005, sand and paths 0.01, roads 0.02, sidewalks 0.04 / which is itself 0.02 under 0 where it's flat, sand on the beach too / where two roads cross, one is 0.004 higher |
@@ -2537,7 +2623,13 @@ which is dropped last, to the top, which is dropped first:
 | `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
 | `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
-| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
+| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s (also limits how far in the past others are drawn) |
+| `playback.ts` | `DELAY_MS` / `SPARE_MS` | 100 ms, the delay when steady and the least it is / 30 ms to spare at its longest |
+| `playback.ts` | `LATE_ROOM` / `LATE_FADE` | 1.5 times how late updates are / 0.97 of it kept after each |
+| `playback.ts` | `GROW` / `SHRINK` / `SHRINK_FAST` | 150 / 30 / 150 ms a second (the last when the round trip gets longer) |
+| `playback.ts` | `DRIFT` / `MOST_DRIFT` | each late update moves the browser's idea of the server's clock by 1% of how late it was / 0.5 ms at most, so a stall hardly counts |
+| `playback.ts` | `SKIP` / `AFRESH` | 300 ms behind skips ahead / 1,000 ms out starts the timing afresh |
+| `client.ts` | `DELAY_MOVED` | 10 ms: while firing, tells the server each time the delay changes by this |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `WHOLE_MAP` | a circle of 430 round the middle: the "zone" with the storm off, wide enough that places picked in the middle 0.6 of it still reach the corners |
 | `disco.ts` | `DISCO_LASTS` | 95 s: a forced disco storm with the storm off, the same as the rest of the 1st zone stage |
@@ -2653,7 +2745,6 @@ which is dropped last, to the top, which is dropped first:
 | `night.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_EACH` / `FIREFLY_SPREAD` / `FIREFLY_HEIGHT` | 90 / 9 / 3.5 / 0.5–3 up |
 | `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` | 0.7 / 60–110 away / yellow-green |
 | `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` / `POOL_LIFT` / `POOL_CELL` | 8 across / 0.28 / out to 70 / 0.06 over the ground / corners 1 apart |
-| `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
 | `world.ts` | `NIGHT` | the night's colors, fog (22–135), moonlight and sky light |
 | `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
 | `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
@@ -2706,7 +2797,7 @@ which is dropped last, to the top, which is dropped first:
 | `acting.ts` | `AIR_OFF` / `AIR_JUMP` / `AIR_RISE` / `AIR_ON` | in the air 0.55 off the ground / or 0.05 when going up faster than 2 a second / landed 0.06 from it |
 | `acting.ts` | `DROP_SOFT` / `DROP_HARD` / `LAND_SOFT` / `LAND_HARD` / `LAND_RUNNING` | a drop of 1.8 or less lands softly (a jump is 1.6) / 9 or more as hard as it gets / straightening up takes 0.4 s / 0.85 s / on the run they sink 0.55 as far |
 | `acting.ts` | `FLINCH_MOST` / `FLINCH_FULL` / `FLINCH_LEAST` / `FLINCH_KICK` / `FLINCH_SPRING` / `FLINCH_DRAG` / `FLINCH_PUSH` | a hit knocks the chest up to 0.5 rad over / as hard as it gets at 40 damage / never less than 0.3 of that / how hard, how springy and how soon it settles / the hips are pushed 0.28 for each rad |
-| `acting.ts` | `THROWN_TIP` / `THROWN_FLUNG` / `THROWN_SOON` | thrown, they tip 0.42 rad the way they fly / with 0.75 of the fall's flung legs going backward / if they've left the ground within 0.35 s |
+| `acting.ts` | `THROWN_TIP` / `THROWN_FLUNG` / `THROWN_SOON` | thrown, they tip 0.42 rad the way they fly / with 0.75 of the fall's flung legs going backward / if they've left the ground within 0.35 s, and longer by as much as the delay is over 0.1 s |
 | `acting.ts` | `FALL_SECONDS` / `SIT_UP_SECONDS` / `OUT_SECONDS` / `UP_SECONDS` / `UP_HURRY` | falling over takes 0.8 s / then sitting up 1 s / knocked out, they're gone after 1.15 s / getting up takes 0.7 s / skipped going faster than 2.5 a second |
 | `acting.ts` | `CHOP_BEND` / `CHOP_KNEES` | swinging the mallet, all of the recorded bend shows / and the hips sink 0.05 more as it lands |
 | `acting.ts` | `SAT` / `HELPED` | they wait 0.44 of the way through getting up / and being helped gets them to 0.68 |
@@ -2749,6 +2840,9 @@ which is dropped last, to the top, which is dropped first:
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Keeping the tests quick** (under 3 minutes in all): building a map takes up to a fifth of a second and drawing one up to a second, so tests in a file share them. `test/maps.ts` has `mapOf` for a map to look at, `ownMap` for one to
+  change and `DRAWN` for which maps to draw at which levels, and a test that draws imports `test/canvas.ts`. Never build one at the top of a file. What's true of every map goes in `test/layout.test.ts`, when a surprise comes in
+  `test/surprises.test.ts`, and what's true of every whole game with bots in `test/games.test.ts`, which look at the same few for everything.
 - **The pigeon ride** (`ride.ts`): `planRide` picks the line, and `rideAt` and `seatAt` say where the pigeon and each seat on it are at any
   moment. States carry `ride` (the line, and when it set off in `at` units) until it's out of sight, so browsers work out the same place
   from the clock. While a player is `riding`, the server keeps them on their seat, with `gliding` on too, so nothing treats them as
@@ -2829,6 +2923,29 @@ which is dropped last, to the top, which is dropped first:
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
   standing, bumping and shots as before.
+- **Valleys** (`valleys.ts`): each is a shape in the air that the ground can't be above: a floor along a winding line, rising to both ends, with sides that climb from it and never stop, and more lines like it for the gullies,
+  shelves and bites. The ground is the smooth "lowest of" that and the land, so it's never steeper than either. `planValley` makes one from the valleys' own random numbers, `planValleys` in `arena.ts` tries them until they fit between the big
+  hills, then the ordinary hills go in what's left, and `digValley` writes down how much is dug out, as a grid like a big hill's. It's the last of `arena.hills`, with `valley` set and an `h` below 0, so `groundAt` adds it up like any hill, and
+  `dugAt` is that part on its own. Neon's canyon only needs to be dug at the corners it's folded at, so `digFlat` finds where its edge would be, and works out the rest as it's asked.
+- **Building a map quickly** (issue #607): everyone waits for it when a round starts, so nothing that's asked thousands of times looks at the whole map. Each of these gives exactly the answer that looking at everything would:
+  - **What's nearby** (`nearby.ts`): `Nearby` sorts things into the squares of a grid. `groundAt` only adds up the hills that reach the square you ask about, all through a match too. `buildArena` sorts them (`sortHills`), so **a map's `hills` can't be changed once
+    it's built**. A copied map's aren't sorted, and are all gone through. While a map's being built, `Site` (`arena.ts`) keeps its boxes and trees sorted the same way. What's built on goes in with `addBox` and `addTree`, and there's room if its `isClear` says so.
+  - **Valleys and big hills** are worked out a square at a time. First it finds which pieces could count anywhere in the square (`squareAt` in `valleys.ts`, `besideWithin` in `hills.ts`), from the lowest and highest each could be there. `thatMatter` then drops any that the others
+    always beat by more than they're blended over. Most squares have nothing in them and are skipped. `shapeOver` uses the same squares to tell whether a new valley runs into one that's there.
+  - **Foundations** (`groundRound` in `arena.ts`) skip ahead to where the ground could next be lower or higher than any so far, going by how steep the hills there get.
+  - **Keeping maps the same:** `test/same-maps.test.ts` has a fingerprint of everything in ten maps, and fails if one number in them changes in its last digit. When a map's meant to change, copy the new fingerprints from what the test says.
+
+  | Average of seeds 1–10, on one machine | 1.21.0 | 1.22.0 |
+  |---|---|---|
+  | Forest | 327 ms | 141 ms |
+  | City | 51 ms | 21 ms |
+  | Suburbs | 58 ms | 21 ms |
+  | Island | 68 ms | 22 ms |
+  | Neon | 269 ms | 87 ms |
+
+  The Forest and Neon take longest because their valleys are tried in hundreds of places until they fit, and then all of their land is worked out a spot at a time.
+- **Below 0:** the ground was never lower than 0 until the valleys. `arena.deepest` is as low as it gets, 0 on every other map. What had counted on 0: shots (`groundHit`) go on down to that, "there's nothing here" is `NOWHERE` (`lean.ts`)
+  and not -1, the big flat sheet round the map has a hole where the map is, or it'd be a lid, and the browser keeps people and creatures above `lowAt`, not 0. Anything new should ask `groundAt`, and never take 0 for the ground.
 - **Standing on the ground** (`ground.ts`): `GroundItem` names every kind of thing that touches the ground, and `STANDS` has to have each, or it doesn't typecheck. `box` in `arena.ts` stands what's solid by it, and
   `standAt` the rest. In the browser `standOn` and `drawnRest` (`drape.ts`) add how high the surface is drawn there (`raiseAt` and `raiseUnder` in `arena.ts`), and `bumpUnder` (`client.ts`) does for people, creatures and vehicles.
   **To add something that touches the ground,** name it in `GroundItem`, say in `STANDS` how it stands, and put it down with one of those. `test/ground.test.ts` goes over every kind, on every map and with made-up hills under the City
@@ -3108,8 +3225,26 @@ which is dropped last, to the top, which is dropped first:
 
 - **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
   arrive.
-- **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
-  they keep going in a straight line for up to one tick.
+- **Other players** are drawn a little in the past, gliding between updates: 100 ms on a steady connection, and
+  longer on a bumpy one (below). If an update is later than that allows for, they keep going in a straight line for up to one tick, then stop until it comes (`around` in `moment.ts`).
+- **A delay that stretches** (`Playback` in `playback.ts`, the same as Bonk Royale's but its own copy): for each update, the browser works out how much later than usual it came. It remembers the worst of
+  that with half as much again for room, fading 3% an update, and the delay heads for one tick more than it, but never less than 100 ms. So updates up to about
+  30 ms late change nothing. It gets longer by at most 150 ms a second and shorter by 30, so time on screen runs at most 15% slow or 3% fast, and never jumps or goes backward.
+  Only after a long stall (more than 300 ms behind) does it skip ahead, as everything had stopped anyway.
+- **The most the delay can be** depends on your own round trip, so a good shot never misses because of it. The server checks a shot against where things were on your screen, but
+  looks back 0.35 s at most (`MAX_REWIND` in `match.ts`). So the delay stops at 0.35 s less the round trip, less 30 ms to spare: about 280 ms on home Wi-Fi, and always 100 ms once the round trip is about 0.22 s.
+  The round trip is from sending an input to the tick that used it, less the half a tick inputs wait on average, plus an update's usual trip back (`answer`). How late that update itself came is left out, as it doesn't
+  change how far back the server has to look. When the round trip gets longer, a delay that's now too long shrinks at 150 ms a second.
+- **Everything uses that one delay** (`playback` in `client.ts`): players, vehicles, creatures, rockets, drops, the ride, the events that run on the server's clock, and the `view` sent
+  with shots and jumps. A new drop shows up when the time on screen gets to it. While you hold fire without moving your aim, the browser sends `view`
+  again each time the delay has changed by 10 ms. Your own player moves straight away.
+- **How people move goes with where they're drawn** (`posed` in `moment.ts`):
+  - Strides and turns are worked out from how far they're drawn to go each frame, so they run slow or fast with the time on screen and feet stay put.
+  - Sliding, sprinting and parachutes are as they were at the moment on screen.
+  - Falling down and being helped up, sitting in a vehicle or on the giant pigeon, starting to dance, and tumbling in the tsunami start 0.1 s before the moment on screen gets there (`leadOf`), as they always have on a steady connection. So on a longer delay nobody lies down or sits while they're still drawn running.
+  - Someone thrown has that much longer to leave the ground (`wait` in `throwBack`), and flinches away from where the blow was to where they really stood.
+- **What shows the moment the news arrives**, whatever the delay: sounds, tracers, hits, flinches, puffs, bubbles round people, people being knocked out for good, and everything rockets destroy or mark. Someone drawn on a crate
+  that's just gone is in the air straight away (`loseFooting` in `acting.ts`), and drops when the time on screen gets to it: drawing them lower any sooner would put them where shots don't hit.
 - **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
   (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
@@ -3136,8 +3271,7 @@ which is dropped last, to the top, which is dropped first:
   the scope. Grass tufts stop being drawn 70 units away (95 with thick grass), and pickups at 110.
 - **Surfaces** are drawn in code when the map loads, so the game downloads no pictures: at High and Medium by
   `surfaces.ts` (see "The maps' surfaces"), and at Low on canvases (`textures.ts`), as follows. Most are pale and take their color from the faces they're on, so one brick
-  texture serves every building. Each one doubles as its own bump map. Windows have a roughness
-  map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
+  texture serves every building. The light and shade on its bumps is painted in too (see "Low's lighting"). Behind the window glass there's sometimes a
   curtain, a plant, a light on, or a cat.
 - **Hills:** on the Forest the map is a grid of 2-unit squares raised to the ground's height,
   over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
@@ -3221,8 +3355,8 @@ which is dropped last, to the top, which is dropped first:
   moon are made the first time dusk comes, and the sun, the sky light, the fog, the clouds and the
   reflections fade every frame from how dark it is. The fireflies are one cloud of 810 points,
   made with the Forest, drawn by a small shader that moves and blinks them on the graphics card;
-  the glows on the ground are one mesh of 90 squares, each laid over the ground in 1-unit cells like a target circle and faded by distance; each person's
-  glow is one sprite. No real lights are added, so nothing changes the shaders mid-fight.
+  the glows on the ground are one mesh of 90 squares, each laid over the ground in 1-unit cells like a target circle and faded by distance.
+  No real lights are added, so nothing changes the shaders mid-fight.
 - **The giant pigeon** (`createPigeon` in `models.ts`) is, at Low, about 27 simple shapes in shared
   materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
   cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
@@ -3313,6 +3447,18 @@ which is dropped last, to the top, which is dropped first:
   nothing. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once. It's the same at every quality level.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way.
+- **Where things are** (`places.ts`, at every quality level): before each frame three.js would work out where every single thing in the scene is, most of them standing still or hidden. Here each thing is compared with where
+  it was last time (`placeAll`), and it's only worked out again if it, or what it's on, has moved. Nothing under something hidden is looked at until it shows. Nobody has to say that they've moved something, so there's nothing to forget.
+  Measured with 7 bots at Low, all over 3 runs of 300 frames, in a headless browser on a server, so it's the page's own work and says nothing of the graphics chip or a real Chromebook:
+
+  | | Forest, before | Forest, after | Suburbs, before | Suburbs, after |
+  |---|---|---|---|---|
+  | The game's own work, a frame | 3.2 ms | 2.7 ms | 3.5 ms | 2.6 ms |
+  | Working out where things are | 0.82 ms (26%) | 0.26 ms (10%) | 1.06 ms (31%) | 0.28 ms (11%) |
+  | Things placed again, of all there are | 4,545 | 161 | 4,609 | 166 |
+  | Draws | 107 | 107 | 82 | 82 |
+  | Triangles | 216,000 | 216,000 | 111,000 | 111,000 |
+
 - **Slow devices:** see "Quality levels". Chromebooks, phones, tablets and 2-core devices start
   at Low; any device on Auto that can't keep up switches things off as it goes.
 
@@ -3444,6 +3590,30 @@ These share another's pictures, so they take no more memory. They're a different
 The triangles are the same too. The pictures are kept for the next round, so only the first one waits for them.
 
 `stills/creatures.jpg` and `stills/vehicles.jpg` show creatures, vehicles and event pieces before and after their materials.
+
+**Neon** (`neonlook.ts`, issue #595). Nothing that glows is a real light: it's a plain color that takes none, so Low has all of it.
+
+- **The sky** is one shader at every level, in place of the plain and the High skies: the colors, a few stars that keep still, and the sun at one end of the strip with its stripes. There are no clouds. The sun's light falls from the same side but from higher up, so shadows aren't endless.
+- **The haze** everything fades into is the color of the mountains past the edge (`createRange`), which are only scenery, so what's far off goes into them and not into a bright sky. Below High fog is mixed in after colors are mapped to the screen, so the sky's haze is worked out backward to match (`unmapped`).
+- **The grid** is worked out for each pixel of the ground from where that is, every 4 units. A line that would be thinner than a pixel is drawn as its average instead, so far ones melt away and never shimmer, and they're all gone by three quarters of the way to the thickest fog. One small picture of the whole map, a pixel to a unit, says how light each face is,
+  how cyan the lines are there, and where they're quiet round pickups.
+- **The ground** has no rough detail at any level, as it's all flat faces. It's in chunks, so what's behind you isn't drawn, and each level square of it 20 wide is a fan of 40 triangles and not 200.
+- **Glowing edges** (`Bars`) are ribbons, two triangles each, that the graphics card turns to face you and never draws thinner than about a pixel, only dimmer. All of a chunk's are one draw. Each can be put out by itself, for what rockets do. High draws them again, wider and softer, for a glow in their own colors (`HALO`), as most of them aren't
+  bright enough for bloom to pick out.
+- **Windows** are worked out in the wall's shader, where the other maps' office windows are, so broken panes and window frames fit them. Which are lit goes by whole numbers (`firstTile`).
+- **The wet road** (Medium and High) mirrors the strip: for each pixel it works out where its reflection meets the line of shop fronts on that side, and looks that spot up in a picture of all of them, painted once with the same windows, edges and signs. People, cars and the side streets' buildings aren't in it, and what isn't a shop is the sky. Low's road only shines with the sky.
+- **Measured** on seed 5 in a headless browser on a server (20 views at eye height, the same spots for each level; the map alone, with no people or pickups, shadows counted). Loading is the map's own two steps, which says nothing of a real Chromebook:
+
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| City, the busiest view | 291,000 triangles, 182 draws | 595,000, 310 | 832,000, 361 |
+| Neon, the busiest view | 247,000 triangles, 159 draws | 392,000, 248 | 553,000, 292 |
+| City, the middle one | 167,000, 98 | 461,000, 251 | 681,000, 279 |
+| Neon, the middle one | 170,000, 125 | 294,000, 194 | 392,000, 258 |
+| City, laying it out and making what's drawn | 0.1 + 1.0 s | 0.1 + 1.3 s | 0.1 + 2.4 s |
+| Neon, the same | 1.1 + 0.6 s | 1.1 + 0.6 s | 1.1 + 1.3 s |
+
+  Laying Neon out takes as long as the Forest (0.8 s each in Node, the first time), which is mostly finding room for the canyon.
 
 **Rough ground** (`bumps.ts` works it out, `hillside.ts` draws it, issue #540). At Medium and High the big hills' ground is really moved by a picture of
 how high it is (displacement mapping), so it has an outline and things stand in front of others, which shading alone can't do.
@@ -3679,6 +3849,19 @@ Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn
 | Suburbs | 917,000 → 898,000, 331 → 309 | 647,000 → 619,000, 311 → 287 |
 | City | 689,000, 311, no trees in it | 442,000, 298, no trees in it |
 
+**What the valleys take** (1.18.0 → 1.19.0; seed 5 of the Forest, the map alone, shadows counted, in a headless browser):
+
+| | High | Low |
+|---|---|---|
+| Busiest of 20 views at eye height | 772,000 → 764,000 triangles, 232 → 215 draws * | 445,000 → 469,000, 83 → 94 |
+| The 20 on average | 602,000 → 610,000, 182 → 178 * | 319,000 → 326,000, 55 → 59 |
+| From the bottom of the main one (level ground before) | 538,000 → 638,000, 169 → 181 | 267,000 → 275,000, 40 → 43 |
+| Working out the map, then building it | 118 → 220 ms, 740 → 829 ms * | 126 → 384 ms, 189 → 201 ms |
+
+\* Measured just before the last change to the rims, which moved things about a little.
+
+The rough ground is what High has more of down there. Finding room for the valleys took about 0.1 to 0.3 s on the server and in every browser, depending on how hard they were to fit. It's quicker since 1.22.0 (see "Building a map quickly").
+
 In the Forest that's less than after #523 too (876,000 triangles in 260 draws), though the ground has taken 100,000 more since. What was saved came from going tree by tree instead of by the square, so far fewer are in full,
 and from simpler shadows. Growing the trees adds about 0.1 s to loading the Forest: 3.40 → 3.46 s at High and 1.80 → 1.91 s at Medium, and nothing at Low.
 
@@ -3772,6 +3955,7 @@ the hip and knee are turned. A whole move is 31, with the legs' joints instead, 
   jump, drop or gravity. Stairs and kerbs (under 0.55) don't count. The hips stay at standing height, so shots land where the body is.
 - **Landing** (`extraOf`): only how the hips sink and the back folds comes from `land` and `crash`, mixed by how far they fell, on top of standing or running. The feet stay planted.
 - **Being hit** (`flinch`): the chest is knocked away from whoever or whatever did it and springs back. There's no recording of being hit, so it's worked out. `blowsIn` finds where each hit came from in the state. The zone doesn't count.
+- **Losing their footing** (`loseFooting`): when a rocket destroys what someone's drawn standing on, they're in the air from then on, however low it was.
 - **Being thrown** (`throwBack`) by a blast, a mallet, a vehicle, the sasquatch, a tentacle or the pigeon's gust: they tip the way they fly, with their legs flung out in front going backward, and land with a thump.
 - **Falling over and getting up** (`lyingPose`): knocked down, they fall on their back, sit up and rock about, crouch as they're helped, then stand. Running or jumping skips the rest of standing up. Knocked out for good, they fall
   where they were (dropping to the ground first if they were in the air) and are gone in the puff; there's only the puff for someone in a vehicle, under a parachute, in a bubble, in the tsunami or already down. They lie along the slope they're on.
@@ -3827,7 +4011,7 @@ are posed less often (`poseEvery` in `detail.ts`), spread out so they don't all 
 - Low on a slow device: is the frame rate what it was?
 
 **Tests:** `test/recorded.test.ts` (loops without a jump, planted feet in 16 directions, joints, starting, stopping and changing direction, the aim against 1.9.0's numbers, blending, dances looping on their spot with their feet on the ground, what sets people apart, the size of all the clips), `test/dances.test.ts` (each dance is what it says, nothing snaps from one to another or half way through a spin, nothing left over), `test/mallet.test.ts` (the swing's moments against 1.11.0's, the body folding as it lands, feet staying put), `test/gait.test.ts` (the mix of directions,
-no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landings by how far they fell, flinching from the right side, throws, falling and getting up, staying where shots hit, ending in a normal stance),
+no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landings by how far they fell, flinching from the right side, throws, falling and getting up, staying where shots hit, ending in a normal stance), `test/playback.test.ts` (the same walk through steady and jittery updates),
 `test/moving.test.ts` (rounds of bots on every map, nobody in the ground or floating) and `test/mocap.test.ts` (reading a recording, the recipes).
 
 ## Known issues
@@ -3835,8 +4019,17 @@ no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landin
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
-- **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
+- **The delay that stretches** (#585) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay), and a walk through jittery updates whose strides keep up with the same walk on a steady connection.
+  The real client played rounds with bots in a headless browser through `pnpm lag` on `good`, `bumpy` and `bad` without an error, at about 4 frames a second. Nobody has watched it or played it on a real phone connection. For about the first second a connection turns bumpy, people can still freeze and jump, until the delay has
+  grown. On a round trip as long as `bumpy`'s (about 0.16 s) there's only room for about 150 to 200 ms, so a 0.3 s stall still freezes people for a moment; on `bad` there's no room to grow at all.
+- **Hanging in the air:** someone standing on a crate (or anything else) that a rocket destroys hangs there until the time on screen gets to their drop: 0.1 s as before, and up to about 0.3 s on a bumpy connection.
+- **Shots are checked one tick later than the screen showed.** The server works out how far back to look from the last tick it ran, but checks during the next one, so it looks at a moment 50 ms after
+  the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
+- **The storm off** (#579) has tests (the corners and the sea for 10 minutes in the City and 7 on the other maps, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
   with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 6.4 KB in the 5th minute and 7.8 KB in the 60th (the rest is burnt marks, at most 60, and broken trees and small things), and about 310 things on the map both times.
+- **Neon** (#595) has tests (`test/neon.test.ts`, on 20 seeds or more: the mountains, the canyon and the town, cover and guns near every landing spot, nobody stuck on foot or in any vehicle, the same land everywhere, bots finishing whole games, its events, the vote, and edges breaking), and goes through every
+  test that looks at every map. It was looked at as still frames in a headless browser, and the real client ran the start of rounds there with bots at Low and High without an error, with the vote tried by mouse, keys, touch and a made-up controller. Nobody has seen it move, played on it or run it on a real Chromebook: whether the grid and
+  the glowing edges are steady as you walk, whether people are easy enough to see far off, and how bright it is on a real screen are worth a look. The road doesn't mirror people, cars or anything down the side streets.
 - **Motion capture** (#526, #527, #528) has tests (see "Motion capture"), and was looked at as still frames in a headless browser. The real client ran a whole round with bots in the City at Low, with a disco storm and
   through to the winner, without an error, at 2 to 5 frames a second. Nobody has watched it move: "What to look at when judging it" there says what to check. Known so far: the feet slide a little for the first few steps, and as someone starts or stops
   dancing, as they blend. Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
@@ -3848,6 +4041,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   shots against a much finer check, the camera, sliding, every vehicle, and everything that flies or floods, over many seeds). Whole rounds of bots play on them, about as long and with as many knockouts as before.
   They were looked at as still frames in a headless browser. Nobody has played on them: how a long slide or a fast drive down one feels, whether whoever holds the top is too strong, whether
   there's enough cover on the way up, how the tops look through the fog as you move, and how the finer ground runs on a slow device.
+- **Valleys** (#588) have tests (`test/valleys.test.ts`, over 20 seeds or more: how many, how deep, how steep and how wide, easy ways out, the same ground everywhere, nothing floating or buried, people and every vehicle getting out,
+  shots, sight, the camera, creatures at the bottom, and whole games of bots). They were looked at as still frames in a headless browser, by day. Nobody has played in them: whether they're fun to fight in or a trap, how the climb out feels,
+  whether the floor is too dark, above all at nightfall, and how they run on a slow device. Low shots from a rim can still be stopped by its rounded edge, as on a hilltop.
 - **Rough ground on the big hills** (#540) has tests (see "Rough ground"), and was looked at as still frames in a headless browser at every level, by day and at night. There, looking down on the hills from all over found no gaps,
   the picture changed smoothly as the detail moved, and beads placed by `Bumps` sat on the drawn ground. The real client ran an Island round at Medium and
   the start of a Forest one at High with people on a big hill, without an error, and the tsunami's water
@@ -3952,6 +4148,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   Royale and Bonk Royale X. It hasn't been played: how it looks in motion, on hills, landing, in
   the tsunami and for other players arriving over the network is untried. Strafing, the legs swing
   across each other and can pass through each other for a moment.
+- **"Running slow? Try Auto quality"** (#593) has tests (when it shows and doesn't, once in a round, the button, and stopping after
+  being ignored twice) and was tried in a headless browser held to about 30 frames a second: a click, Y, a
+  controller's Options, a tap with another finger on the joystick, and leaving it alone. It hasn't been seen on a real Chromebook or phone.
 - **Quality levels** (#215) have tests (where Auto starts on each kind of device, the levels,
   the step-down order, slow frames and hitches, the saved setting and climbing back up) but
   haven't been seen or played in a browser, or tried on a real Chromebook or phone: the Lenovo
@@ -4092,7 +4291,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **Nightfall** has been checked by tests, typechecking and the build, and drawn in a headless browser (software graphics) at dusk and at night, which is how its colors were picked. It
   hasn't been played, heard or seen on a real device. The frame rate on a phone or a Chromebook at Low hasn't been measured with the beta FPS counter; the fireflies and their glow are one draw each, and Low already leaves out the glow on the ground. Whether bots seeing 70% as far is
   fair, whether the night is too dark or not dark enough on a dim screen, and the owl and cricket
-  sound are untried.
+  sound are untried. People having no glow (#597) was looked at as still frames at every level, in 1st and 3rd person: someone 5 away is plain to see, someone 20 away
+  is a dark shape that's easy to miss against trees, and someone 50 away is only given away by their name tag. Whether that's fun in a real fight is untried.
 - **The magic mushroom ring** has been checked by tests (when it comes, the test option, sprouting
   and shrinking, the bounce and your browser's matching bounce, eating, both sizes' hit box,
   speed and damage, wearing off, sounds and bots), typechecking and the build. It hasn't been
@@ -4136,3 +4336,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
   starts from a spot just below the middle of the view, not from the gun, which isn't drawn
   there. Not play-tested.
+- **Low's lighting and where things are** (#592) have tests (`lighting.test.ts`: nothing on any map costly at Low, every change of level and back, things hidden or kept meanwhile, no shader built again for nothing; `places.test.ts`: things that
+  start to move, show again, change hands or are moved and put back, people, a parked vehicle driving off, someone in disguise and a falling tree). In a headless browser, two minutes of a round on each map, with bots, events and the quality being changed, had every one of 9 million places
+  just where three.js would have it, and Medium was the same to the pixel in the Forest and the Suburbs, and High in the Suburbs. It hasn't been tried on a real Chromebook, so how much faster it is there isn't known: the frame counter on beta shows it.
+- **The picture of the sky that lights things is black.** `environment` in `world.ts` has it drawn by something that only sees 100 units (three.js's `fromScene`, unless it's told otherwise), and the sky is 900 away. So glass, metal and water don't reflect the sky as this page says,
+  and things in the shade are darker than meant. It was seen at Low, and by the code it's the same at every level. It was so before 1.20.0 and was left alone there, as putting it right would change how every level looks. Low's own lighting leaves the picture out, so it'd need adding in `lighting.ts` too.

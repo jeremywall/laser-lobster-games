@@ -19,16 +19,10 @@ import { stepDrive, VEHICLES } from '../src/vehicles.ts';
 import type { Drive, Seen } from '../src/vehicles.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import type { World } from '../src/world.ts';
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-
-const maps = (['island', 'forest'] as const).flatMap((kind) => [1, 2, 3, 5, 77, 99, 512, 1234].map((seed) => buildArena(kind, seed)));
+const maps = once(() => (['island', 'forest'] as const).flatMap((kind) => [1, 2, 3, 5, 77, 99, 512, 1234].map((seed) => mapOf(kind, seed))));
 /** What's solid and leans on these maps. */
 const LEANS: Look[] = ['crate', 'rock', 'log'];
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
@@ -107,7 +101,7 @@ const standPadHere = (a: Arena, at: Arena['pads'][number]) => {
 const restOf = (thing: THREE.Object3D): Rest => ({ y: thing.position.y, up: new THREE.Vector3(0, 1, 0).applyQuaternion(thing.quaternion).toArray() });
 
 test('everything that stands on the ground lies along it: no gap under it, and no side deeper in than the other', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     const sloped: Record<string, number> = {};
     for (const { name, at, rest, wide, deep, yaw, round, roots } of standing(a)) {
       const { least, uneven } = depthOf((x, z) => groundAt(a, x, z), at, rest, wide, deep, yaw, round);
@@ -121,7 +115,7 @@ test('everything that stands on the ground lies along it: no gap under it, and n
 });
 
 test('nor is there a gap to the ground as it is drawn, folds and all', () => {
-  for (const a of maps.filter((m) => m.seed === 5 || m.seed === 99)) {
+  for (const a of maps().filter((m) => m.seed === 5 || m.seed === 99)) {
     const world = createWorld(a, LEVELS.low);
     const mesh = world.group.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'))!;
     const drawn = drawnAt(mesh.geometry);
@@ -142,7 +136,7 @@ test('nor is there a gap to the ground as it is drawn, folds and all', () => {
 
 test('nothing leans on flat ground, and everything stands just where it did', () => {
   for (const kind of MAP_KINDS) {
-    const a = buildArena(kind, 5);
+    const a = mapOf(kind, 5);
     for (const b of a.boxes) {
       const { x, z } = middleOf(b);
       // A building is up to 26 across.
@@ -181,8 +175,8 @@ function seen(world: World, from: THREE.Vector3, way: THREE.Vector3, far: number
 }
 
 test('a shot stops right where a leaning crate or log is drawn, at every level', () => {
-  for (const a of maps.filter((m) => m.seed === 5)) {
-    for (const level of ['low', 'medium', 'high'] as const) {
+  for (const a of maps().filter((m) => m.seed === 5)) {
+    for (const level of a.kind === 'island' ? ['low', 'high'] as const : ['medium', 'high'] as const) {
       const world = createWorld(a, LEVELS[level]);
       for (const look of (a.kind === 'forest' ? ['crate', 'log'] : ['crate']) as Look[]) {
         const steepest = leaners(a, look).sort((p, q) => tiltOf(q.lean!.up) - tiltOf(p.lean!.up)).slice(0, 4);
@@ -217,7 +211,7 @@ test('a shot stops right where a leaning crate or log is drawn, at every level',
 
 test('a leaning rock is drawn round its solid box just as one on the flat is', () => {
   // A rock is a round stone and what's solid is a box, here as on flat ground. Leaning takes both the same way.
-  for (const a of maps.filter((m) => m.seed === 5)) {
+  for (const a of maps().filter((m) => m.seed === 5)) {
     const steepest = leaners(a, 'rock').sort((p, q) => tiltOf(q.lean!.up) - tiltOf(p.lean!.up)).slice(0, 6);
     // By themselves, so there's nothing else to see.
     const bare: Arena = { ...a, boxes: steepest, trees: [], bushes: [], strips: [] };
@@ -250,7 +244,7 @@ test('a leaning rock is drawn round its solid box just as one on the flat is', (
 });
 
 test('you stand on a leaning top where it is, and walk all over it without falling through or sticking', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const b of leaners(a)) {
       const l = b.lean!;
       const [ax, , az] = axesOf(l.up);
@@ -296,7 +290,7 @@ function gapTo(b: Box, x: number, y: number, z: number): number {
 }
 
 test('walking into the side of something leaning stops you against it as it leans, and never traps you', () => {
-  for (const a of maps.filter((m) => [1, 5, 99].includes(m.seed))) {
+  for (const a of maps().filter((m) => [1, 5, 99].includes(m.seed))) {
     const steep = LEANS.flatMap((look) => leaners(a, look).sort((p, q) => tiltOf(q.lean!.up) - tiltOf(p.lean!.up)).slice(0, 5));
     let touched = 0;
     for (const b of steep) {
@@ -329,7 +323,7 @@ test('walking into the side of something leaning stops you against it as it lean
 
 test('whoever lands anywhere on or beside something leaning can walk off it, and bots find their way past', () => {
   const random = seeded(4);
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const b of leaners(a)) {
       const l = b.lean!;
       const body: Body = { x: l.x + (random() - 0.5) * (l.wide * 2 + 2), y: 0, z: l.z + (random() - 0.5) * (l.deep * 2 + 2), vy: 0 };
@@ -355,7 +349,7 @@ test('whoever lands anywhere on or beside something leaning can walk off it, and
 });
 
 test('a vehicle driven into something leaning stops or goes round, and backs off it', () => {
-  for (const a of maps.filter((m) => m.seed === 5)) {
+  for (const a of maps().filter((m) => m.seed === 5)) {
     for (const b of LEANS.flatMap((look) => leaners(a, look).sort((p, q) => tiltOf(q.lean!.up) - tiltOf(p.lean!.up)).slice(0, 4))) {
       const l = b.lean!;
       const alone = { ...a, boxes: [b], trees: [], pads: [] };
@@ -379,7 +373,7 @@ test('a vehicle driven into something leaning stops or goes round, and backs off
 });
 
 test('a leaning crate is cover: nobody behind it is seen, and over its top they are', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const b of leaners(a, 'crate')) {
       const l = b.lean!;
       const alone = { ...a, boxes: [b], trees: [] };
@@ -391,7 +385,7 @@ test('a leaning crate is cover: nobody behind it is seen, and over its top they 
 });
 
 test('someone disguised leans exactly as the real thing there does, for shots as well as to look at', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const b of leaners(a, 'crate')) {
       const { x, z } = middleOf(b);
       const prop = propFor(a, 1, 'crate', { x, y: groundAt(a, x, z), z, yaw: 2 });
@@ -419,7 +413,7 @@ test('someone disguised leans exactly as the real thing there does, for shots as
 });
 
 test('a disguise looks the same after going over the network, and lies along whatever it is up on', () => {
-  const a = maps.find((m) => m.kind === 'forest' && m.seed === 5)!;
+  const a = maps().find((m) => m.kind === 'forest' && m.seed === 5)!;
   const b = leaners(a, 'rock').sort((p, q) => tiltOf(q.lean!.up) - tiltOf(p.lean!.up))[0]!;
   const l = b.lean!;
   const at = { x: l.x + l.up[0] * l.tall, y: 0, z: l.z + l.up[2] * l.tall, yaw: 0 };
@@ -436,7 +430,7 @@ test('a disguise looks the same after going over the network, and lies along wha
 });
 
 test('a real crate and a disguise beside it are drawn with the same lean, at every level', () => {
-  const a = maps.find((m) => m.kind === 'island' && m.seed === 5)!;
+  const a = maps().find((m) => m.kind === 'island' && m.seed === 5)!;
   const b = leaners(a, 'crate').sort((p, q) => tiltOf(q.lean!.up) - tiltOf(p.lean!.up))[0]!;
   const { x, z } = middleOf(b);
   const without: Arena = { ...a, boxes: a.boxes.filter((o) => o !== b) };
@@ -460,7 +454,7 @@ test('a real crate and a disguise beside it are drawn with the same lean, at eve
 });
 
 test('rings lie on top of the ground as it is drawn, and the beams stand straight up with their feet in it', () => {
-  for (const a of maps.filter((m) => m.seed === 5)) {
+  for (const a of maps().filter((m) => m.seed === 5)) {
     const world = createWorld(a, LEVELS.low);
     const mesh = world.group.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'))!;
     const drawn = drawnAt(mesh.geometry);
@@ -525,7 +519,7 @@ test('rings lie on top of the ground as it is drawn, and the beams stand straigh
 });
 
 test('which way is up on a roof is square to its slope', () => {
-  const a = maps.find((m) => m.kind === 'forest')!;
+  const a = maps().find((m) => m.kind === 'forest')!;
   const b = a.boxes.find((o) => o.look === 'cabin')!;
   const { x, z } = middleOf(b);
   const [alongX, rise] = [b.x1 - b.x0 > b.z1 - b.z0, 2.2 / (3 + 0.7)];
@@ -537,7 +531,7 @@ test('which way is up on a roof is square to its slope', () => {
 });
 
 test('a mushroom bounces you where its cap is drawn, leaning or not', () => {
-  const a = maps.find((m) => m.kind === 'forest' && m.seed === 5)!;
+  const a = maps().find((m) => m.kind === 'forest' && m.seed === 5)!;
   const random = seeded(2);
   let leant = 0;
   for (let i = 0; i < 400; i++) {
@@ -569,7 +563,7 @@ test('a mushroom bounces you where its cap is drawn, leaning or not', () => {
 });
 
 test('vehicles wait on the slope with every corner on the ground', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const v of a.vehicles) {
       const still: Seen = { ...v, id: 0, vx: 0, vz: 0, steer: 0, hp: 100, mode: 0, driver: '', passenger: '' };
       const stance = new Rig(v.kind);

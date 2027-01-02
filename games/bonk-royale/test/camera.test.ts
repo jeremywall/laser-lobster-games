@@ -182,6 +182,7 @@ function field(): Arena {
   a.boxes = [];
   a.trees = [];
   a.hills = [];
+  a.valleys = [];
   return a;
 }
 

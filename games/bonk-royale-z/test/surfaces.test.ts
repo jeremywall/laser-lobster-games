@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, HALF, MAP_KINDS } from '../src/arena.ts';
+import { HALF, MAP_KINDS } from '../src/arena.ts';
 import type { Arena } from '../src/arena.ts';
 import { readStuff, setCladding } from '../src/cladding.ts';
 import { face, facingsNow, surfaceMaterial } from '../src/facing.ts';
@@ -14,14 +14,8 @@ import { SKYLINE_SIZE, skylineOf } from '../src/skyline.ts';
 import { driftPicture, SURFACE_NAMES, surfaceBytes, surfacePictures, SURFACES, surfaceSize } from '../src/surfaces.ts';
 import type { SurfaceName, SurfacePictures } from '../src/surfaces.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
-
-// The older surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf } from './maps.ts';
 
 const WINDOWS: readonly SurfaceName[] = ['office', 'shop', 'siding'];
 const made = new Map<SurfaceName, SurfacePictures>();
@@ -144,9 +138,9 @@ test('each quality level gets its own: the older surfaces at Low, small pictures
     setCladding(cladding);
     assert.equal(material.defines!.FACING, define);
     if (cladding !== 'none') assert.ok(material.version > before, 'the shader is built again');
-    // At Low there's the old color picture, which is its bumps too.
+    // At Low there's the old color picture, with the light and shade on its bumps painted in.
     assert.equal(!!material.map, cladding === 'none');
-    assert.equal(material.map, material.bumpMap);
+    assert.equal(material.bumpMap, null);
     const uniforms: Record<string, { value: unknown }> = {};
     const shader = { uniforms, vertexShader: '', fragmentShader: '#include <color_fragment>' };
     material.onBeforeCompile(shader as never, null as never);
@@ -167,9 +161,10 @@ test('each quality level gets its own: the older surfaces at Low, small pictures
 
 test('all the materials fit on the graphics card: about 100 MB at High on every map, and a quarter of that at Medium', () => {
   for (const kind of MAP_KINDS) {
-    const world = createWorld(buildArena(kind, 5), LEVELS.high);
+    const world = createWorld(mapOf(kind, 5), LEVELS.high);
     const { names } = facingsNow();
-    assert.ok(names.length >= 5, `${kind} has only ${names}`);
+    // Neon draws its own ground and walls.
+    assert.ok(names.length >= (kind === 'neon' ? 3 : 5), `${kind} has only ${names}`);
     const full = surfaceBytes(names, 'full') + libraryBytes('full');
     const light = surfaceBytes(names, 'light') + libraryBytes('light');
     assert.ok(full < 100e6, `${kind}: ${full}`);
@@ -223,9 +218,9 @@ test('the skyline is high on both sides of a narrow street, low along it, and fl
   assert.ok(south > 0.88 && north > 0.88, `${south}, ${north}`);
   // From on top of a building there's nothing higher.
   assert.deepEqual(at(skylineOf(street), 0, 12), [0, 0, 0, 0]);
-  const island = buildArena('island', 5);
+  const island = mapOf('island', 5);
   const [, , , shore] = at(skylineOf(island), 0, -205);
   assert.equal(shore, 0, 'nothing out to sea');
   // On average there's a lot more in the way in the City than on the Island.
-  assert.ok(average(skylineOf(buildArena('city', 5))) > average(skylineOf(island)) * 1.5);
+  assert.ok(average(skylineOf(mapOf('city', 5))) > average(skylineOf(island)) * 1.5);
 });

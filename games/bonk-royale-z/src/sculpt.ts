@@ -4,6 +4,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { cladMaterial, spotStuff, stuffCode } from './cladding.ts';
 import type { Grain } from './cladding.ts';
 import type { Detail } from './detail.ts';
+import { litMaterial } from './lighting.ts';
 import { recipeOf } from './materials.ts';
 import type { Material } from './materials.ts';
 import type { Vec } from './shapes.ts';
@@ -35,7 +36,7 @@ let claySurface: THREE.MeshStandardMaterial | null = null;
  * and steel are one draw. The pictures of each are laid on by cladding.ts.
  */
 export function clayMaterial(): THREE.MeshStandardMaterial {
-  return claySurface ??= cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }));
+  return claySurface ??= cladMaterial(litMaterial({ vertexColors: true }));
 }
 
 // --- Shapes ---

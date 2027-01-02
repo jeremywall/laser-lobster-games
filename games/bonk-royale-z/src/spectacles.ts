@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ARROW_COLOR } from './bodywork.ts';
 import { cladMaterial, stuffCode } from './cladding.ts';
 import { alienHead } from './folk.ts';
+import { litMaterial } from './lighting.ts';
 import type { Material } from './materials.ts';
 import { Clay, of, sliceAt, surface } from './sculpt.ts';
 import type { Coat, Slice } from './sculpt.ts';
@@ -80,7 +81,7 @@ export const saucerHull = (c: Clay): void => {
 /** The dome over the pilot: see-through glass, brighter toward its edge. */
 export const domeShape = (fine: boolean): THREE.BufferGeometry =>
   new Clay(fine ? 'full' : 'lighter').add(new THREE.SphereGeometry(1, fine ? 48 : 24, fine ? 20 : 10, 0, Math.PI * 2, 0, Math.PI / 2), of('glass', 0x9ff0ff, 0.04, 0.15)).build().shape;
-export const domeGlass = once(() => cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false })));
+export const domeGlass = once(() => cladMaterial(litMaterial({ vertexColors: true, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false })));
 
 // --- The pirates ---
 
@@ -425,8 +426,8 @@ export function mirrorTiles(fine: boolean): THREE.BufferGeometry {
   return finished(g, 'chrome', 0.12, 1);
 }
 /** What the tiles are drawn with, tinted by their glow, and what holds them up. Both are seen from right across the map, so the fog leaves them alone. */
-export const mirrorLook = once(() => cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x332244, fog: false })));
-export const mirrorSteel = once(() => cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, fog: false })));
+export const mirrorLook = once(() => cladMaterial(litMaterial({ vertexColors: true, emissive: 0x332244, fog: false })));
+export const mirrorSteel = once(() => cladMaterial(litMaterial({ vertexColors: true, fog: false })));
 
 /** What holds the mirror ball up: the dark ball under its tiles, a steel cap with a motor, and a chain of real links. */
 export const mirrorCore = (c: Clay): void => {
@@ -458,7 +459,7 @@ const CAP = 7;
 const SKIN = { round: 3, long: 6 };
 /** It's a new shape every frame, so its skin goes by where each corner is along it and round it (`laid`), and never slides about. */
 const wetSkin = once(() => {
-  const look = new THREE.MeshStandardMaterial({ vertexColors: true });
+  const look = litMaterial({ vertexColors: true });
   look.defines = { ...look.defines, LAID: '' };
   return cladMaterial(look);
 });
@@ -583,7 +584,7 @@ export const sucker = (c: Clay): void => {
 
 /** The wave and the flood behind it: see-through water with ripples in it, however far it's stretched. */
 const waterLook = (more: THREE.MeshStandardMaterialParameters) => once(() => {
-  const look = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, ...more });
+  const look = litMaterial({ vertexColors: true, transparent: true, ...more });
   look.defines = { ...look.defines, STRETCHED: '' };
   return cladMaterial(look);
 });

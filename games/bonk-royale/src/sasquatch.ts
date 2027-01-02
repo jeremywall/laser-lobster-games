@@ -184,8 +184,7 @@ function step(arena: Arena, s: Sasquatch, dx: number, dz: number): void {
   s.z += dz * WALK_SPEED * DT;
   pushOut(arena, s, SQUATCH_RADIUS);
   // Downhill, it follows the slope.
-  const down = standing ? slopeBelow(arena, s.x, s.z, s.y) : -1;
-  if (down >= 0) s.y = down;
+  if (standing) s.y = slopeBelow(arena, s.x, s.z, s.y) ?? s.y;
   const floor = floorAt(arena, s.x, s.z, s.y);
   s.vy -= GRAVITY * DT;
   s.y += s.vy * DT;

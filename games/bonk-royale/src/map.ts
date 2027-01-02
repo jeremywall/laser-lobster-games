@@ -1,5 +1,6 @@
-import { groundAt, HALF, INLAND, isGentle, SHORE, trunkRadius } from './arena.ts';
-import type { Arena } from './arena.ts';
+import { groundAt, HALF, INLAND, isGentle, lowestOf, SHORE, trunkRadius } from './arena.ts';
+import type { Arena, Hill } from './arena.ts';
+import { facesOf } from './mountains.ts';
 import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
 
@@ -21,7 +22,12 @@ const COLORS: Record<string, string> = {
   fountain: '#7fd0ee', bench: '#8a5a36',
 };
 const STRIPS = { road: '#4a4d52', sidewalk: '#b4b0a6', lawn: '#6fa84f', sand: '#e3cf98', path: '#9c8a6a' };
-const GROUND = { city: '#8a8578', island: '#7fb85a', suburbs: '#7d8f5a', forest: '#3f5233' };
+const GROUND = { city: '#8a8578', island: '#7fb85a', suburbs: '#7d8f5a', forest: '#3f5233', neon: '#1d1033' };
+/** Neon's own colors: everything's dark but what you can hide behind, in glowing outlines. */
+const NEON_COLORS: Record<string, string> = {
+  building: '#3f6f9c', cube: '#8a5cae', pyramid: '#a866b4', wall: '#8a5cae', rock: '#5a62a0', crate: '#c08a78', car: '#7f86b8',
+};
+const NEON_STRIPS: Record<string, string> = { road: '#0b0714', sidewalk: '#33235a' };
 
 export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   canvas.width = canvas.height = SIZE;
@@ -49,31 +55,60 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
   }
-  // Hills are lighter the higher they go, so you can find high ground. The City's and the Suburbs' rises are too gentle to be worth finding.
-  if (arena.hills.length > 0 && !isGentle(arena)) {
+  // Hills are lighter the higher they go, so you can find high ground, and valleys darker the deeper they go. The City's and the Suburbs' rises are too gentle to be worth finding.
+  const neon = arena.kind === 'neon';
+  if (neon) drawNeonLand();
+  else if (arena.hills.length > 0 && !isGentle(arena)) {
     const cell = 4;
     for (let px = 0; px < SIZE; px += cell) {
       for (let pz = 0; pz < SIZE; pz += cell) {
         const [x, z] = [(SIZE / 2 - px - cell / 2) / SCALE, (SIZE / 2 - pz - cell / 2) / SCALE];
         const height = groundAt(arena, x, z);
-        if (height < 0.3) continue;
-        b.fillStyle = `rgba(255, 248, 214, ${Math.min(0.4, (height / arena.peak) * 0.4).toFixed(3)})`;
+        if (Math.abs(height) < 0.3) continue;
+        b.fillStyle = height > 0 ? `rgba(255, 248, 214, ${Math.min(0.4, (height / arena.peak) * 0.4).toFixed(3)})`
+          : `rgba(6, 12, 14, ${((height / lowestOf(arena)) * 0.62).toFixed(3)})`;
         b.fillRect(px, pz, cell, cell);
       }
     }
   }
   for (const s of arena.strips) {
-    b.fillStyle = STRIPS[s.look];
+    b.fillStyle = neon ? NEON_STRIPS[s.look]! : STRIPS[s.look];
     rect(Math.max(s.x0, -HALF), Math.min(s.x1, HALF), Math.max(s.z0, -HALF), Math.min(s.z1, HALF));
   }
+  /** Neon's grid, and its mountains with every fold, the brighter the further they face from the sun's side. */
+  function drawNeonLand() {
+    b.strokeStyle = '#7a2478';
+    b.lineWidth = 0.7;
+    b.beginPath();
+    for (let n = -HALF; n <= HALF; n += 30) {
+      b.moveTo(at(n), at(-HALF));
+      b.lineTo(at(n), at(HALF));
+      b.moveTo(at(-HALF), at(n));
+      b.lineTo(at(HALF), at(n));
+    }
+    b.stroke();
+    b.strokeStyle = '#d868c0';
+    b.lineWidth = 1;
+    for (const hill of arena.hills) {
+      for (const face of facesOf(hill as Required<Hill>)) {
+        const [x, z] = [(face[0][0] + face[1][0] + face[2][0]) / 3 - hill.x, (face[0][2] + face[1][2] + face[2][2]) / 3 - hill.z];
+        b.fillStyle = `hsl(282, 42%, ${(34 + (18 * (x + z)) / Math.max(1, Math.hypot(x, z) * 1.5)).toFixed(0)}%)`;
+        b.beginPath();
+        face.forEach(([px, , pz], i) => (i ? b.lineTo(at(px), at(pz)) : b.moveTo(at(px), at(pz))));
+        b.closePath();
+        b.fill();
+        b.stroke();
+      }
+    }
+  }
   for (const t of arena.trees) {
-    b.fillStyle = t.kind === 'pine' ? '#24502c' : '#3f8a3a';
+    b.fillStyle = neon ? '#58b8c8' : t.kind === 'pine' ? '#24502c' : '#3f8a3a';
     b.beginPath();
     b.arc(at(t.x), at(t.z), Math.max(1.4, trunkRadius(t) * 4 * SCALE), 0, Math.PI * 2);
     b.fill();
   }
   for (const box of arena.boxes) {
-    b.fillStyle = COLORS[box.look] ?? '#777';
+    b.fillStyle = (neon ? NEON_COLORS : COLORS)[box.look] ?? '#777';
     rect(box.x0, box.x1, box.z0, box.z1);
   }
   // Bounce pads: a pink ring with a white middle, big enough to spot.

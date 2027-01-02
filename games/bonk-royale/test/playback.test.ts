@@ -164,7 +164,7 @@ function shootOut(up: number, delayOf: (timing: Playback, now: number) => number
   const match = new Match(['a', 'b'], seeded(1));
   match.useMap('city', 7);
   match.ufoAt = match.chickenAt = Infinity;
-  for (const list of ['boxes', 'trees', 'hills', 'pickups', 'loot', 'pads'] as const) match.arena![list].length = 0;
+  for (const list of ['boxes', 'trees', 'hills', 'valleys', 'pickups', 'loot', 'pads'] as const) match.arena![list].length = 0;
   match.pickupBackAt = [];
   match.vehicles = [];
   match.madeAt = 0;

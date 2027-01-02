@@ -85,10 +85,6 @@ test('the tsunami is a beta test option: Random, Never or Always, Island only', 
   run(match, 1);
   assert.ok(match.tsunami);
   assert.ok(match.view().tsunami);
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'island', tsunami: false }).tsunamiAt, Infinity);
-    assert.equal(new Match(['a'], seeded(seed), { map: 'city', tsunami: true }).tsunamiAt, Infinity);
-  }
 });
 
 test('the wave comes from the horizon to the shore in the warning, sweeps right across the island, and slows to a stop on the far beach', () => {

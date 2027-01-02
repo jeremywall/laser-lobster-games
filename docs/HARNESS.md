@@ -30,11 +30,12 @@ repository was public.
    what people with write access wrote and the harness's own comments (see "Whose words Claude
    reads" below). It follows CLAUDE.md, bumps the version of the platform or game
    it changes (see "Versions" in CLAUDE.md), runs typecheck, the tests of what it changed
-   (`pnpm test --changed`) and build, pushes, and opens
+   (`pnpm test --changed`) and build, brings in the latest `main`, pushes, and opens
    a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
 5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
-   request.
+   request. A second comment says where the time went (see "Where the time goes"), and the build
+   is added to the log behind the dashboard (see "The dashboard").
 6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
    pushes them to the same branch.
 7. **It merges itself.** When `checks.yml` passes on the pull request, `harness-automerge.yml`
@@ -43,15 +44,16 @@ repository was public.
    it as a draft or close it before its checks finish.
 8. **The next issue is picked.** Once the pull request has merged and the "Release to prod" pull
    request is updated, the harness looks at the labels again and builds whichever ready issue comes
-   first, starting from a `main` that has the change.
+   first, starting from a `main` that has the change. Another build, for a different game, may still be on.
 
 ## The pool
 
 The open issues labeled `harness:ready` are a pool of work, and their labels say what comes first.
-Nothing waits in a line. One issue is built at a time, and when it's done the harness looks at the
-pool again and starts the one that comes first then:
+Nothing waits in a line. Up to four issues are built at once, if they're for different games, and when
+one is done the harness looks at the pool again and starts the one that comes first then:
 
-1. `harness-next.yml` looks at the pool and starts `harness.yml` on one issue.
+1. `harness-next.yml` looks at the pool and starts `harness.yml` on an issue, and on up to three more
+   that can be built alongside.
 2. `harness.yml` builds it, opens the pull request and waits for it to merge.
 3. `harness-automerge.yml` merges it into `main`, closes the issue and has `release-pr.yml` update
    the "Release to prod" pull request.
@@ -59,16 +61,38 @@ pool again and starts the one that comes first then:
    next issue. If none is ready, it stops there.
 
 **What starts it.** `harness-next.yml` looks when an issue gets `harness:ready` or loses
-`planning`, when a build ends, daily at 09:17 UTC, and when you press **Run workflow** on the
-Harness next page. If something is being built, it does nothing, because that build looks again
-when it's done. So marking ten issues ready starts one build, not ten.
+`planning`, when a person closes an issue, when a build ends, daily at 09:17 UTC, and when you press
+**Run workflow** on the Harness next page. If nothing more can be built now, it does nothing,
+because each build looks again when it's done. So marking ten issues ready starts at most two
+builds, not ten.
 
 **The order.** Issues labeled `priority:high` go first, then ones with no priority label, then
 ones labeled `priority:low`, each oldest first (by when the issue was filed). An issue labeled
 `planning` is skipped, even with `harness:ready`. The labels are read when each build is about to
 start, so change them at any time. That never interrupts the issue being built now. To take an
 issue out of the pool, remove `harness:ready`. The picking lives in
-`.github/scripts/pick-issue.sh`, and the rest of the look in `.github/scripts/next-issue.sh`.
+`.github/scripts/pick-issue.sh`, and the rest of the look in `.github/scripts/next-issue.sh`. A
+look's page on GitHub says what it started and what each ready issue it passed over is waiting for.
+
+**What can be built at once.** A `game:` label says which game an issue changes, by its folder in
+`games/`, such as `game:bonk-royale-z`.
+
+- **Issues for different games** are built at the same time.
+- **Two for the same game** never are, because they'd change the same files. The second waits, and the
+  harness looks further down the order for one that can start.
+- **An issue for two or three games** gets a label for each, and waits until none of them is being built.
+- **An issue with no `game:` label builds alone:** it waits until nothing else is being built, and
+  nothing else starts until it's done. That's right for the site, the server, `packages/` and the
+  harness. When it's next in the order, nothing behind it starts either, so it gets its turn.
+
+A new game's issue gets a label for the folder it will have. Make the label if it isn't there yet:
+`gh label create game:<folder>`. Forgetting a label is safe, only slower. The labels are read at each look, so
+don't take one off an issue that's being built.
+
+**Issues that wait for others.** On an issue's page, **Relationships → Mark as blocked by** names an
+issue that has to close first. The harness passes it over until then, whatever its labels. Use it for the
+stages of a game: then a stage that fails or has questions holds up the ones after it, and not the
+rest of the pool.
 
 **Run names.** A Harness run is named after the issue it builds, as in "#12 Add a jump button".
 Harness next runs are the looks, and take seconds. Any other label makes one named "Nothing to
@@ -76,13 +100,21 @@ do", which is skipped at once.
 
 **Waiting for the merge.** A build waits, for up to 20 minutes, until its pull request merges or
 can't merge by itself: closed, a draft, a merge conflict or a failed check. Only then is the next
-issue picked, so issues don't branch from the same `main` and conflict over the same files, such
-as a game's `package.json`.
+issue picked, so issues for the same game don't branch from the same `main` and conflict over the same
+files, such as its `package.json`.
+
+**When two builds clash.** Games share a few files, such as `docs/CONTROLS.md` and, for a new game,
+`pnpm-lock.yaml` and both `games.ts` lists. So Claude brings in the latest `main` before it opens its
+pull request. If the other build still merges a conflicting change first, "Sort out a conflict with
+main" starts a short session (up to 20 minutes) that merges `main` into the branch, keeps both changes,
+runs the checks and pushes, and the build waits for the merge again. If it can't, it says so on the
+issue and the pull request waits for you.
 
 **When it stops.** The next issue is picked even if this one ended blocked, failed or held for you.
 There are two exceptions. If Claude's session fails within 3 minutes, usually at a usage limit, the
-next one would fail the same way, so the harness stops and says so on the issue. And if you cancel a
-build, it stops too. Either way it looks again at the next thing in "What starts it".
+next one would fail the same way, so that build doesn't look for another and says so on the issue. And if
+you cancel a build, it doesn't either. If a second build is on, it still looks when it's done. Otherwise
+the harness looks again at the next thing in "What starts it".
 
 If Claude can't do the work without guessing, it changes nothing. The workflow posts its
 questions on the issue and labels it `harness:blocked`. Answer in a comment and add
@@ -124,6 +156,39 @@ what's left, and `.github/scripts/save-work.sh` pushes it. The `save` job is sep
 Claude works in never has a workflow token that can write to the repository. The finishing session was
 tried out on GitHub with #478.
 
+### Where the time goes
+
+Claude Code keeps a record of each session on the build's machine, with the time of every step. After the
+sessions, "Report where the time went" reads it with `tools/session-times` and puts a table on the run's page
+and on the issue: thinking and writing, running tests, typecheck and build, pictures and other scripts,
+git, and files, with the five slowest commands. A finishing session gets its own table.
+
+- **Thinking and writing** is all the time no command was running, so it includes waiting for Claude's answers.
+- **A command that does several things** counts as one kind, tests first. When two run at once, the time counts once.
+- **It works for a session that was cut off,** because the record is written step by step.
+- **Only totals and plain command names are shown,** never what a command printed, as the record holds everything
+  Claude saw and the repository is public. It's gone when the machine is.
+- **Left out:** the session that sorts out a conflict, which comes later. If the report fails, the build carries on.
+
+### The dashboard
+
+[The dashboard](https://jeremywall.github.io/laser-lobster-games/harness-dashboard.html) charts how long builds
+take, how much of that is tests, how long the tests take on GitHub, and how builds ended. It filters by date,
+game touched, ticket type and result, and a filtered view can be bookmarked.
+
+- **The log** is `builds.jsonl` on the `harness-data` branch, one line for each build. The `log` job in
+  `harness.yml` adds a line with `tools/harness-log` when the build is over. The branch holds nothing else, so
+  the log never touches `main`, starts no checks and deploys nothing. Don't merge or delete it.
+- **Games touched** are the folders in `games/` that the pull request changed, with the lines changed in each. A
+  build with no pull request goes by the issue's `game:` labels. The log also says which other parts changed.
+- **The page** is one file, `docs/harness-dashboard.html`, and has no server: the browser reads the log from GitHub,
+  every 5 minutes and when you press **Refresh**. If GitHub's limit of 60 reads an hour runs out, it uses a copy that can
+  be 5 minutes old, and says so next to the time it was last updated. GitHub Pages serves it from the `docs` folder on `main` (Settings > Pages >
+  Deploy from a branch > `main`, `/docs`), so everything in `docs` is on that site too.
+- **Builds before January 2, 2027** were filled in from GitHub's own records. Those can't say what Claude spent its
+  time on, so they show as "Claude, not split up". For a few early ones the issue isn't known.
+- **If a line is missing,** the build carried on without it. Run `tools/harness-log` by hand with that run's number.
+
 ## Versions
 
 Every pull request the harness opens bumps the version of what it changes, so beta and prod
@@ -159,12 +224,16 @@ approve, because `github-actions[bot]` opens them, and showed an "Approve workfl
 
 **Keeping checks quick.** `checks.yml` runs only on pull requests, not again on the push to
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
-use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's, Bonk
-Royale X's and Bonk Royale Z's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
-touch them checks in well under a minute. Claude does the same before it opens the pull request, with
-`pnpm test --changed`, so a small change doesn't wait for every game's tests. That also counts
-files not committed yet. The list of root setup files is in both `checks.yml` and
-`tools/test-runner/src/changed.ts`; keep the two the same.
+use them (`pnpm test --changed`), unless the root setup changed. Bonk Royale Z's tests take
+just under 3 minutes, Bonk Royale's about 3, Bonk Royale X's about 2 and the rest a few seconds, so a pull
+request that doesn't touch them checks in well under a minute. Claude runs the same command before it
+opens the pull request, which also counts files not committed yet.
+
+The root setup is the root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `tsconfig.json`. Two
+changes to it don't test everything, because they can't break another game: a new site version, and a game
+or package added to the lockfile, or asking for something else, when nothing else in it changes. So a new
+game tests itself, the site and the server. A new or updated library does test everything. The rules are in
+`tools/test-runner/src/changed.ts`. Checks are stopped after 30 minutes, and then the pull request can't merge.
 
 **Following the tests in a log.** Every finished test's line says how far along the run is, such as
 `[ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)`, the same in a harness run, in
@@ -245,8 +314,9 @@ itself. There's no plans folder to keep in sync.
 - **Ready when Open questions is empty.** Do a last pass on the body, then swap `planning` for
   `harness:ready`.
 - **Split big plans into stages.** One run makes one pull request, so a big game is better as a
-  parent issue with GitHub sub-issues: a playable core first, then bots, then polish. Mark each
-  stage ready in order. The parent closes itself when its last sub-issue closes (see "Parent
+  parent issue with GitHub sub-issues: a playable core first, then bots, then polish. Give each stage
+  the game's `game:` label, mark each one as blocked by the one before (see "The pool"), and then
+  they can all be marked ready together. The parent closes itself when its last sub-issue closes (see "Parent
   issues" below).
 
 ### Parent issues
@@ -279,6 +349,7 @@ same way. A parent written by someone without write access is left alone.
 | `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue. Without one it's Opus. |
 | `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
 | `priority:high` / `priority:low` | You | Optional: work this issue before, or after, the other ready issues. |
+| `game:<folder>` | You | Which game the issue changes, one label for each. Issues for different games can be built at once; one without this label builds alone. |
 | `planning` | You | Still being worked out. The harness ignores it; swap it for `harness:ready` when the plan is done. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
@@ -296,12 +367,17 @@ merging, keeps its label.
 | `.github/workflows/harness-parents.yml` | Closes a parent issue when its last sub-issue is closed by a person |
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
-| `.github/scripts/pick-issue.sh` | Picks the next ready issue and its model; `harness.yml` fetches it from `main` at the start of each run |
+| `.github/scripts/next-issue.sh` | Starts builds until four are on or no other issue can start; `harness-next.yml` runs it |
+| `.github/scripts/pick-issue.sh` | Picks the next ready issue that can start and its model; `harness.yml` fetches it from `main` at the start of each run |
+| `.github/scripts/wait-for-merge.sh` | Waits for a build's pull request to merge, and says if it conflicts; `harness.yml` fetches it from `main` |
 | `.github/scripts/leftover-work.sh` | Finds work a session left without a pull request, and packs up what isn't pushed; `harness.yml` fetches it from `main` |
 | `.github/scripts/save-work.sh` | Pushes that work to a branch and says where on the issue |
 | `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
+| `tools/harness-log` | Adds each build to the log on `harness-data` |
+| `docs/harness-dashboard.html` | Charts of the log |
+| `tools/session-times` | Says where a build's time went; `harness.yml` fetches it from `main` |
 | `tools/test-runner` | What `pnpm test` runs: counts the tests, runs them and prints how far along it is |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 
@@ -324,12 +400,14 @@ Done once, by the repo owner:
 
 | Setting | Value | File |
 | --- | --- | --- |
-| Issues built at a time | 1 | `next-issue.sh`, and `concurrency: harness` in `harness.yml` |
+| Issues built at once | 2, for different games | `MAX_BUILDS` in `next-issue.sh` |
 | Wait for the pull request to merge | 20 min | `harness.yml` |
-| Job timeout | 145 min | `harness.yml` |
+| Sorting out a conflict | 20 min, 60 turns | `harness.yml` |
+| Job timeout | 190 min | `harness.yml` |
 | Claude's session | 90 min, 200 turns | `harness.yml` |
 | Finishing session | 25 min, 80 turns | `harness.yml` |
 | Unpushed work kept on the run's page | 14 days | `harness.yml` |
+| Checks on a pull request | 30 min | `checks.yml` |
 | Daily look for work | 09:17 UTC | `harness-next.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |
@@ -337,13 +415,18 @@ Done once, by the repo owner:
 
 ## Limits and known issues
 
-- **One issue at a time.** The rest stay at `harness:ready`. If nothing is being built and ready
-  issues are left, press **Run workflow** on the Harness next page.
+- **Four issues at a time, and one for each game.** The rest stay at `harness:ready`. If nothing is being
+  built and ready issues are left, press **Run workflow** on the Harness next page. Its page says what
+  each one is waiting for.
+- **Don't start `harness.yml` by hand.** It builds the issue you give it without looking at what else is
+  being built. Run **Harness next** instead.
 - **A build still uses minutes while it waits for its merge,** about 5 minutes per issue for checks
   and the merge.
 - **Minutes.** The repository is public, so Actions on GitHub's standard runners is free. A
   ticket takes roughly 10–30 minutes of run time.
-- **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
+- **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code, and two
+  builds at once use them up about twice as fast, and four about four times. To change how many, set
+  `MAX_BUILDS` in `.github/scripts/next-issue.sh`. A
   run that hits the limit fails and is labeled `harness:failed`, and if it hit it right at the start
   the harness stops picking issues (see "When it stops"). Opus, the default, uses the
   limits up faster than Sonnet; label small jobs `model:sonnet` to save them.

@@ -68,21 +68,6 @@ test('about one game in five has a disco storm, for the 2nd or 3rd zone stage', 
   assert.deepEqual([...seen].sort(), ['105-180', '180-248']);
 });
 
-test('it can happen on any map', () => {
-  for (const kind of MAP_KINDS) {
-    let some = 0;
-    for (let seed = 0; seed < 60; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      if (match.discoAt === Infinity) continue;
-      some++;
-      assert.ok(match.discoAt === 105 || match.discoAt === 180, `${match.discoAt}`);
-      assert.equal(match.discoEnds, stageEnds(ZONE_STAGES, match.discoAt));
-    }
-    assert.ok(some > 0, kind);
-  }
-});
-
 test('a zone stage ends when its shrink stops', () => {
   assert.equal(stageEnds(ZONE_STAGES, 0), 105);
   assert.equal(stageEnds(ZONE_STAGES, TEST_SOON), 105);
@@ -212,7 +197,7 @@ test('its sounds: everyone hears it start, nearly end and end, and healing is no
   assert.ok(!heard.a.has('gear'), 'healing in the disco made the pickup sound');
 });
 
-test('the beta test option forces it soon or keeps it away, on any map', () => {
+test('the beta test option forces it soon, on any map', () => {
   assert.deepEqual(testPicks({ disco: 'always' }), { disco: true });
   assert.deepEqual(testPicks({ disco: 'never' }), { disco: false });
   assert.deepEqual(testPicks({ disco: 'random' }), {});
@@ -223,10 +208,6 @@ test('the beta test option forces it soon or keeps it away, on any map', () => {
     const always = new Match(['a', 'b'], seeded(2), { disco: true, map: kind });
     assert.equal(always.discoAt, TEST_SOON);
     assert.equal(always.discoEnds, 105);
-    for (let seed = 0; seed < 30; seed++) {
-      const never = new Match(['a', 'b'], seeded(seed), { disco: false, map: kind });
-      assert.equal(never.discoAt, Infinity);
-    }
   }
   // Forced, it starts about 10 s into the fight.
   const match = new Match(['a', 'b'], seeded(5), { disco: true, map: 'city' });

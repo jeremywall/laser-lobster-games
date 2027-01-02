@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import {
-  AIR_OFF, airPose, blowsIn, DROP_HARD, extraOf, FALL_SECONDS, FLINCH_MOST, hardness, isSat, LAND_HARD, lyingPose, newActing, OUT_SECONDS, stepActing, takeBlow, UP_SECONDS,
+  AIR_OFF, airPose, blowsIn, DROP_HARD, extraOf, FALL_SECONDS, FLINCH_MOST, hardness, isSat, LAND_HARD, loseFooting, lyingPose, newActing, OUT_SECONDS, stepActing, takeBlow, UP_SECONDS,
 } from '../src/acting.ts';
 import type { Acting, Blow, Seen } from '../src/acting.ts';
 import { MOVES } from '../src/clips.ts';
@@ -142,6 +142,32 @@ test('thrown by a blast, they go flying if they leave the ground, and only flinc
   takeBlow(a, blow({ thrown: true }), 0, 0, 0);
   stand(a, 1);
   drop(a, 0, JUMP, {}, () => assert.equal(a.thrown, 0));
+});
+
+test('drawn further in the past, they still go flying when they get to it, and never stand on what a rocket has destroyed', () => {
+  // The news of it comes this much sooner than usual before they're drawn leaving the ground, at the longest delay there is.
+  const wait = 0.22;
+  for (const [waited, thrown] of [[wait, 1], [0, 0]] as const) {
+    const a = newActing();
+    stand(a, 0.1);
+    takeBlow(a, blow({ thrown: true }), 0, 0, 0, waited);
+    stand(a, 0.15 + wait);
+    drop(a, 0, 7, {}, () => { if (a.air) assert.equal(a.thrown, thrown); });
+  }
+  // What they stood on is gone, but they're not drawn starting to drop for a moment: in the air all the while, then landed.
+  for (const high of [0.45, 1.5]) {
+    const a = newActing();
+    stand(a, 0.1, { y: high });
+    loseFooting(a);
+    for (let t = 0; t < 0.3; t += DT) {
+      stepActing(a, seen(high), DT);
+      assert.ok(a.air, `${high} up at ${t}`);
+    }
+    drop(a, high, 0, {});
+    assert.ok(!a.air);
+    stand(a, 1);
+    assert.ok(upright(a));
+  }
 });
 
 test('knocked down: they fall over, sit up and wait, are helped, and get back to a normal stance', () => {

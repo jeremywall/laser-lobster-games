@@ -25,7 +25,7 @@ function field(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('city', 11);
   for (const key of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'lowGravityAt', 'chickenAt'] as const) match[key] = Infinity;
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [{ x: 0, z: 0 }] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], pads: [{ x: 0, z: 0 }] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') tick(match);
   return match;
@@ -101,7 +101,7 @@ test('it can be forced to start soon, or kept away, from the beta test options',
   assert.deepEqual(testPicks({ gravity: 'always' }), { gravity: true });
   assert.deepEqual(testPicks({ gravity: 'never' }), { gravity: false });
   assert.deepEqual(testPicks({ gravity: 'sometimes' }), {});
-  for (const map of ['city', 'island', 'suburbs', 'forest'] as const) {
+  for (const map of ['city', 'island', 'suburbs', 'forest', 'neon'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, gravity: true }).lowGravityAt, TEST_SOON);
   }
   for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a'], seeded(seed), { map: 'city', gravity: false }).lowGravityAt, Infinity);

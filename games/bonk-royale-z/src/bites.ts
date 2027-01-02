@@ -3,6 +3,7 @@ import { HALF } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { cladMaterial } from './cladding.ts';
 import { canCrack } from './cracks.ts';
+import { litMaterial } from './lighting.ts';
 import type { Vec } from './scorch.ts';
 import { builtOf } from './smash.ts';
 
@@ -32,7 +33,7 @@ let surface: THREE.MeshStandardMaterial | null = null;
 /** The material of everything that can have bits missing. It's `mapMaterial` otherwise, and only a building that's damaged costs any more to draw. */
 export function bittenMaterial(): THREE.MeshStandardMaterial {
   if (surface) return surface;
-  const material = (surface = cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), true));
+  const material = (surface = cladMaterial(litMaterial({ vertexColors: true }), true));
   const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);

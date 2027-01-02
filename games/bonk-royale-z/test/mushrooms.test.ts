@@ -75,20 +75,10 @@ test('the mushroom ring only comes to the Forest, in about 1 game in 3, inside i
   assert.equal(MUSHROOM_CHANCE, 1 / 3);
   assert.deepEqual(MUSHROOM_WINDOW, [30, 200]);
   assert.ok(came > games * 0.28 && came < games * 0.39, `${came} of ${games}`);
-  // And Match rolls it, for the Forest only.
-  let forest = 0;
-  for (let seed = 0; seed < 30; seed++) {
-    for (const kind of seed < 5 ? MAP_KINDS : ['forest' as const]) {
-      const match = new Match(['a'], seeded(seed * 7919 + 3));
-      match.useMap(kind, seed);
-      if (kind !== 'forest') assert.equal(match.mushroomAt, Infinity, kind);
-      else if (match.mushroomAt !== Infinity) forest++;
-    }
-  }
-  assert.ok(forest > 3 && forest < 20, `${forest} of 30`);
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
-test('it can be forced soon in the Forest, or kept away, from the beta test options', () => {
+test('it can be forced soon in the Forest, from the beta test options', () => {
   const option = manifest.testOptions!.find((o) => o.key === 'mushrooms');
   assert.ok(option);
   assert.equal(option.label, 'Mushrooms');
@@ -100,9 +90,6 @@ test('it can be forced soon in the Forest, or kept away, from the beta test opti
   assert.equal(new Match(['a'], seeded(1), { map: 'forest', mushrooms: true }).mushroomAt, TEST_SOON);
   for (const map of ['city', 'island', 'suburbs'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, mushrooms: true }).mushroomAt, Infinity, map);
-  }
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'forest', mushrooms: false }).mushroomAt, Infinity);
   }
   // Forced, they sprout TEST_SOON seconds into the fight, on the real Forest.
   const match = new Match(['a', 'b'], seeded(5), { map: 'forest', mushrooms: true });
@@ -445,7 +432,7 @@ test('bots grab small mushrooms close by and sometimes bounce on the caps', () =
   let bounced = 0;
   let ate = 0;
   // The ring isn't always near anyone, so play on until it's been used both ways.
-  for (let seed = 0; seed < 3 || (seed < 20 && !(bounced && ate)); seed++) {
+  for (let seed = 0; seed < 20 && !(bounced && ate); seed++) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
     const random = seeded(seed + 30);
     const game = new Match(ids, random, { map: 'forest', mushrooms: true });

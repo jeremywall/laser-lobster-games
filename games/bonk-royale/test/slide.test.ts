@@ -27,6 +27,7 @@ function fight(...ids: string[]) {
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.hills = [];
+  match.arena!.valleys = [];
   match.arena!.pickups = [];
   match.arena!.loot = [];
   match.arena!.pads = [];
@@ -163,7 +164,7 @@ test('a second press of crouch cancels a slide and you sprint on, without pressi
 function slideOnHill(z: number) {
   const match = fight('a', 'b');
   const hill: Hill = { x: 0, z: 0, r: 50, h: 9 };
-  Object.assign(match.arena!, { hills: [hill], peak: 9.5 });
+  Object.assign(match.arena!, { hills: [hill], valleys: [], peak: 9.5 });
   const a = who(match, 'a');
   // Start on the ground there, and run up to speed.
   put(match, 'a', 0, z - 4, 20);
@@ -349,6 +350,7 @@ test('your own browser slides the same as the server, and agrees with it', () =>
   arena.boxes = [];
   arena.trees = [];
   arena.hills = [];
+  arena.valleys = [];
   arena.pads = [];
   const self = new Self(arena, match.view().players.find((p) => p.id === 'a')!);
   for (let i = 0; i < 40; i++) {

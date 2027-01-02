@@ -8,8 +8,9 @@ import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RI
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
-import { blowsIn, isSat, newActing, OUT_SECONDS, stepActing, takeBlow } from './acting.ts';
+import { blowsIn, isSat, loseFooting, newActing, OUT_SECONDS, stepActing, takeBlow } from './acting.ts';
 import type { Blow } from './acting.ts';
+import { litMaterial } from './lighting.ts';
 import { createChute } from './parachute.ts';
 import { createCrowd } from './crowd.ts';
 import { bestDetail, bigDetailAt, claddingAt, crowdDetail, detailAt, peopleDetail, poseEvery } from './detail.ts';
@@ -69,8 +70,12 @@ import { areUp, CAP_TOP, CAP_WIDE, grownAt, MUSHROOM_LASTS, shroomAt, SIZE_SCALE
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { ANIMALS, ZOO_KINDS } from './zoo.ts';
+import { around, leadOf, posed } from './moment.ts';
+import type { Update } from './moment.ts';
+import { DELAY_MS, Playback } from './playback.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
+import { keepPlaces } from './places.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { DriveSelf, GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
@@ -91,26 +96,27 @@ import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
 import {
-  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  addSlowness, canJudge, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
+import { AutoTip, readIgnored } from './tip.ts';
 import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
 import { createCrackwork } from './crackwork.ts';
 import { createRubble } from './rubble.ts';
 import { createScorches } from './scorches.ts';
 import { createWorld, disposeAll } from './world.ts';
-import { createFireflies, createPersonGlow, personGlow } from './night.ts';
+import { createFireflies } from './night.ts';
 import type { Fireflies } from './night.ts';
 import { darkAt, sunsetAt } from './nightfall.ts';
 import type { World } from './world.ts';
 
-/** Others are drawn slightly in the past, so there's always a next spot to glide to. */
-const DELAY_MS = TICK_MS * 2;
 /** The server ignores players who send too much, so space messages out. */
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
+/** While firing, the server's told what our screen shows again once its delay has changed by this much, in milliseconds. */
+const DELAY_MOVED = 10;
 const EASY_KEY = 'bonk-royale-z-easy-controls';
 /** Whether you last played in 1st or 3rd person, saved on the device. */
 const VIEW_KEY = 'bonk-royale-z-view';
@@ -118,6 +124,8 @@ const VIEW_KEY = 'bonk-royale-z-view';
 const QUALITY_KEY = 'bonk-royale-z-quality';
 /** Where Auto settled on this device, so the next round starts there (see quality.ts). */
 const SETTLED_KEY = 'bonk-royale-z-settled';
+/** How many times in a row "Try Auto quality" was left alone (see tip.ts). */
+const TIP_KEY = 'bonk-royale-z-tip-ignored';
 /** How fast easy controls turn you, in radians a second. */
 const EASY_TURN = 2.2;
 const MOUSE_TURN = 0.0022;
@@ -198,8 +206,10 @@ const MOST_GNOME_PROPS = 16;
 const GNOME_SHOW = 70;
 
 const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', bubble: '🫧', flame: '🔥' };
+/** How much brighter the zone's wall is on Neon. */
+const NEON_WALL = 1.7;
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
-  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
+  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', neon: '🌆', random: '🎲',
 };
 /** How far each shot kicks the view up, in radians. */
 const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, bubble: 0.015, flame: 0 };
@@ -310,11 +320,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   slimeCoat.visible = false;
   // Knocked down (see teams.ts): little stars going round and round over their head.
   const stars = createStars(version);
-  // At night, a faint glow round them, so they can still be seen in the dark.
-  const nightGlow = createPersonGlow(player.color);
   // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
   const body = new THREE.Group();
-  body.add(person.group, chute.group, glow, slimeCoat, nightGlow, stars);
+  body.add(person.group, chute.group, glow, slimeCoat, stars);
   root.add(body, label);
   scene.add(root);
   /** How big they're drawn, eased toward their size so they grow and shrink with a boing. */
@@ -463,9 +471,17 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       hurt = 1;
       if (shielded) shieldFlash = 1;
     },
-    /** Hit or knocked about: they flinch away from it, or go flying. */
-    knock(blow: Blow) {
-      if (last) takeBlow(acting, blow, last.x, last.z, last.yaw);
+    /** Hit or knocked about: they flinch away from it, or go flying. `at` is where they really were (if not where they're drawn), and `wait` how much longer than usual until they're drawn leaving the ground, in seconds. */
+    knock(blow: Blow, at: { x: number; z: number } | undefined, wait: number) {
+      if (last) takeBlow(acting, blow, (at ?? last).x, (at ?? last).z, last.yaw, wait);
+    },
+    /** Whether they're drawn with something under their feet. */
+    isStood(arena: Arena): boolean {
+      return !!last && last.y - floorAt(arena, last.x, last.z, last.y + 0.5, true) < 0.06;
+    },
+    /** A rocket's just destroyed what they're drawn standing on. */
+    letGo() {
+      loseFooting(acting);
     },
     /** Knocked out: they fall over where they are. False if there's nothing to see, or they're sat down already. */
     knockOut(): boolean {
@@ -490,11 +506,6 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       if (y <= ground) out.vy = 0;
       this.show({ ...last, y }, { ...view, alive: false, down: 0, gliding: false, riding: false, caught: null, washed: 0 }, dt, false, ground);
       return null;
-    },
-    /** How brightly they glow in the Forest's night (see night.ts), 0 for not at all. */
-    glowAtNight(level: number) {
-      nightGlow.visible = level > 0.005;
-      nightGlow.material.opacity = level;
     },
     hide() {
       root.visible = false;
@@ -539,7 +550,7 @@ const GNOME_STEP = 1.5;
  * have come alive, waddling about. One shape each, so they're cheap to draw on phones.
  */
 function createGnomes(scene: THREE.Scene, arena: Arena) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  const material = litMaterial({ vertexColors: true, roughness: 0.55 });
   const place = new THREE.Object3D();
   const ornaments = createCrowd(scene, createGnomeGeometry, material, arena.gnomes.length + MOST_GNOME_PROPS);
   const live = createCrowd(scene, createGnomeGeometry, material, GNOME_COUNT[1], { shadow: true });
@@ -1486,10 +1497,10 @@ const ARM_SUCKERS = 20;
 function createKraken(scene: THREE.Scene, arena: Arena) {
   const most = KRAKEN_ARMS;
   const body = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x9b4fd1, roughness: 0.5 }), most * ARM_BALLS,
+    new THREE.SphereGeometry(1, 10, 8), litMaterial({ color: 0x9b4fd1, roughness: 0.5 }), most * ARM_BALLS,
   );
   const suckers = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf8b8e4, roughness: 0.6 }), most * ARM_SUCKERS,
+    new THREE.SphereGeometry(1, 8, 6), litMaterial({ color: 0xf8b8e4, roughness: 0.6 }), most * ARM_SUCKERS,
   );
   // They're spread right round the island, so never skip drawing them.
   body.frustumCulled = suckers.frustumCulled = false;
@@ -1674,9 +1685,9 @@ function createKraken(scene: THREE.Scene, arena: Arena) {
  * they're about to pop, with a red circle on the ground showing how far the pop reaches.
  */
 function createChickens(scene: THREE.Scene, arena: Arena) {
-  const bodies = createCrowd(scene, createChickenGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
-  const wings = createCrowd(scene, createWingGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
-  const eggs = createCrowd(scene, createEggGeometry, new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
+  const bodies = createCrowd(scene, createChickenGeometry, litMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
+  const wings = createCrowd(scene, createWingGeometry, litMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
+  const eggs = createCrowd(scene, createEggGeometry, litMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
   /** One chicken: its body and two wings. */
   const henCost = (version: Detail) => bodies.cost(version) + wings.cost(version) * 2;
   const markers = Array.from({ length: EGG_MOST }, () => {
@@ -1800,12 +1811,12 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   // Extruded across the island, then turned so it runs along x, with its face toward -z.
   const body = new THREE.ExtrudeGeometry(shape, { depth: WAVE_WIDTH, bevelEnabled: false, curveSegments: 1 })
     .rotateY(Math.PI / 2).translate(-WAVE_WIDTH / 2, 0, 0);
-  const wave = new THREE.Mesh(body, new THREE.MeshStandardMaterial({
+  const wave = new THREE.Mesh(body, litMaterial({
     color: 0x2b8fd6, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
   }));
   const foam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16, 0.16, WAVE_WIDTH, 6, 1).rotateZ(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+    litMaterial({ color: 0xffffff, roughness: 0.8 }),
   );
   foam.position.set(0, 0.95, 0.2);
   const crest = new THREE.Group();
@@ -1813,7 +1824,7 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   // The flood water behind it: a flat sheet from its foot back out to sea.
   const sheet: THREE.Mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(WAVE_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x3aa0e0, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false }),
+    litMaterial({ color: 0x3aa0e0, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false }),
   );
   const root = new THREE.Group();
   root.add(crest, sheet);
@@ -1953,6 +1964,7 @@ export const game: ClientGame<State, Action> = {
     // --- The scene ---
 
     const scene = new THREE.Scene();
+    keepPlaces(scene);
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 1400);
     camera.rotation.order = 'YXZ';
     /** Wider on a tall screen. */
@@ -1960,6 +1972,7 @@ export const game: ClientGame<State, Action> = {
 
     // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
     const handScene = new THREE.Scene();
+    keepPlaces(handScene);
     const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
     // It's really in front of the camera, so it reflects what's round you there.
     placeSkyline(handScene, camera);
@@ -2139,9 +2152,16 @@ export const game: ClientGame<State, Action> = {
           color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
         }),
       );
+      // Down in a valley it goes on below the flat ground, as bright as it is there.
+      const skirt = new THREE.CylinderGeometry(1, 1, 1, 200, 1, true).translate(0, -0.5, 0);
+      const uv = skirt.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 0.01);
+      const below = new THREE.Mesh(skirt, mesh.material);
+      below.visible = false;
+      mesh.add(below);
       mesh.visible = false;
       scene.add(mesh);
-      return { mesh, texture };
+      return { mesh, below, texture };
     })();
 
     /** The Forest's fireflies, made with the map, hidden until night falls. */
@@ -2224,7 +2244,16 @@ export const game: ClientGame<State, Action> = {
     const slimeSplat = el('nr-slime', wrap);
 
     const top = el('nr-top', wrap);
-    const feed = el('nr-feed', top);
+    const left = el('nr-left', top);
+    // "Running slow? Try Auto quality" (see tip.ts), at the top, clear of the crosshair and of both thumbs.
+    const tipBox = el('nr-tip', left);
+    tipBox.setAttribute('role', 'status');
+    el('', tipBox, 'span').textContent = 'Running slow? Try Auto quality';
+    const tipButton = el('nr-pill nr-tip-button', tipBox, 'button') as HTMLButtonElement;
+    el('', tipButton, 'span').textContent = 'Use Auto';
+    const tipKey = el('nr-tip-key', tipButton, 'span');
+    tipBox.hidden = true;
+    const feed = el('nr-feed', left);
     const status = el('nr-status', top);
     const aliveLabel = el('nr-alive', status);
     const zoneLabel = el('nr-zone', status);
@@ -2470,8 +2499,8 @@ export const game: ClientGame<State, Action> = {
       const level = quality === 'auto' ? `Auto (${QUALITY_NAMES[levelAt(rung)]})` : QUALITY_NAMES[quality];
       stats(`${level} · step ${rung}/${LADDER.length} · ${sharpness.toFixed(2)}× px`);
     }
-    function nextQuality() {
-      quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!;
+    function setQuality(choice: Choice) {
+      quality = choice;
       try { localStorage.setItem(QUALITY_KEY, quality); } catch { /* Private browsing. */ }
       // Auto goes back to where this device starts, and steps down from there if it must.
       settled = null;
@@ -2481,8 +2510,40 @@ export const game: ClientGame<State, Action> = {
       applyRung(next.rung);
       slowness = 0;
       settleAt = performance.now() + SETTLE_MS;
+      tip.changed();
+      showTip();
+    }
+    function nextQuality() {
+      setQuality(QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!);
       return quality;
     }
+    /** Says so when a quality picked by hand runs slow (see tip.ts). */
+    let tipIgnored = 0;
+    try { tipIgnored = readIgnored(localStorage.getItem(TIP_KEY)); } catch { /* Private browsing. */ }
+    const tip = new AutoTip(tipIgnored, (ignored) => {
+      try { localStorage.setItem(TIP_KEY, String(ignored)); } catch { /* Private browsing. */ }
+    });
+    function showTip() {
+      tipBox.hidden = !tip.showing;
+      top.classList.toggle('has-tip', tip.showing);
+      // A locked mouse can't click, and a controller never can, so the button says what to press.
+      const key = controls.pad ? 'Options' : touch ? '' : 'Y';
+      setText(tipKey, key);
+      tipKey.hidden = key === '';
+    }
+    function takeTip() {
+      if (!tip.showing) return;
+      setQuality('auto');
+      showToast('Quality: Auto');
+    }
+    tipButton.addEventListener('mousedown', (e) => e.preventDefault());
+    // Not on click: a second finger doesn't always make one while the first is on the joystick.
+    tipButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      takeTip();
+    });
+    // For a keyboard or a screen reader. After a press it's gone already, so this does nothing.
+    tipButton.addEventListener('click', takeTip);
     qualityPill.addEventListener('mousedown', (e) => e.preventDefault());
     qualityPill.addEventListener('click', () => {
       nextQuality();
@@ -2580,11 +2641,11 @@ export const game: ClientGame<State, Action> = {
     const sounds = createSounds(audio());
     let latest: State | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
-    let history: { at: number; state: State }[] = [];
-    /** Our clock minus the server's, worked out from the earliest arrivals. */
-    let offset = 0;
+    let history: Update[] = [];
+    /** Our clock against the server's, and how far in the past everyone else is drawn (see playback.ts). */
+    const timing = new Playback();
     /** The server time to draw others at: a little in the past, so there's a next spot to glide to. */
-    const playback = (now: number) => now - offset - DELAY_MS;
+    const playback = (now: number) => timing.at(now);
     /** Null while we're out, or before we have a map. */
     let self: Self | null = null;
     /**
@@ -2693,6 +2754,10 @@ export const game: ClientGame<State, Action> = {
         showToast(pov === 'third' ? '3rd person view' : '1st person view');
         return;
       }
+      if (press === 'auto') {
+        takeTip();
+        return;
+      }
       if (press === 'quality') {
         showToast(`Quality: ${QUALITY_NAMES[nextQuality()]}`);
         return;
@@ -2778,7 +2843,7 @@ export const game: ClientGame<State, Action> = {
       const now = performance.now();
       if (!mine || !arena || rideNow(now) < RIDE_BOARD) return;
       send({ press: 'jump', view: Math.round(playback(now)) });
-      const { x, y, z } = friendAt(me, around(playback(now)), mine);
+      const { x, y, z } = friendAt(me, around(history, playback(now)), mine);
       self = new Self(arena, { ...mine, x, y, z, vy: 0, gliding: true });
       slack = { x: 0, y: shown.y - y, z: 0 };
       leaptAt = now;
@@ -2900,7 +2965,7 @@ export const game: ClientGame<State, Action> = {
     function capsNow(now: number): Cap[] {
       const sprouted = latest?.mushrooms;
       if (sprouted === null || sprouted === undefined || latest?.phase !== 'play') return [];
-      if (!areUp((now - offset + lag - sprouted) / 1000)) return [];
+      if (!areUp((now - timing.offset + lag - sprouted) / 1000)) return [];
       return latest.shrooms.filter((m) => m[1] === 0).map(([id, , x, y, z]) => ({ id, x, y, z }));
     }
 
@@ -2963,7 +3028,7 @@ export const game: ClientGame<State, Action> = {
      */
     let aim = { yaw: 0, pitch: 0 };
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false, drive: [0, 0] as [number, number] };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false, drive: [0, 0] as [number, number], delay: 0 };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
@@ -2972,12 +3037,15 @@ export const game: ClientGame<State, Action> = {
 
     function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false, use = false, drive: [number, number] = [0, 0]) {
       if (!self && !ghostSelf && !aboard()) return;
+      const delay = timing.delay(now);
       const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(drive[0] - sent.drive[0], drive[1] - sent.drive[1]) > 0.04 || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
-        || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
+        || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004
+        // The server goes on checking shots as far back as the last one of these said.
+        || (fire && Math.abs(delay - sent.delay) > DELAY_MOVED);
       // The server lets go of anything it hasn't heard about for a moment, so keep saying it.
       const busy = fire || crouch || use || rise !== 0 || move[0] !== 0 || move[1] !== 0 || drive[0] !== 0 || drive[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use, drive };
+      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use, drive, delay };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
@@ -2998,7 +3066,7 @@ export const game: ClientGame<State, Action> = {
     function gravityNow(now: number): number {
       const low = latest?.lowGravity;
       if (low === null || low === undefined || latest?.phase !== 'play') return 1;
-      return gravityAt((now - offset + lag - low) / 1000);
+      return gravityAt((now - timing.offset + lag - low) / 1000);
     }
 
     /**
@@ -3008,7 +3076,7 @@ export const game: ClientGame<State, Action> = {
     function washNow(now: number, mine: PlayerView) {
       const wave = latest?.tsunami;
       if (mine.washed !== 1 || !wave || !arena) return undefined;
-      const front = frontAt((now - offset + lag - wave[0]) / 1000);
+      const front = frontAt((now - timing.offset + lag - wave[0]) / 1000);
       const ground = arena;
       return (body: { x: number; y: number; z: number }) => {
         // Washed up a hill, the server lets go of us, so we stop here too.
@@ -3016,26 +3084,22 @@ export const game: ClientGame<State, Action> = {
       };
     }
 
-    function timeAnswer(seen: number, now: number) {
-      const at = sentTimes.get(seen);
-      if (at === undefined) return;
-      lag += (Math.min(600, now - at) - lag) * 0.15;
+    /** The state for server time `at`, here now, is the first to use the input we numbered `seen`. */
+    function timeAnswer(seen: number, at: number, now: number) {
+      const sentThen = sentTimes.get(seen);
+      if (sentThen === undefined) return;
+      lag += (Math.min(600, now - sentThen) - lag) * 0.15;
+      timing.answer(sentThen, at);
       for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
     }
 
     // --- Working out where things are right now ---
 
-    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to one tick. */
-    function around(when: number) {
-      let i = history.findIndex((h) => h.at >= when);
-      if (i === -1) i = history.length - 1;
-      const b = history[i]!;
-      const a = history[i - 1] ?? b;
-      const gap = b.at - a.at;
-      return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
-    }
+    /** As low as anyone could be at (x, z): 0, or the ground in a valley. */
+    const lowAt = (x: number, z: number) => (arena && arena.deepest < 0 ? Math.min(0, groundAt(arena, x, z)) : 0);
 
-    function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
+    type Moment = ReturnType<typeof around<State>>;
+    function friendAt(id: string, moment: Moment, now: PlayerView): Spot {
       const b = moment.b.players.find((p) => p.id === id) ?? now;
       let a = moment.a.players.find((p) => p.id === id) ?? b;
       // Just out of a disguise: we were never told where they'd been.
@@ -3043,7 +3107,7 @@ export const game: ClientGame<State, Action> = {
       const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
       const t = smooth ? moment.t : Math.min(1, moment.t);
       return {
-        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
+        x: mix(a.x, b.x, t), y: Math.max(lowAt(mix(a.x, b.x, t), mix(a.z, b.z, t)), mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
         yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)), pitch: mix(a.pitch, b.pitch, Math.min(1, t)),
       };
     }
@@ -3399,12 +3463,14 @@ export const game: ClientGame<State, Action> = {
       if (controls.firing && !firingBefore && myDance) showToast('No shooting while dancing! Move to stop. 💃');
       firingBefore = controls.firing;
       renderer.clear();
+      if (history.length > 0) timing.step(now);
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
-      // Only on Auto, and not in the first seconds of a map, while the graphics card builds its shaders, nor on
-      // the ride in: there's far more to see from up there, which says nothing about the fight.
-      if (quality === 'auto' && now > settleAt && state.phase !== 'ready') easeOff(elapsed);
+      // Only Auto steps down. A level picked by hand stays there, and a message says to try Auto.
+      if (quality === 'auto' && canJudge(now, settleAt, state.phase)) easeOff(elapsed);
+      tip.step(quality, elapsed, now, settleAt, state.phase);
+      showTip();
       // A round that ended without slowing down counts as a calm one.
       if (state.phase === 'done' && !saved) {
         saved = true;
@@ -3412,7 +3478,7 @@ export const game: ClientGame<State, Action> = {
       }
       const time = now / 1000;
       const bubbled = self ? mine.caught : null;
-      const bubbledFor = bubbled ? Math.max(0, (now - offset + lag - bubbled[0]) / 1000) : 0;
+      const bubbledFor = bubbled ? Math.max(0, (now - timing.offset + lag - bubbled[0]) / 1000) : 0;
       const wasInBubble = inBubble;
       inBubble = !!bubbled && bubbledFor < bubbled[2];
       // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
@@ -3422,7 +3488,11 @@ export const game: ClientGame<State, Action> = {
       }
       if (wheelUntil && (now > wheelUntil || !canDance())) openWheel(false);
 
-      const moment = around(playback(now));
+      const moment = around(history, playback(now));
+      const lead = leadOf(history, playback(now));
+      /** Someone else posed to go with where they're drawn: falling down, getting into a vehicle, sliding and so on as they get there. */
+      const poseThen = (p: PlayerView): PlayerView => (p.id === me ? p
+        : posed(p, lead.players.find((q) => q.id === p.id), moment.b.players.find((q) => q.id === p.id)));
       // The Forest's nightfall: how dark it is and how orange the sky, on the server's clock.
       const nightSince = state.night === null ? -1 : (playback(now) - state.night) / 1000;
       const dark = darkAt(nightSince);
@@ -3436,7 +3506,7 @@ export const game: ClientGame<State, Action> = {
       for (const newest of state.players) {
         const p = asSeen(newest);
         if (p.hidden || moment.b.players.find((q) => q.id === p.id)?.hidden) continue;
-        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, seated: isAboard(p), scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
+        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: poseThen(p).sliding, seated: isAboard(p), scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
       }
       // Everyone knocked down, sitting where they fell. Nothing can hit them, so they aren't in `others`. And everyone we can hit: not our own team.
       const downed = new Map(state.players.filter((p) => p.down > 0 && p.id !== me).map((p) => [p.id, friendAt(p.id, moment, p)]));
@@ -3471,7 +3541,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.aliens.find((o) => o[0] === b[0]) ?? b;
         const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
         aliens.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+          x: mix(a[1], b[1], t), y: Math.max(lowAt(mix(a[1], b[1], t), mix(a[3], b[3], t)), mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
           caught: b[6] === 3,
         });
       }
@@ -3479,10 +3549,12 @@ export const game: ClientGame<State, Action> = {
       // And the sasquatch.
       const sb = moment.b.squatch;
       const sa = moment.a.squatch ?? sb;
-      squatchSpot = sb && sa ? {
-        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
-        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
-      } : null;
+      squatchSpot = null;
+      if (sb && sa) {
+        const t = Math.min(1, moment.t);
+        const [x, z] = [mix(sa[0], sb[0], t), mix(sa[2], sb[2], t)];
+        squatchSpot = { x, y: Math.max(lowAt(x, z), mix(sa[1], sb[1], t)), z, yaw: mixAngle(sa[3], sb[3], t), pitch: 0 };
+      }
       if (squatchSpot && sb) {
         squatchActor ??= createSquatchActor(scene);
         squatchActor.show(squatchSpot, sb[4] === 0, dt, time, bigDetail);
@@ -3509,7 +3581,7 @@ export const game: ClientGame<State, Action> = {
       for (const b of moment.b.animals) {
         const a = moment.a.animals.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
-        const [x, y, z] = [mix(a[1], b[1], t), Math.max(0, mix(a[2], b[2], t)), mix(a[3], b[3], t)];
+        const [x, y, z] = [mix(a[1], b[1], t), Math.max(lowAt(mix(a[1], b[1], t), mix(a[3], b[3], t)), mix(a[2], b[2], t)), mix(a[3], b[3], t)];
         const air = arena ? y - floorAt(arena, x, z, y + 0.01) : 0;
         animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
       }
@@ -3527,7 +3599,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.gnomes.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
         gnomeSpots.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
+          x: mix(a[1], b[1], t), y: Math.max(lowAt(mix(a[1], b[1], t), mix(a[3], b[3], t)), mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
         });
       }
       if (gnomeView) {
@@ -3705,7 +3777,7 @@ export const game: ClientGame<State, Action> = {
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
       const onboard = aboard();
       const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
-      shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      shown = { x: base.x + slack.x, y: Math.max(lowAt(base.x + slack.x, base.z + slack.z), base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
       // The one we're driving, where we've driven it to, for everything that draws or hears it.
       if (driving) {
         const { body, id } = driving;
@@ -3720,7 +3792,7 @@ export const game: ClientGame<State, Action> = {
       const bobbing = state.ride ? bobAt(since) : 0;
       if (onboard) shown.y += bobbing;
       for (const p of state.players) {
-        const at = p.riding ? others.get(p.id) : undefined;
+        const at = poseThen(p).riding ? others.get(p.id) : undefined;
         if (at) at.y += bobbing;
       }
       drawRide(state, since, bobbing);
@@ -3743,7 +3815,7 @@ export const game: ClientGame<State, Action> = {
       const versions = new Map(seen.map((p, i) => [p.id, picked[i]!]));
       for (const [id, actor] of actors) {
         const found = state.players.find((player) => player.id === id);
-        const p = found && asSeen(found);
+        const p = found && poseThen(asSeen(found));
         const at = id === me ? (p?.down ? { ...shown, yaw: p.yaw } : driving ? { ...shown, yaw: driving.body.yaw, pitch: 0 } : shown) : others.get(id) ?? downed.get(id);
         // Each step of a reload clicks and clunks, quieter for someone else's and only close by.
         if (p?.alive && at) {
@@ -3778,7 +3850,6 @@ export const game: ClientGame<State, Action> = {
           awayFromView(at.x, at.y + 1, at.z) / viewZoom(), state.phase === 'done' && p.alive && p.place === 1,
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
-        actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));
         // Sprinting kicks up a light puff of dust at their feet, and sliding a trail of it.
         const running = mineNow ? sprintingNow : p.sprinting;
         const sliding = mineNow ? slidingNow : p.sliding;
@@ -3888,13 +3959,14 @@ export const game: ClientGame<State, Action> = {
         item.rotation.y = time * 1.4 + i;
       });
       const drops = new Set<number>();
-      for (const [id, kind, lx, ly, lz] of state.drops) {
+      for (const [id, kind] of state.drops) {
         drops.add(id);
-        // They can fall, so they glide between updates too.
+        // They can fall, so they glide between updates too. A new one waits until the time on screen gets to it.
         const db = moment.b.drops.find((d) => d[0] === id);
+        if (!db) continue;
         const da = moment.a.drops.find((d) => d[0] === id) ?? db;
         const dropT = Math.min(1, moment.t);
-        const [x, y, z] = db && da ? [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)] : [lx, ly, lz];
+        const [x, y, z] = [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)];
         let model = dropModels.get(id);
         if (!model) {
           model = createPickup(PICKUPS[kind] ?? 'health', goodsDetail());
@@ -3947,6 +4019,9 @@ export const game: ClientGame<State, Action> = {
         zoneWall.mesh.position.set(zone.x, 0, zone.z);
         // It stands as far over the highest hill as it does over flat ground.
         zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1 + (arena?.peak ?? 0) / ZONE_WALL, Math.max(0.1, zone.r));
+        const deep = -(arena?.deepest ?? 0);
+        zoneWall.below.visible = deep > 0;
+        if (deep > 0) zoneWall.below.scale.y = deep / zoneWall.mesh.scale.y;
         zoneWall.texture.offset.x = time * 0.05;
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
@@ -3958,7 +4033,8 @@ export const game: ClientGame<State, Action> = {
       const disco = state.phase === 'play' && !!state.disco && (!!zone || state.stormOff);
       const wallColor = (zoneWall.mesh.material as THREE.MeshBasicMaterial).color;
       if (disco) wallColor.setHSL((time * 0.25) % 1, 1, 0.6);
-      else wallColor.set(0x9a6bff);
+      // Brighter on Neon, where the sky behind it is violet too.
+      else wallColor.set(0x9a6bff).multiplyScalar(arena?.kind === 'neon' ? NEON_WALL : 1);
       if (disco) {
         const [ballX, ballZ] = [zone?.x ?? 0, zone?.z ?? 0];
         if (!discoBall) {
@@ -4170,7 +4246,7 @@ export const game: ClientGame<State, Action> = {
     const hideOff = new THREE.Vector3();
 
     /** Every bubble: little ones in the air, gliding between updates, and big ones round people and aliens. */
-    function drawBubbles(state: State, moment: ReturnType<typeof around>, others: Map<string, Spot>, aliens: Map<number, Spot>, time: number, dark: number) {
+    function drawBubbles(state: State, moment: Moment, others: Map<string, Spot>, aliens: Map<number, Spot>, time: number, dark: number) {
       const t = Math.min(1, moment.t);
       const all = moment.b.bubbles.map(([id, x, y, z]) => {
         const a = moment.a.bubbles.find((o) => o[0] === id);
@@ -4187,7 +4263,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** The UFOs, their aliens, and their laser bolts. */
-    function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
+    function drawInvasion(moment: Moment, aliens: Map<number, Spot>, dt: number, time: number) {
       const t = Math.min(1, moment.t);
       for (const [id, model] of ufoModels) {
         if (moment.b.ufos.some((u) => u[0] === id)) continue;
@@ -4212,7 +4288,7 @@ export const game: ClientGame<State, Action> = {
         model.detail(version);
         // Each wobbles a little out of step with the others.
         model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
-        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y - lowAt(x, z));
       }
 
       const near = watchingSpot ?? shown;
@@ -4794,7 +4870,7 @@ export const game: ClientGame<State, Action> = {
         }
       });
       setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
-        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–6. Arrows and Enter work too.');
       const teams = teamsText(state, me, nameOf);
       voteTeams.hidden = !teams;
       setText(voteTeams, teams ?? '');
@@ -4811,11 +4887,14 @@ export const game: ClientGame<State, Action> = {
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed, state.limited);
         if (arena && world) {
           // Before anything else looks at the map, so your own steps, aim and camera go by what's still there.
+          const held = before && before.smashed !== state.smashed ? [...actors].filter(([id, actor]) => id !== me && actor.isStood(arena!)) : [];
           const { changed, heard } = rubble.show(state, arena, world);
           if (changed.length > 0) {
             map?.remove(changed);
             gnomeView?.remove(arena.gnomes.flatMap((_, i) => (isGnomeGone(arena!, i) ? [i] : [])));
           }
+          // Drawn a little in the past, they haven't started to drop yet, but they don't go on standing on nothing.
+          for (const [, actor] of held) if (!actor.isStood(arena)) actor.letGo();
           const mine = state.players.find((p) => p.id === me);
           const near = (spots: [number, number][]) => !!mine && spots.some(([x, z]) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT);
           if (near(heard.breaks)) sounds.play('smash');
@@ -4825,20 +4904,12 @@ export const game: ClientGame<State, Action> = {
         }
         updateVote(state);
 
-        // A state can only arrive late, never early, so trust the earliest ones and
-        // drift slowly toward later ones in case the two clocks run at different speeds.
         const { at } = state;
-        const seen = now - at;
         const newest = history[history.length - 1];
         if (newest?.at === at) {
           newest.state = state;
         } else {
-          if (!newest || at < newest.at || Math.abs(seen - offset) > 1000) {
-            history = [];
-            offset = seen;
-          } else {
-            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
-          }
+          if (timing.arrive(at, now)) history = [];
           history.push({ at, state });
           // Frames do the trimming, and a hidden tab draws none, so cap it here too.
           if (history.length > 60) history.splice(0, history.length - 60);
@@ -4951,7 +5022,11 @@ export const game: ClientGame<State, Action> = {
             effects.boom(x, y, z);
             if (by === 'pirates') effects.splash(x, y, z);
           }
-          for (const blow of blowsIn(state)) actors.get(blow.on)?.knock(blow);
+          for (const blow of blowsIn(state)) {
+            // Others were hit where they really were, and fly off once the time on screen gets to it.
+            const at = blow.on === me ? undefined : state.players.find((p) => p.id === blow.on);
+            actors.get(blow.on)?.knock(blow, at, at ? (timing.delay(now) - DELAY_MS) / 1000 : 0);
+          }
           for (const [by, on, damage] of state.hits) {
             const victim = state.players.find((p) => p.id === on);
             const old = before.players.find((p) => p.id === on);
@@ -5173,7 +5248,7 @@ export const game: ClientGame<State, Action> = {
         }
 
         if (mine) {
-          timeAnswer(mine.seen, now);
+          timeAnswer(mine.seen, at, now);
           const active = mine.alive && !!arena && (state.phase === 'ready' || state.phase === 'play' || state.phase === 'done');
           if (leaptAt && (!mine.riding || now - leaptAt > LEAP_CONFIRM)) {
             // The server's let us off too. If it never does, we're still sitting there.

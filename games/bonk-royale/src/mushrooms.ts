@@ -1,4 +1,4 @@
-import { floorAt, isFree, isInside } from './arena.ts';
+import { floorAt, groundAt, isFree, isInside } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -34,6 +34,8 @@ export const CAP_COUNT = 6;
 export const SMALL_COUNT = 6;
 /** The ring goes somewhere in the safe zone, at least this far from everyone if there's room. */
 export const RING_AWAY = 25;
+/** It sprouts where the ground under it is no more uneven than this, if it can. */
+export const RING_LEVEL = 2;
 
 /** A cap bounces anyone whose middle comes within this of its stem, from the ground up to its top. */
 export const CAP_RADIUS = 1.8;
@@ -110,6 +112,11 @@ export function sproutRing(arena: Arena, zone: Circle, people: readonly { x: num
   const fits = (cx: number, cz: number) => spots.filter(([, dx, dz]) => isInside(arena, cx + dx, cz + dz, 3)
     && isFree(arena, cx + dx, cz + dz, 1.2)).length;
   const reach = Math.max(0, Math.min(zone.r, zone.nr + 20) * 0.8 - RING_RADIUS);
+  /** How much higher the ground is on one side of the ring than the other. */
+  const tilt = (cx: number, cz: number) => {
+    const heights = spots.map(([, dx, dz]) => groundAt(arena, cx + dx, cz + dz));
+    return Math.max(...heights) - Math.min(...heights);
+  };
   let best = { x: zone.nx, z: zone.nz };
   let bestScore = -Infinity;
   for (let tries = 0; tries < 60; tries++) {
@@ -117,8 +124,8 @@ export function sproutRing(arena: Arena, zone: Circle, people: readonly { x: num
     const out = Math.sqrt(random()) * reach;
     const x = zone.nx + Math.sin(a) * out;
     const z = zone.nz + Math.cos(a) * out;
-    // Most of all a clearing, then away from people.
-    const score = fits(x, z) * 100 + Math.min(RING_AWAY, apart(x, z));
+    // Most of all a clearing that's fairly level, then away from people.
+    const score = fits(x, z) * 100 - Math.max(0, tilt(x, z) - RING_LEVEL) * 200 + Math.min(RING_AWAY, apart(x, z));
     if (score > bestScore) {
       best = { x, z };
       bestScore = score;

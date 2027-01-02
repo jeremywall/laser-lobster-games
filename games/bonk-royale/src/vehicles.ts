@@ -323,11 +323,7 @@ export function stepDrive(
       }
     }
     if (grounded) {
-      const down = roofBelow(a, d.x, d.z, d.y);
-      const slope = down >= 0 ? -1 : slopeBelow(a, d.x, d.z, d.y);
-      if (down >= 0) d.y = down;
-      else if (slope >= 0) d.y = slope;
-      else d.y = Math.max(d.y, floorAt(a, d.x, d.z, d.y));
+      d.y = roofBelow(a, d.x, d.z, d.y) ?? slopeBelow(a, d.x, d.z, d.y) ?? Math.max(d.y, floorAt(a, d.x, d.z, d.y));
     }
   }
   const floor = floorAt(a, d.x, d.z, d.y);

@@ -74,10 +74,10 @@ export const isAmmo = (kind: PickupKind) => kind === 'ammo' || kind === 'bigammo
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
 
 /** What the vote at the start offers. The last one picks for you. */
-export const CHOICES = ['city', 'island', 'suburbs', 'forest', 'random'] as const;
+export const CHOICES = ['city', 'island', 'suburbs', 'forest', 'neon', 'random'] as const;
 export type Choice = (typeof CHOICES)[number];
 export const CHOICE_NAMES: Record<Choice, string> = {
-  city: 'City', island: 'Island', suburbs: 'Suburbs', forest: 'Forest', random: 'Random',
+  city: 'City', island: 'Island', suburbs: 'Suburbs', forest: 'Forest', neon: 'Neon', random: 'Random',
 };
 
 /** `ready` is the ride in on the giant pigeon (see ride.ts). */

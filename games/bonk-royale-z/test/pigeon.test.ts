@@ -82,16 +82,10 @@ test('only City games have a giant pigeon, about one in three, never in the firs
     assert.ok(at >= PIGEON_WINDOW[0] && at <= PIGEON_WINDOW[1], `at ${at}`);
   }
   assert.ok(some > 400 && some < 600, `${some} in 1500`);
-  for (const kind of MAP_KINDS.filter((k) => k !== 'city')) {
-    for (let seed = 0; seed < 20; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      assert.equal(match.pigeonAt, Infinity, kind);
-    }
-  }
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
-test('the beta test option can force the pigeon soon in the City, or keep it away', () => {
+test('the beta test option can force the pigeon soon in the City', () => {
   assert.deepEqual(testPicks({ pigeon: 'always' }), { pigeon: true });
   assert.deepEqual(testPicks({ pigeon: 'never' }), { pigeon: false });
   assert.deepEqual(testPicks({ pigeon: 'random' }), {});
@@ -109,9 +103,6 @@ test('the beta test option can force the pigeon soon in the City, or keep it awa
   assert.equal(match.view().test, true);
 
   assert.equal(new Match(['a'], seeded(6), { map: 'forest', pigeon: true }).pigeonAt, Infinity);
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'city', pigeon: false }).pigeonAt, Infinity);
-  }
 });
 
 test('it swoops in and lands on the edge of a real rooftop in the safe zone, with open ground below for its loot', () => {

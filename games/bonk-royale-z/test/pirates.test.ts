@@ -75,16 +75,10 @@ test('only Island games have a pirate ship, about one in three, never in the fir
     assert.ok(at >= PIRATE_WINDOW[0] && at <= PIRATE_WINDOW[1], `at ${at}`);
   }
   assert.ok(some > 400 && some < 600, `${some} in 1500`);
-  for (const kind of MAP_KINDS.filter((k) => k !== 'island')) {
-    for (let seed = 0; seed < 20; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      assert.equal(match.pirateAt, Infinity, kind);
-    }
-  }
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
-test('the beta test option can force the pirates soon on the Island, or keep them away', () => {
+test('the beta test option can force the pirates soon on the Island', () => {
   assert.deepEqual(testPicks({ pirates: 'always' }), { pirates: true });
   assert.deepEqual(testPicks({ pirates: 'never' }), { pirates: false });
   assert.deepEqual(testPicks({ pirates: 'random' }), {});
@@ -103,9 +97,6 @@ test('the beta test option can force the pirates soon on the Island, or keep the
   assert.equal(match.view().test, true);
 
   assert.equal(new Match(['a'], seeded(6), { map: 'city', pirates: true }).pirateAt, Infinity);
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'island', pirates: false }).pirateAt, Infinity);
-  }
 });
 
 test('it sails in, circles the island out at sea for a minute, then sails away', () => {

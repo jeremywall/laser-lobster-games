@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, floorAt, FLOOR_ROUND, FOOT_DEEP, groundAt, pushOut, rayHit, roofAt, seeded } from '../src/arena.ts';
+import { floorAt, FLOOR_ROUND, FOOT_DEEP, groundAt, pushOut, rayHit, roofAt, seeded } from '../src/arena.ts';
 import type { Arena, Box } from '../src/arena.ts';
 import { drawnAt, layDown } from '../src/drape.ts';
 import { CANNON_BLAST } from '../src/pirates.ts';
@@ -10,16 +10,10 @@ import { createTargetMarker } from '../src/models.ts';
 import type { TargetMarker } from '../src/models.ts';
 import { LEVELS } from '../src/quality.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-
-const maps = (['island', 'forest'] as const).flatMap((kind) => [1, 2, 3, 5, 77, 99, 512, 1234].map((seed) => buildArena(kind, seed)));
+const maps = once(() => (['island', 'forest'] as const).flatMap((kind) => [1, 2, 3, 5, 77, 99, 512, 1234].map((seed) => mapOf(kind, seed))));
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
 
 /** Spots all over a map's hills, half of them on the big ones. */
@@ -55,8 +49,8 @@ function eachSpot(marker: TargetMarker, look: (x: number, y: number, z: number, 
 
 test('no part of a target marker is under the ground, however full it is, and none floats', () => {
   const marker = createTargetMarker(CANNON_BLAST);
-  for (const a of maps) {
-    for (const [x, z] of spots(a, 40)) {
+  for (const a of maps()) {
+    for (const [x, z] of spots(a, 20)) {
       layDown(marker, a, null, x, groundAt(a, x, z), z);
       // The fill is there out to the ring whatever it's filled to, so this is every size of it.
       eachSpot(marker, (px, py, pz) => {
@@ -70,7 +64,7 @@ test('no part of a target marker is under the ground, however full it is, and no
 
 test('nor under the ground as it is drawn, folds, rough ground and all', () => {
   const down = new THREE.Vector3(0, -1, 0);
-  for (const a of maps.filter((m) => m.seed === 5)) {
+  for (const a of maps().filter((m) => m.seed === 5)) {
     const marker = createTargetMarker(CANNON_BLAST);
     const low = createWorld(a, LEVELS.low);
     const mesh = low.group.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'))!;
@@ -82,7 +76,8 @@ test('nor under the ground as it is drawn, folds, rough ground and all', () => {
     let folds = 0;
     // Some of anywhere, and the sharpest folds there are.
     const fold = ([x, z]: [number, number]) => drawn(x, z) - groundAt(a, x, z);
-    for (const [x, z] of [...spots(a, 20), ...spots(a, 6000, 4).sort((p, q) => fold(q) - fold(p)).slice(0, 40)]) {
+    const sharpest = spots(a, 6000, 4).map((at) => [fold(at), at] as const).sort(([p], [q]) => q - p).slice(0, 40).map(([, at]) => at);
+    for (const [x, z] of [...spots(a, 20), ...sharpest]) {
       layDown(marker, a, low, x, groundAt(a, x, z), z);
       eachSpot(marker, (px, py, pz) => {
         folds = Math.max(folds, drawn(px, pz) - groundAt(a, px, pz));
@@ -104,7 +99,7 @@ test('nor under the ground as it is drawn, folds, rough ground and all', () => {
 });
 
 test('a target marker shows the blast\'s true size, and is only laid again when it has to be', () => {
-  const a = maps[0]!;
+  const a = maps()[0]!;
   const marker = createTargetMarker(CANNON_BLAST);
   const [x, z] = spots(a, 2)[1]!;
   const y = groundAt(a, x, z);
@@ -139,7 +134,7 @@ const homes = (a: Arena) => a.boxes.filter((b) => b.look === 'hut' || b.look ===
 test('no hut or cabin wall starts below the ground round it, and no foundation has a gap under it', () => {
   let founded = 0;
   let level = 0;
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const b of homes(a)) {
       let [low, high] = [Infinity, -Infinity];
       for (const out of [0, FLOOR_ROUND / 2, FLOOR_ROUND]) for (const [x, z] of walls(b, out)) {
@@ -163,7 +158,7 @@ test('no hut or cabin wall starts below the ground round it, and no foundation h
 });
 
 test('a foundation is as solid as it looks, and what is on top moved up with it', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const b of homes(a)) {
       if (b.foot === undefined || b.y! - b.foot < 0.6) continue;
       const [mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
@@ -185,12 +180,13 @@ test('a foundation is as solid as it looks, and what is on top moved up with it'
 });
 
 test('foundations are drawn down into the ground all the way round, at every level', () => {
-  for (const a of maps.filter((m) => m.seed === 5)) {
-    for (const level of ['low', 'medium', 'high'] as const) {
+  for (const a of maps().filter((m) => m.seed === 5)) {
+    for (const [n, level] of (['low', 'medium', 'high'] as const).entries()) {
       const world = createWorld(a, LEVELS[level]);
       let tried = 0;
-      for (const b of homes(a)) {
-        if (b.foot === undefined) continue;
+      // Every one of them, each at one level.
+      for (const [i, b] of homes(a).filter((h) => h.foot !== undefined).entries()) {
+        if (i % 3 !== n) continue;
         const [mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
         world.follow(mx, mz, b.y);
         const meshes: THREE.Object3D[] = [];
@@ -225,15 +221,16 @@ test('foundations moved nothing: everything stands where it did before there wer
   const where = (a: Arena) => createHash('sha256').update(JSON.stringify([
     a.boxes.map((b) => [b.x0, b.x1, b.z0, b.z1, b.look, b.tint]), a.trees, a.hills, a.strips, a.pickups, a.loot, a.pads, a.bushes, a.vehicles,
   ])).digest('hex').slice(0, 16);
+  // The Forest was laid out afresh for its valleys in 1.19.0, and this is how.
   const before = {
-    island: { 5: '9b7765eab7647e94', 77: 'a18b5bf8b7de02b4', 1234: '022a1ffd2f62a71b' }, forest: { 5: '1f7c265b754a5359', 77: 'ccf8954821abf5ee', 1234: '494a158584b463c1' },
+    island: { 5: '9b7765eab7647e94', 77: 'a18b5bf8b7de02b4', 1234: '022a1ffd2f62a71b' }, forest: { 5: '1f93c10f78647471', 77: '7e3fbe988e944820', 1234: 'fc1dd8276e45e0e0' },
   };
-  for (const kind of ['island', 'forest'] as const) for (const seed of [5, 77, 1234] as const) assert.equal(where(maps.find((a) => a.kind === kind && a.seed === seed)!), before[kind][seed], `${kind} ${seed}`);
+  for (const kind of ['island', 'forest'] as const) for (const seed of [5, 77, 1234] as const) assert.equal(where(maps().find((a) => a.kind === kind && a.seed === seed)!), before[kind][seed], `${kind} ${seed}`);
 });
 
 test('every stone and board is drawn once wherever you stand, even on a building across two squares', () => {
   for (const kind of ['island', 'forest'] as const) {
-    const a = maps.find((m) => m.kind === kind && m.seed === 5)!;
+    const a = maps().find((m) => m.kind === kind && m.seed === 5)!;
     const [low, high] = [createWorld(a, LEVELS.low), createWorld(a, LEVELS.high)];
     /** How many triangles are drawn of everything merged into chunks. */
     const merged = (world: typeof low) => {

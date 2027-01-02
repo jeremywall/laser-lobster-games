@@ -1,5 +1,5 @@
 import { groundAt, trunkHeight, trunkRadius } from './arena.ts';
-import type { Arena } from './arena.ts';
+import type { Ground } from './arena.ts';
 
 /**
  * Disguises: a pickup that turns you into something from the map, that looks just like the real
@@ -90,7 +90,7 @@ export const treeTurn = (x: number, z: number) => (x * 13 + z * 7) % Math.PI;
  * ground under it, so it never floats; crates square to the map, and trees turned as trees there
  * are. Anything else is turned the way they were facing.
  */
-export function propFor(arena: Pick<Arena, 'hills'>, id: number, kind: DisguiseKind, at: { x: number; y: number; z: number; yaw: number }): Prop {
+export function propFor(arena: Ground, id: number, kind: DisguiseKind, at: { x: number; y: number; z: number; yaw: number }): Prop {
   const { x, z } = at;
   const r = FOOT[kind];
   const ground = groundAt(arena, x, z);

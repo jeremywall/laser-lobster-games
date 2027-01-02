@@ -71,17 +71,10 @@ test('only Suburbs and City games have zoo animals, about one in four, never in 
     }
     assert.ok(some > 180 && some < 320, `${some} in 1000 on ${kind}`);
   }
-  // A whole match on another map never has them.
-  for (const kind of MAP_KINDS.filter((k) => !ZOO_MAPS.includes(k))) {
-    for (let seed = 0; seed < 20; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      assert.equal(match.zooAt, Infinity, kind);
-    }
-  }
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
-test('the beta test options can force them soon on the Suburbs or the City, or keep them away', () => {
+test('the beta test options can force them soon on the Suburbs or the City', () => {
   assert.deepEqual(testPicks({ zoo: 'always' }), { zoo: true });
   assert.deepEqual(testPicks({ zoo: 'never' }), { zoo: false });
   assert.deepEqual(testPicks({ zoo: 'maybe' }), {});
@@ -95,9 +88,6 @@ test('the beta test options can force them soon on the Suburbs or the City, or k
     assert.equal(forced.animals.length, 3);
   }
   assert.equal(new Match(['a'], seeded(6), { map: 'forest', zoo: true }).zooAt, Infinity);
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'city', zoo: false }).zooAt, Infinity);
-  }
 });
 
 test('they burst in away from everyone, run about for a minute, then get rounded up', () => {

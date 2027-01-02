@@ -84,6 +84,12 @@ export function dropPictures(except: Cladding = 'none'): void {
   }
 }
 
+/** Light round the edges of people, for a map dark enough that they'd vanish against the ground (see world.ts). Black is none. */
+export const rimLight = { value: new THREE.Color(0) };
+/** How much of it shows, from facing you to edge on. */
+const RIM = /* glsl */ `
+reflectedLight.indirectDiffuse += vRimmed * rimLight * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.2 );`;
+
 /** The materials every clad surface uses, so they can all be switched at once. */
 const clad: THREE.Material[] = [];
 let now: Cladding = 'none';
@@ -382,14 +388,23 @@ if ( vGrain.w > 0.0 ) {
  */
 export function cladMaterial(material: THREE.MeshStandardMaterial, map = false): THREE.MeshStandardMaterial {
   material.defines ??= {};
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, skylineUniforms);
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms, skylineUniforms, map ? {} : { rimLight });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 finish;\nvarying vec3 vFinish;${map ? MAP_VERTEX_START : ''}${VERTEX_START}`)
       .replace('#include <color_vertex>', map ? MAP_VERTEX_COLOR : '#include <color_vertex>')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFinish = finish.xyz;${VERTEX(map)}`);
+    // Only people have bones.
+    if (!map) shader.vertexShader = `varying float vRimmed;\n${shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  #ifdef USE_SKINNING
+    vRimmed = 1.0;
+  #else
+    vRimmed = 0.0;
+  #endif`)}`;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;${map ? MAP_FRAGMENT_START : ''}${FRAGMENT_START}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;${map ? '' : '\nvarying float vRimmed;\nuniform vec3 rimLight;'}${map ? MAP_FRAGMENT_START : ''}${FRAGMENT_START}`)
       .replace('#include <color_fragment>', `#include <color_fragment>${map ? MAP_FRAGMENT_COLOR : ''}${FRAGMENT_COLOR}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = stuffRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = stuffMetal;')
@@ -397,7 +412,7 @@ export function cladMaterial(material: THREE.MeshStandardMaterial, map = false):
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFinish.z;')
       .replace('#include <lights_physical_fragment>', FRAGMENT_SHINE)
       .replace('#include <lights_fragment_maps>', SKYLINE_LIGHT('defined( CLADDING ) && CLADDING > 1'))
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>${FRAGMENT_LIGHT}`);
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>${FRAGMENT_LIGHT}${map ? '' : RIM}`);
   };
   material.customProgramCacheKey = () => (map ? 'map-clay' : 'clay');
   setDefines(material);

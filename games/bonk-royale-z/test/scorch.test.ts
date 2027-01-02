@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, groundAt, HALF, isInside, MAP_KINDS, raiseUnder, rayHit, seeded, SHORE, steepAt } from '../src/arena.ts';
+import { groundAt, HALF, isInside, MAP_KINDS, raiseUnder, rayHit, seeded, SHORE, steepAt } from '../src/arena.ts';
 import type { Arena } from '../src/arena.ts';
 import { drawnAt } from '../src/drape.ts';
 import { Match } from '../src/match.ts';
@@ -13,18 +13,12 @@ import { BITS_AT, createScorches, SCORCH_CELLS, SCORCH_FADE, SCORCH_FADING, SCOR
 import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
 import { WEAPONS } from '../src/shared.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { DRAWN, mapOf, once } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const FLAT_LAND = { lies: () => 0, rockOf: () => ({ turn: 0, reach: () => 1 }), painted: '' };
-const maps = MAP_KINDS.flatMap((kind) => [5, 77].map((seed) => buildArena(kind, seed)));
+const maps = once(() => MAP_KINDS.flatMap((kind) => [5, 77].map((seed) => mapOf(kind, seed))));
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
 
 /** Rockets fired every way from all over a map: where each goes off, and which way it was going. */
@@ -55,7 +49,7 @@ function* spotsOf({ at, triangles }: Pick<Laid, 'at' | 'triangles'>): Generator<
 
 test('a rocket marks the very thing it hit, on every kind of thing there is', () => {
   const hit = new Map<string, number>();
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const { at, way } of rockets(a, 700)) {
       const what = scorchOn(a, ...at);
       if (what === null) {
@@ -84,7 +78,7 @@ test('a rocket marks the very thing it hit, on every kind of thing there is', ()
 
 test('marks lie on what they are on: none floats, and none hangs over an edge', () => {
   let tried = 0;
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const { at } of rockets(a, 500, 2)) {
       const what = scorchOn(a, ...at);
       if (what === null || what <= 0) continue;
@@ -111,7 +105,8 @@ test('marks lie on what they are on: none floats, and none hangs over an edge', 
 
 test('on the ground a mark follows the slope, with none of it under the ground', () => {
   let steepest = 0;
-  for (const a of maps) {
+  // Neon's creases are sharper than any other ground, so a mark across one is a little higher over it.
+  for (const a of maps()) {
     const random = seeded(a.seed);
     for (let i = 0; i < 150; i++) {
       const hill = a.hills[i % a.hills.length]!;
@@ -124,7 +119,7 @@ test('on the ground a mark follows the slope, with none of it under the ground',
         const laid = layScorch(a, [1, x, y, z, 0], cells)!;
         for (const [px, py, pz] of spotsOf(laid)) {
           const over = py - raise - groundAt(a, px, pz);
-          assert.ok(over > 0 && over < 0.12, `${nameOf(a)}: ${over} over the ground at ${px}, ${pz}`);
+          assert.ok(over > 0 && over < (a.kind === 'neon' ? 0.16 : 0.12), `${nameOf(a)}: ${over} over the ground at ${px}, ${pz}`);
         }
         // It's as big along a slope as on the flat.
         const first = new THREE.Vector3(...laid.at.slice(0, 3));
@@ -137,7 +132,7 @@ test('on the ground a mark follows the slope, with none of it under the ground',
 });
 
 test('nor under the ground as it is drawn, folds and rough ground and all', () => {
-  for (const a of maps.filter((m) => m.seed === 5 && (m.kind === 'forest' || m.kind === 'island'))) {
+  for (const a of maps().filter((m) => m.seed === 5 && (m.kind === 'forest' || m.kind === 'island'))) {
     for (const level of ['low', 'high'] as const) {
       const world = createWorld(a, LEVELS[level]);
       const mesh = world.group.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'))!;
@@ -169,7 +164,7 @@ test('nor under the ground as it is drawn, folds and rough ground and all', () =
 });
 
 test('on a rock a mark is on the rock as it is drawn, turned and lumpy, in each version', () => {
-  const a = maps.find((m) => m.kind === 'island' && m.seed === 5)!;
+  const a = maps().find((m) => m.kind === 'island' && m.seed === 5)!;
   for (const level of ['low', 'high'] as const) {
     const world = createWorld(a, LEVELS[level]);
     let tried = 0;
@@ -276,7 +271,7 @@ function drawn({ marks }: ReturnType<typeof createScorches>): number[] {
 }
 
 test('no more marks than the level has: past it the oldest fades out, in one draw all the while', () => {
-  const a = maps[0]!;
+  const a = maps()[0]!;
   const all = marksOn(a, SCORCH_MOST);
   const most: Record<Level, number> = { low: 12, medium: 30, high: 60 };
   assert.deepEqual(SCORCHES_AT, most);
@@ -305,9 +300,10 @@ test('no more marks than the level has: past it the oldest fades out, in one dra
 });
 
 test('everyone has the same marks in the same places, and so does someone who comes back', () => {
-  for (const a of maps.filter((m) => m.seed === 5)) {
+  for (const kind of MAP_KINDS) {
+    const a = mapOf(kind, 5);
     const all = marksOn(a, 50);
-    for (const level of LEVEL_NAMES) {
+    for (const [, level] of DRAWN.filter(([map]) => map === kind)) {
       const world = createWorld(a, LEVELS[level]);
       const [stayed, back] = [createScorches(new THREE.Scene(), level), createScorches(new THREE.Scene(), level)];
       stayed.show([], a, world);
@@ -326,7 +322,7 @@ test('everyone has the same marks in the same places, and so does someone who co
 });
 
 test('marks go with the match, and changing quality draws them again', () => {
-  const [a, b] = [maps[0]!, maps[1]!];
+  const [a, b] = [maps()[0]!, maps()[1]!];
   const all = marksOn(a, 40);
   const scorches = createScorches(new THREE.Scene(), 'high');
   scorches.show(all, a, FLAT_LAND);
@@ -346,7 +342,7 @@ test('marks go with the match, and changing quality draws them again', () => {
 });
 
 test('bits of what was hit fly out, fall and fade, and everything is ready before the first rocket', () => {
-  const a = maps.find((m) => m.kind === 'suburbs')!;
+  const a = maps().find((m) => m.kind === 'suburbs')!;
   for (const level of LEVEL_NAMES) {
     const scorches = createScorches(new THREE.Scene(), level);
     scorches.show([], a, FLAT_LAND);
@@ -383,7 +379,7 @@ test('bits of what was hit fly out, fall and fade, and everything is ready befor
   assert.ok(BITS_AT.low < BITS_AT.medium && BITS_AT.medium < BITS_AT.high);
   // What flies off suits what was hit.
   const bits = (look: string) => {
-    const on = maps.find((m) => m.boxes.some((b) => b.look === look))!;
+    const on = maps().find((m) => m.boxes.some((b) => b.look === look))!;
     return sideOf(on, [1, 0, 0, 0, 1 + on.boxes.findIndex((b) => b.look === look) * 16])!.bits;
   };
   assert.deepEqual([bits('crate'), bits('hedge'), bits('car')], [['wood'], ['leaves'], ['metal']]);
@@ -394,7 +390,7 @@ test('bits of what was hit fly out, fall and fade, and everything is ready befor
 });
 
 test('a mark never takes more room than it is given', () => {
-  for (const a of maps) for (const { at } of rockets(a, 300, 9)) {
+  for (const a of maps()) for (const { at } of rockets(a, 300, 9)) {
     const what = scorchOn(a, ...at);
     if (what === null) continue;
     for (const cells of [6, 8]) {
