@@ -7,6 +7,7 @@ import { createControls } from './controls.ts';
 import type { TouchButton } from './controls.ts';
 import { Crew } from './crew.ts';
 import { Effects } from './effects.ts';
+import { edgeSpot, outOfView } from './finder.ts';
 import { boltShape, PICKUPS } from './models.ts';
 import type { Body, Drive } from './physics.ts';
 import { between, Playback } from './playback.ts';
@@ -31,6 +32,9 @@ const FEED_SECONDS = 6;
 const SHAKE_SIZE = 0.4;
 /** How far ahead of the car the aiming mark is. */
 const AIM_AT = 26;
+/** The arrows at the edge of the screen are biggest for cars this close, and smallest this far off. */
+const ARROW_NEAR = 30;
+const ARROW_FAR = 250;
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -48,6 +52,8 @@ interface Drawn {
   color: THREE.Color;
   pose: Pose;
   tag: THREE.Sprite | null;
+  /** The arrow pointing at it while it's out of view. */
+  arrow: HTMLElement | null;
   wrecked: boolean;
   crashes: number;
   shot: number;
@@ -72,6 +78,9 @@ export const game: ClientGame<State, Action> = {
     renderer.domElement.className = 'nw-canvas';
     wrap.append(renderer.domElement);
     const hud = el('nw-hud', wrap);
+    // First, so everything else is on top of them.
+    const arrows = el('nw-arrows', hud);
+    arrows.setAttribute('aria-hidden', 'true');
     const corner = el('nw-corner', hud);
     const clock = el('nw-clock', corner);
     const double = el('nw-double', corner);
@@ -133,7 +142,7 @@ export const game: ClientGame<State, Action> = {
     // --- The scene ---
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 700);
+    const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 900);
     const paint = createPaint();
     const pads = createPads(paint);
     const garage = new Garage(paint);
@@ -154,7 +163,12 @@ export const game: ClientGame<State, Action> = {
       if (known) return known;
       const tag = id === me ? null : createTag(nameOf(id), colorOf(id));
       if (tag) scene.add(tag);
-      const d: Drawn = { color: new THREE.Color(colorOf(id)), pose: new Pose(), tag, wrecked: false, crashes: -1, shot: -1, puff: 0, spark: 0, body: null };
+      const arrow = id === me ? null : el('nw-arrow', arrows);
+      if (arrow) {
+        arrow.style.setProperty('--player', colorOf(id));
+        arrow.hidden = true;
+      }
+      const d: Drawn = { color: new THREE.Color(colorOf(id)), pose: new Pose(), tag, arrow, wrecked: false, crashes: -1, shot: -1, puff: 0, spark: 0, body: null };
       cars.set(id, d);
       return d;
     }
@@ -333,6 +347,7 @@ export const game: ClientGame<State, Action> = {
       for (const [id, d] of cars) {
         if (places.has(id)) continue;
         if (d.tag) scene.remove(d.tag);
+        d.arrow?.remove();
         cars.delete(id);
       }
 
@@ -401,12 +416,24 @@ export const game: ClientGame<State, Action> = {
         aim.position.set(line.x + line.vx * far, line.y + line.vy * far, line.z + line.vz * far);
         aim.quaternion.copy(camera.quaternion);
       }
-      for (const { tag, body } of cars.values()) {
-        if (!tag || !body) continue;
+      // Everyone's name while they're in view, big enough to read from the far side, and an arrow while they aren't.
+      camera.updateMatrixWorld();
+      const tall = Math.tan((camera.fov * Math.PI) / 360);
+      for (const { tag, arrow, body } of cars.values()) {
+        if (!tag || !arrow) continue;
+        arrow.hidden = true;
+        if (!body) continue;
         tag.position.set(body.x, body.y + 3, body.z);
         const d = tag.position.distanceTo(camera.position);
-        const size = Math.max(0.8, Math.min(3.4, d * 0.05));
+        const size = Math.max(0.8, d < 70 ? d * 0.05 : 3.5 + (d - 70) * 0.036);
         tag.scale.set(size * 4, size, 1);
+        spot.set(body.x, body.y + 1, body.z).applyMatrix4(camera.matrixWorldInverse);
+        const angle = outOfView(spot.x, spot.y, spot.z, tall * camera.aspect, tall);
+        if (angle === null) continue;
+        const at = edgeSpot(angle, wrap.clientWidth, wrap.clientHeight);
+        const far = Math.max(0, Math.min(1, (d - ARROW_NEAR) / (ARROW_FAR - ARROW_NEAR)));
+        arrow.hidden = false;
+        arrow.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) rotate(${angle.toFixed(3)}rad) scale(${(1.25 - far * 0.5).toFixed(2)})`;
       }
 
       paint.uniforms.time!.value = now / 1000;

@@ -8,6 +8,9 @@
 .nw [hidden] { display: none !important; }
 .nw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .nw-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; }
+/* Point at the cars you can't see. A dark arrowhead with the player's color inside it. */
+.nw-arrow { position: absolute; top: -15px; left: -14px; width: 28px; height: 30px; background: #12062c; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
+.nw-arrow::after { content: ''; position: absolute; inset: 0; background: var(--player); clip-path: polygon(50% 17%, 84% 86%, 50% 69%, 16% 86%); }
 
 .nw-corner { position: absolute; top: 10px; left: 14px; display: grid; justify-items: start; gap: 4px; max-width: 45%; }
 .nw-clock { font: 400 clamp(2rem, 8.5vmin, 3.8rem)/1 'Lilita One', sans-serif; text-shadow: var(--shade); font-variant-numeric: tabular-nums; }

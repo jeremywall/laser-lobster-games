@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bowlAt, BOWL_HEIGHT, FLAT_RADIUS, LOOP, PADS, PILLARS, SLABS, TUNNEL, WALL_HEIGHT, WALL_RADIUS } from './arena.ts';
+import { bowlAt, DECKS, FLAT_RADIUS, LOOP, PADS, PILLARS, RIM_HEIGHT, RIM_RADIUS, SLABS, TUNNEL } from './arena.ts';
 import { Build } from './shapes.ts';
 import { PAD_REACH } from './tuning.ts';
 
@@ -83,33 +83,41 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
     for (let i = 0; i < n; i++) fn((i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2, i);
   };
 
-  // The floor, the bowl's curve, and the wall.
-  const rings = [0, 33, FLAT_RADIUS, 70, 74, 78, 82, 86, 89, WALL_RADIUS];
-  around(72, (a, c, i) => {
+  // The floor and the bowl's curve, in narrower rings where it's steeper.
+  const rings = [0, 70, FLAT_RADIUS, 156, 165, 174.6, 177, 179, 180.6, 181.8, 182.7, 183.3, 183.7, RIM_RADIUS];
+  around(120, (a, c, i) => {
     for (let k = 1; k < rings.length; k++) {
       const [r0, r1] = [rings[k - 1]!, rings[k]!];
       const [y0, y1] = [bowlAt(r0), bowlAt(r1)];
       const corners: V[] = [at(a, r0, y0), at(c, r0, y0), at(c, r1, y1), at(a, r1, y1)];
-      b.face(r0 === 0 ? [corners[0]!, corners[2]!, corners[3]!] : corners, '#150a30', 'grid');
+      b.face(r0 === 0 ? [corners[0]!, corners[2]!, corners[3]!] : corners, r0 < 174 ? '#150a30' : i % 10 < 5 ? '#24104a' : '#1c0c3c', 'grid');
     }
-    const top = BOWL_HEIGHT + WALL_HEIGHT;
-    b.face([at(a, WALL_RADIUS, BOWL_HEIGHT), at(c, WALL_RADIUS, BOWL_HEIGHT), at(c, WALL_RADIUS, top), at(a, WALL_RADIUS, top)], i % 6 < 3 ? '#3a1a6e' : '#2a1256');
-    b.strip(at(a, WALL_RADIUS, top), at(c, WALL_RADIUS, top), 0.55, NEON.magenta);
-    b.strip(at(a, WALL_RADIUS - 0.1, BOWL_HEIGHT + 1.6), at(c, WALL_RADIUS - 0.1, BOWL_HEIGHT + 1.6), 0.3, NEON.cyan);
+    // Where it turns steep, and the glowing edge cars fly off. It's rounded off outside, so nothing past it looks like floor.
+    const steep = rings[5]!;
+    b.face([at(a, steep, bowlAt(steep) + 0.05), at(c, steep, bowlAt(steep) + 0.05), at(c, steep + 0.5, bowlAt(steep + 0.5) + 0.05), at(a, steep + 0.5, bowlAt(steep + 0.5) + 0.05)], NEON.cyan, 'glow');
+    b.face([at(a, RIM_RADIUS - 0.12, bowlAt(RIM_RADIUS - 0.25)), at(c, RIM_RADIUS - 0.12, bowlAt(RIM_RADIUS - 0.25)), at(c, RIM_RADIUS, RIM_HEIGHT + 0.25), at(a, RIM_RADIUS, RIM_HEIGHT + 0.25)], NEON.magenta, 'glow');
+    b.face([at(a, RIM_RADIUS, RIM_HEIGHT + 0.25), at(c, RIM_RADIUS, RIM_HEIGHT + 0.25), at(c, RIM_RADIUS + 0.9, RIM_HEIGHT), at(a, RIM_RADIUS + 0.9, RIM_HEIGHT)], NEON.magenta, 'glow');
+    b.face([at(a, RIM_RADIUS + 0.9, RIM_HEIGHT), at(c, RIM_RADIUS + 0.9, RIM_HEIGHT), at(c, RIM_RADIUS + 2, RIM_HEIGHT - 6), at(a, RIM_RADIUS + 2, RIM_HEIGHT - 6)], '#1a0d38');
   });
 
-  // The raised loop road.
-  const { inner, outer, y, thick } = LOOP;
-  around(64, (a, c, i) => {
-    b.face([at(a, inner, y), at(c, inner, y), at(c, outer, y), at(a, outer, y)], '#3b2470');
-    b.face([at(c, inner, y - thick), at(a, inner, y - thick), at(a, outer, y - thick), at(c, outer, y - thick)], '#1a0d38');
-    b.face([at(a, outer, y - thick), at(a, outer, y), at(c, outer, y), at(c, outer, y - thick)], '#4a2a8c');
-    b.face([at(c, inner, y - thick), at(c, inner, y), at(a, inner, y), at(a, inner, y - thick)], '#4a2a8c');
-    b.strip(at(a, outer, y), at(c, outer, y), 0.3, NEON.cyan);
-    b.strip(at(a, inner, y), at(c, inner, y), 0.3, NEON.cyan);
-    // A dashed line down the middle.
-    if (i % 2 === 0) b.face([at(a, 39.85, y + 0.04), at(c, 39.85, y + 0.04), at(c, 40.15, y + 0.04), at(a, 40.15, y + 0.04)], NEON.violet, 'glow');
-  });
+  // The raised roads.
+  for (const { inner, outer, y, thick, mid, half } of DECKS) {
+    const whole = half >= Math.PI;
+    const n = whole ? 64 : 16;
+    for (let i = 0; i < n; i++) {
+      const a = mid - half + (i / n) * half * 2;
+      const c = mid - half + ((i + 1) / n) * half * 2;
+      b.face([at(a, inner, y), at(c, inner, y), at(c, outer, y), at(a, outer, y)], '#3b2470');
+      b.face([at(c, inner, y - thick), at(a, inner, y - thick), at(a, outer, y - thick), at(c, outer, y - thick)], '#1a0d38');
+      b.face([at(a, outer, y - thick), at(a, outer, y), at(c, outer, y), at(c, outer, y - thick)], '#4a2a8c');
+      b.face([at(c, inner, y - thick), at(c, inner, y), at(a, inner, y), at(a, inner, y - thick)], '#4a2a8c');
+      b.strip(at(a, outer, y), at(c, outer, y), 0.3, NEON.cyan);
+      b.strip(at(a, inner, y), at(c, inner, y), 0.3, NEON.cyan);
+      // A dashed line down the middle.
+      const m = (inner + outer) / 2;
+      if (i % 2 === 0) b.face([at(a, m - 0.15, y + 0.04), at(c, m - 0.15, y + 0.04), at(c, m + 0.15, y + 0.04), at(a, m + 0.15, y + 0.04)], NEON.violet, 'glow');
+    }
+  }
 
   for (const s of SLABS) {
     /** Along it, across it, and up. */
@@ -139,15 +147,19 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
       }
     }
   }
-  // Light strips inside the tunnel, and round its ends.
-  for (const side of [-1, 1]) {
-    const w = side * (TUNNEL.width / 2 - 0.05);
-    for (const h of [0.9, 3.2]) b.strip([-TUNNEL.length / 2, h, w], [TUNNEL.length / 2, h, w], 0.18, h < 2 ? NEON.magenta : NEON.cyan);
-    const x = side * (TUNNEL.length / 2 + 0.05);
-    const top = TUNNEL.y - TUNNEL.thick;
-    b.strip([x, 0, -TUNNEL.width / 2], [x, top, -TUNNEL.width / 2], 0.35, NEON.magenta);
-    b.strip([x, 0, TUNNEL.width / 2], [x, top, TUNNEL.width / 2], 0.35, NEON.magenta);
-    b.strip([x, top, -TUNNEL.width / 2], [x, top, TUNNEL.width / 2], 0.35, NEON.magenta);
+  // Light strips inside the tunnels, and round their ends.
+  for (const t of SLABS) {
+    if (t.kind !== 'roof') continue;
+    const p = (l: number, h: number, w: number): V => [t.x + t.ux * l - t.uz * w, h, t.z + t.uz * l + t.ux * w];
+    for (const side of [-1, 1]) {
+      const w = side * (TUNNEL.width / 2 - 0.05);
+      for (const h of [0.9, 3.2]) b.strip(p(-TUNNEL.length / 2, h, w), p(TUNNEL.length / 2, h, w), 0.18, h < 2 ? NEON.magenta : NEON.cyan);
+      const l = side * (TUNNEL.length / 2 + 0.05);
+      const top = TUNNEL.y - TUNNEL.thick;
+      b.strip(p(l, 0, -TUNNEL.width / 2), p(l, top, -TUNNEL.width / 2), 0.35, NEON.magenta);
+      b.strip(p(l, 0, TUNNEL.width / 2), p(l, top, TUNNEL.width / 2), 0.35, NEON.magenta);
+      b.strip(p(l, top, -TUNNEL.width / 2), p(l, top, TUNNEL.width / 2), 0.35, NEON.magenta);
+    }
   }
 
   for (const q of PILLARS) {
@@ -207,7 +219,8 @@ export function createSky(): THREE.Mesh {
         #include <colorspace_fragment>
       }`,
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), mat);
+  // Further away than the far side of the arena.
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), mat);
   sky.frustumCulled = false;
   // Last, so only the sky you can see is worked out.
   sky.renderOrder = 1;
@@ -262,7 +275,7 @@ function padPlace(p: { x: number; z: number; y: number }, m: THREE.Matrix4): THR
   return m.compose(new THREE.Vector3(p.x, p.y + 0.03, p.z), turn, new THREE.Vector3(1, 1, 1));
 }
 
-/** A name on a little sign that always faces you. */
+/** A name on a little sign that always faces you. It shows through things, so you can find people. */
 export function createTag(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -279,7 +292,7 @@ export function createTag(text: string, color: string): THREE.Sprite {
   c.fillText(text, 128, 32, 240);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   sprite.renderOrder = 3;
   return sprite;
 }

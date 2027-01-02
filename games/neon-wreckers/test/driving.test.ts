@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceilingAt, groundAt, LOOP, PADS, PILLARS, SLABS, solidAt, SPAWNS, wallsAt, WALL_RADIUS } from '../src/arena.ts';
+import { ceilingAt, groundAt, LOOP, PADS, PILLARS, SLABS, solidAt, SPAWNS, wallsAt, RIM_RADIUS } from '../src/arena.ts';
 import { IDLE, speedOf, tumble } from '../src/physics.ts';
 import { DONE_SECONDS, ROOF_SECONDS, TOP_SPEED, TURBO_MAX, TURBO_SPEED } from '../src/tuning.ts';
 import { drive, GAS, rolling, standing } from './help.ts';
@@ -148,7 +148,7 @@ test('whatever anybody does, cars stay in the arena, above the floor and out of 
       if (random() < 0.05) tumble(b, 30 + random() * 50, random() < 0.5 ? 1 : -1);
       drive(b, d, 0.5, (c) => {
         assert.ok(Number.isFinite(c.x + c.y + c.z + c.vx + c.vy + c.vz + c.yaw + c.roll));
-        assert.ok(Math.hypot(c.x, c.z) < WALL_RADIUS);
+        assert.ok(Math.hypot(c.x, c.z) < RIM_RADIUS);
         assert.ok(c.y >= groundAt(c.x, c.z, c.y).y - 1.01 && c.y < 30, `at height ${c.y}`);
         wallsAt(c.x, c.z, c.y, (p) => assert.ok(p.by < 0.9, `${p.by} into a wall at ${c.x}, ${c.y}, ${c.z}`));
       });

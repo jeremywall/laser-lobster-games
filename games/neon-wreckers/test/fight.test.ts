@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceilingAt, solidAt, WALL_RADIUS } from '../src/arena.ts';
+import { ceilingAt, solidAt, RIM_RADIUS } from '../src/arena.ts';
 import { Chase } from '../src/camera.ts';
 import { Match } from '../src/match.ts';
 import type { Car } from '../src/match.ts';
@@ -46,7 +46,7 @@ test('eight cars fight a whole game: everyone keeps moving, and the scores add u
       const still = Math.hypot(c.vx, c.vz) < 4 ? (slow.get(c.id) ?? 0) + TICK_MS / 1000 : 0;
       slow.set(c.id, still);
       assert.ok(still < 4, `${c.id} was stuck at ${c.x}, ${c.y}, ${c.z}`);
-      assert.ok(Math.hypot(c.x, c.z) < WALL_RADIUS);
+      assert.ok(Math.hypot(c.x, c.z) < RIM_RADIUS);
       const eye = cameras.get(c.id)!;
       eye.follow(c, TICK_MS / 1000);
       frames++;

@@ -36,6 +36,22 @@ export const STEP_UP = 1;
 /** A car stays on the ground over a crest unless it would leave it upward faster than this. */
 export const LAUNCH = 11;
 
+// --- The bowl and its rim ---
+/** The engine pushes this much less for each 1 in 1 of slope, so near the top only your speed carries you. */
+export const CLIMB_FADE = 1.6;
+/** Slower than this on the steep part, a car's nose swings round to point back down, at up to this many radians a second. */
+export const SLOW_CLIMB = 15;
+export const SWING = 3.5;
+/** Flying at the rim, outward speed is lost at up to this much a second, so nobody gets past it and nobody feels a hit. */
+export const RIM_BRAKE = 70;
+/** The furthest past the rim a car floats, and how far inside it it comes down. */
+export const RIM_OVER = 0.9;
+export const RIM_IN = 0.5;
+/** The most a car turns in the air to come down nose first, in radians a second. */
+export const RIM_TURN = 7;
+/** Landing on a slope keeps at least this much speed, times how steep it is. */
+export const SLOPE_KEEP = 0.7;
+
 // --- Turbo ---
 export const TURBO_MAX = 100;
 export const TURBO_FROM = 50;
