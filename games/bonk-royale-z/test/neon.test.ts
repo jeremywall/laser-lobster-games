@@ -305,9 +305,11 @@ test('events that come on any map come here, and none of the other maps\' own do
     run(match, TEST_SOON + 1.5);
     assert.ok(here(match), `no ${key}`);
   }
+  // Made once, as laying the land out is the slow part.
+  const others = Array.from({ length: 20 }, (_, seed) => new Match(['a', 'b'], seeded(seed), { map: 'neon' }));
   for (const [key, at] of [['sasquatch', 'squatchAt'], ['night', 'nightAt'], ['mushrooms', 'mushroomAt'], ['pirates', 'pirateAt'], ['pigeon', 'pigeonAt'], ['gnomes', 'gnomeAt'], ['tsunami', 'tsunamiAt'], ['kraken', 'krakenAt'], ['zoo', 'zooAt']] as const) {
     assert.equal(new Match(['a', 'b'], seeded(3), { map: 'neon', [key]: true })[at], Infinity, key);
-    for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a', 'b'], seeded(seed), { map: 'neon' })[at], Infinity, key);
+    for (const match of others) assert.equal(match[at], Infinity, key);
   }
 });
 
