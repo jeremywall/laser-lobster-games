@@ -3740,12 +3740,14 @@ Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn
 
 | | High | Low |
 |---|---|---|
-| Busiest of 20 views at eye height | 772,000 → 764,000 triangles, 232 → 215 draws | 445,000 → 439,000, 83 → 78 |
-| The 20 on average | 602,000 → 610,000, 182 → 178 | 319,000 → 317,000, 55 → 55 |
-| From the bottom of the main one (flat ground before) | 592,000 → 748,000, 181 → 196 | 363,000 → 360,000, 64 → 65 |
-| Working out the map, then building it | 118 → 220 ms, 740 → 829 ms | 127 → 211 ms, 184 → 184 ms |
+| Busiest of 20 views at eye height | 772,000 → 764,000 triangles, 232 → 215 draws * | 445,000 → 469,000, 83 → 94 |
+| The 20 on average | 602,000 → 610,000, 182 → 178 * | 319,000 → 326,000, 55 → 59 |
+| From the bottom of the main one (level ground before) | 538,000 → 638,000, 169 → 181 | 267,000 → 275,000, 40 → 43 |
+| Working out the map, then building it | 118 → 220 ms, 740 → 829 ms * | 126 → 384 ms, 189 → 201 ms |
 
-The rough ground is what High has more of down there. Finding room for the valleys takes about 0.1 to 0.2 s on the server and in every browser, more on a seed where they're hard to fit.
+\* Measured just before the last change to the rims, which moved things about a little.
+
+The rough ground is what High has more of down there. Finding room for the valleys takes about 0.1 to 0.3 s on the server and in every browser, depending on how hard they are to fit.
 
 In the Forest that's less than after #523 too (876,000 triangles in 260 draws), though the ground has taken 100,000 more since. What was saved came from going tree by tree instead of by the square, so far fewer are in full,
 and from simpler shadows. Growing the trees adds about 0.1 s to loading the Forest: 3.40 → 3.46 s at High and 1.80 → 1.91 s at Medium, and nothing at Low.
