@@ -58,6 +58,7 @@ type Goal =
   | { kind: 'away'; x: number; z: number };
 
 const LOOSE = SLABS.filter((s) => s.kind === 'ramp');
+const TUNNELS = SLABS.filter((s) => s.kind === 'roof');
 /** The ramps up to each raised road. */
 const WAYS_UP = new Map<Deck, Slab[]>(DECKS.map((d) => [d, LOOSE.filter((s) => {
   const [x, z] = [s.x + s.ux * s.hl, s.z + s.uz * s.hl];
@@ -70,21 +71,43 @@ function upRamp(me: Spot, s: Slab): { x: number; z: number } {
   const dz = me.z - s.z;
   const l = dx * s.ux + dz * s.uz;
   const w = dz * s.ux - dx * s.uz;
-  const inLane = l > -s.hl - 16 && l < s.hl + 2 && Math.abs(w) < s.hw - 1;
-  const to = inLane ? l + 12 : -s.hl - 12;
+  // Further back it can be further off to the side, and still line up on the way.
+  const back = Math.max(0, -s.hl - l);
+  const inLane = back < 34 && l < s.hl + 2 && Math.abs(w) < s.hw - 1 + back * 0.55;
+  const to = inLane ? l + 13 : -s.hl - 15;
   return { x: s.x + s.ux * to, z: s.z + s.uz * to };
 }
 
-/** The next place to steer for on the way to a spot. Only raised roads need more than a straight line. */
+/** How to get to something in a tunnel: in through the nearer end, rather than over the top. */
+function intoTunnel(me: Spot, s: Slab, to: Spot): { x: number; z: number } {
+  const dx = me.x - s.x;
+  const dz = me.z - s.z;
+  const end = Math.sign(dx * s.ux + dz * s.uz) || 1;
+  const out = Math.abs(dx * s.ux + dz * s.uz) - s.hl;
+  const w = dz * s.ux - dx * s.uz;
+  if (Math.abs(w) < s.hw - 1.5 + Math.max(0, out) * 0.5) return to;
+  return { x: s.x + s.ux * end * (s.hl + 7), z: s.z + s.uz * end * (s.hl + 7) };
+}
+
+/** The raised road a spot is over or on, if there is one. */
+const roadAt = (x: number, z: number): Deck | undefined => {
+  const r = Math.hypot(x, z);
+  return DECKS.find((d) => r > d.inner - 1.5 && r < d.outer + 1.5 && Math.abs(angleTo(d.mid, Math.atan2(z, x))) <= d.half + 0.02);
+};
+
+/** The next place to steer for on the way to a spot. Raised roads and tunnels need more than a straight line. */
 export function wayTo(me: Spot, to: Spot): { x: number; z: number } {
-  if (to.y < 4) return to;
+  if (to.y < 4) {
+    const tunnel = TUNNELS.find((s) => Math.hypot(to.x - s.x, to.z - s.z) < 4);
+    return tunnel ? intoTunnel(me, tunnel, to) : to;
+  }
   const r = Math.hypot(to.x, to.z);
   const a = Math.atan2(to.z, to.x);
-  const deck = DECKS.find((d) => r > d.inner - 1 && r < d.outer + 1 && Math.abs(angleTo(d.mid, a)) <= d.half + 0.02);
+  const deck = roadAt(to.x, to.z);
   if (!deck) return to;
   const mine = Math.atan2(me.z, me.x);
   const at = Math.hypot(me.x, me.z);
-  if (me.y > deck.y - 1.5 && at > deck.inner - 2 && at < deck.outer + 2) {
+  if (me.y > deck.y - 1.5 && roadAt(me.x, me.z) === deck) {
     // Round the road.
     const left = angleTo(mine, a);
     if (Math.abs(left) * at < 12) return to;
@@ -180,7 +203,9 @@ export class Bot {
     const [dx, dz] = layFlat(tipOf(me), to.x - me.x, 0, to.z - me.z);
     const d = Math.hypot(dx, dz);
     // Nobody steers perfectly straight.
-    const want = Math.atan2(dx, dz) + Math.sin(this.t * 1.9 + this.phase) * this.sway;
+    // On top of a hump with the way on underneath: straight off it, rather than round and round.
+    const above = d < 10 && me.y > 4 && !roadAt(me.x, me.z);
+    const want = (above ? me.yaw : Math.atan2(dx, dz)) + Math.sin(this.t * 1.9 + this.phase) * this.sway;
     this.heading = this.around(now, want, d);
     const off = angleTo(me.yaw, this.heading);
     const speed = speedOf(me);
@@ -188,7 +213,10 @@ export class Bot {
     let steer = clamp(-off * 2.4, -1, 1);
     let gas = 1;
     // Too close and too far round to make the turn: slow down for it.
-    if (d < 20 && Math.abs(off) > 0.6 && speed > (d < 9 ? 6 : 13) && this.goal?.kind !== 'car') gas = -0.5;
+    const road = this.goal?.kind === 'pad' && PADS[this.goal.i]!.y > 4 && me.y > 3 && !above && Math.hypot(me.x, me.z) > 18;
+    // Raised roads have no rails.
+    if (road) gas = speed > (Math.abs(off) > 0.3 ? 12 : 20) ? -0.7 : 1;
+    else if (d < 20 && Math.abs(off) > 0.6 && speed > (d < 9 ? 6 : 13) && this.goal?.kind !== 'car') gas = -0.5;
     if (this.backOff(me)) {
       gas = -1;
       steer = this.reverseSteer;
@@ -206,7 +234,7 @@ export class Bot {
     const g = this.goal;
     const done = !g || (g.kind === 'pad' && !this.wants(s, s.pads.find((p) => p.i === g.i)?.item)) || (g.kind === 'car' && !rivals.some((r) => r.id === g.id))
       || (g.kind === 'jump' && (me.air > 0.3 || this.held > 7)) || (g.kind === 'away' && (Math.hypot(g.x - me.x, g.z - me.z) < 15 || this.held > 4));
-    if (g?.kind === 'pad' && this.held > 9) {
+    if (g?.kind === 'pad' && this.held > (PADS[g.i]!.y > 4 ? 14 : 9)) {
       // It can't get there, or keeps missing.
       this.skip.set(g.i, this.t + 8);
     } else if (!done && (this.rethink > 0 || g.kind === 'jump')) return;
@@ -290,6 +318,9 @@ export class Bot {
     if (g.kind === 'jump') return upRamp(me, g.ramp);
     if (g.kind === 'away') return g;
     const r = rivals.find((o) => o.id === g.id)!;
+    // Something to drop, and they're right behind: carry on, and let them follow.
+    if ((me.weapon === 'mine' || me.weapon === 'slick') && this.hadFor < this.patience && Math.hypot(r.x - me.x, r.z - me.z) < 35
+      && Math.abs(angleTo(me.yaw, Math.atan2(r.x - me.x, r.z - me.z))) > 1.7) return { x: me.x + Math.sin(me.yaw) * 30, z: me.z + Math.cos(me.yaw) * 30 };
     // Where they'll be by the time it gets there, and never up over the rim.
     const t = Math.min(1, Math.hypot(r.x - me.x, r.z - me.z) / 45) * 0.8;
     const [x, z] = [r.x + r.vx * t, r.z + r.vz * t];

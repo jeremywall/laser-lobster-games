@@ -511,7 +511,7 @@ export const game: ClientGame<State, Action> = {
         }
         const o = c.pulls === null ? undefined : places.get(c.pulls);
         if (!o || o.wrecked > 0) continue;
-        shapes.magnet.add(m.copy(d.pose.at).multiply(part.makeTranslation(0, 2.1, 0.6)).multiply(part.makeScale(1.2, 1.2, 1.2)));
+        shapes.magnet.add(m.copy(d.pose.at).multiply(part.makeTranslation(0, 2.3, 0.4)).multiply(part.makeRotationX(-0.7)));
         // Hoops sliding along the line from the car it's pulling.
         facing.set(c.x - o.x, c.y - o.y, c.z - o.z);
         const long = Math.max(1, facing.length());

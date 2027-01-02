@@ -62,7 +62,7 @@ export const LASER = {
 } as const;
 
 export const MISSILE = {
-  damage: 22,
+  damage: 18,
   /** Its speed, plus this share of the car's. */
   speed: 46,
   share: 0.8,
@@ -80,8 +80,8 @@ export const MISSILE = {
 
 export const MINE = {
   /** At the middle of the blast, and at its edge. */
-  damage: 48,
-  edge: 18,
+  damage: 52,
+  edge: 20,
   radius: 8,
   /** How close a car has to come to set it off. */
   trigger: 2.9,
@@ -100,7 +100,7 @@ export const BLAST = {
   /** The ring grows out to `radius` this fast, and shoves each car it reaches once. */
   speed: 50,
   radius: 20,
-  damage: 26,
+  damage: 30,
   push: 34,
   pop: 6,
   /** At the edge of the ring, the damage and the shove are this share of what they are in the middle. */
@@ -108,7 +108,7 @@ export const BLAST = {
 } as const;
 
 export const SLICK = {
-  damage: 15,
+  damage: 18,
   radius: 5,
   /** Seconds before it's slippery, which is long enough to drive off it. */
   arm: 0.6,

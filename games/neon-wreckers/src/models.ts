@@ -90,9 +90,13 @@ export const PICKUPS: Record<PadItem, () => THREE.BufferGeometry> = {
     return b.drum(0, 0.9, 0, 0.25, 0.2, 0.25, 6, '#3b2f66').done();
   },
   blast: () => {
-    const b = new Build().box(0, 0, 0, 2.5, 1.3, 0.7, '#3b2f66').box(0, 0.42, 0.37, 0.8, 0.22, 0.06, NEON.cyan, 'glow').box(0, -0.15, 0.37, 0.7, 0.5, 0.06, '#1b1230');
+    const b = new Build().box(0, 0, 0, 2.5, 1.3, 0.7, '#3b2f66');
+    // The same front and back, so it's a boombox from behind too.
+    b.box(0, 0.42, 0, 0.8, 0.22, 0.8, NEON.cyan, 'glow').box(0, -0.15, 0, 0.7, 0.5, 0.8, '#1b1230');
     for (const x of [-0.8, 0.8]) {
-      b.face(circle(x, -0.08, 0.48, 0.37), NEON.orange, 'glow').face(circle(x, -0.08, 0.38, 0.39), '#1b1230').face(circle(x, -0.08, 0.16, 0.41), '#f4eeff', 'glow');
+      for (const [r, z, color, finish] of [[0.48, 0.37, NEON.orange, 'glow'], [0.38, 0.39, '#1b1230', 'matte'], [0.16, 0.41, '#f4eeff', 'glow']] as const) {
+        b.face(circle(x, -0.08, r, z), color, finish).face(circle(x, -0.08, r, -z).reverse(), color, finish);
+      }
       b.box(x, 0.85, 0, 0.14, 0.45, 0.2, '#d9d2f0');
     }
     return b.box(0, 1.05, 0, 1.75, 0.14, 0.2, '#d9d2f0').strip([0.95, 0.65, -0.2], [1.5, 1.6, -0.2], 0.07, '#d9d2f0', 'matte').done();
@@ -106,7 +110,7 @@ export const PICKUPS: Record<PadItem, () => THREE.BufferGeometry> = {
   magnet: () => {
     const b = new Build();
     const at = (a: number): V => [Math.cos(a) * 0.85, 0, -0.2 - Math.sin(a) * 0.85];
-    for (let i = 0; i < 7; i++) b.strip(at((i / 7) * Math.PI), at(((i + 1.15) / 7) * Math.PI), 0.55, '#ff2438', 'matte');
+    for (let i = 0; i < 7; i++) b.strip(at(((i - 0.2) / 7) * Math.PI), at(((i + 1.35) / 7) * Math.PI), 0.55, '#ff2438', 'matte');
     for (const x of [-0.85, 0.85]) b.box(x, 0, 0.2, 0.55, 0.55, 0.85, '#ff2438').box(x, 0, 0.85, 0.57, 0.57, 0.5, '#ffffff', 'glow');
     return b.done();
   },
