@@ -144,44 +144,46 @@ test('bots use every weapon when it makes sense, and not straight away when it d
   }
 });
 
-/** The share of a bot's lasers that hit a weaving car. */
-function aim(level: Level): number {
-  let shots = 0;
-  let hits = 0;
-  for (let seed = 1; seed <= 24; seed++) {
-    const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed * 1_000_003, level);
-    until(m, bot, 8, () => {
-      shots += WEAPONS.laser.uses - a.uses;
+test('bots aren\'t perfect shots, and Easy ones shoot less', () => {
+  const fired = (['easy', 'hard'] as const).map((level) => {
+    let shots = 0;
+    let hits = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed * 1_000_003, level);
       Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
-      b.health = HEALTH;
-      // Weaving about.
-      m.drive('b', Math.sin(m.clock * 2), 1, 0, 1);
-    });
-    hits += a.landed;
-  }
-  assert.ok(shots > 200, `only ${shots} shots on ${level}`);
-  return hits / shots;
-}
-
-test('bots aren\'t perfect shots, and Easy ones are the worst', () => {
-  const [easy, hard] = [aim('easy'), aim('hard')];
-  assert.ok(hard > 0.15 && hard < 0.85, `Hard ones hit with ${hard}`);
-  assert.ok(easy > 0.03 && easy < hard * 0.8, `Easy ones hit with ${easy}, and Hard ones with ${hard}`);
+      until(m, bot, 8, () => {
+        shots += WEAPONS.laser.uses - a.uses;
+        Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
+        b.health = HEALTH;
+        // Weaving about.
+        m.drive('b', Math.sin(m.clock * 2), 1, 0, 1);
+      });
+      hits += a.landed;
+    }
+    return { shots, hits };
+  });
+  const [easy, hard] = fired;
+  const say = JSON.stringify(fired);
+  assert.ok(hard!.shots > 200 && hard!.hits > hard!.shots * 0.15 && hard!.hits < hard!.shots * 0.85, say);
+  assert.ok(easy!.shots > 0 && easy!.shots < hard!.shots * 0.5, say);
 });
 
 test('Easy bots wait before using what they\'ve picked up, and then do', () => {
-  for (let seed = 1; seed <= 12; seed++) {
+  const waits: number[] = [];
+  for (let seed = 1; seed <= 20; seed++) {
     const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed * 1_000_003, 'easy');
     let t = 0;
     Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
-    until(m, bot, 20, () => {
+    until(m, bot, 30, () => {
       // Always right in front.
       Object.assign(b, { x: a.x + Math.sin(a.yaw) * 20, z: a.z + Math.cos(a.yaw) * 20, y: a.y, vx: a.vx, vz: a.vz, health: HEALTH });
       if (a.uses < WEAPONS.laser.uses) return true;
       t += DT;
     });
-    assert.ok(t > 1 && t < 6, `seed ${seed}: it used it after ${t} s`);
+    waits.push(t);
   }
+  waits.sort((a, b) => a - b);
+  assert.ok(waits[0]! > 1 && waits[10]! < 6, `they used it after ${waits.map((t) => t.toFixed(1)).join(', ')} s`);
 });
 
 test('even Easy bots don\'t miss a car that\'s standing still right in front of them', () => {

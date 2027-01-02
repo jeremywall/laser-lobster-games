@@ -17,14 +17,13 @@ import type { PadItem, WeaponId } from './weapons.ts';
 const DT = TICK_MS / 1000;
 /** How far off they can tell what's on a pad. */
 const PAD_SIGHT = 130;
+/** Seconds before a bot goes back to somebody it's given up on. */
+const GIVEN_UP = 6;
 
 export type Level = 'easy' | 'normal' | 'hard';
 
 /** What a number is for a level's best bot and for its worst. Each bot is somewhere between. */
 type Range = readonly [best: number, worst: number];
-
-/** Seconds before a bot goes back to somebody it's given up on. */
-const GIVEN_UP = 6;
 
 interface Skill {
   /** They see the other cars this many seconds late, and guess where they've got to since. */
@@ -257,16 +256,16 @@ export class Bot {
     this.pack = pack;
     // Good or bad at everything, so some bots are easier to beat than others.
     const knack = level === 'hard' ? 0 : random();
-    const mine = ([best, worst]: Range) => (best === worst ? best : best + (worst - best) * knack);
-    this.late = Math.round(mine(this.level.late) / DT);
-    this.miss = mine(this.level.miss);
-    this.loose = mine(this.level.loose);
-    this.settle = mine(this.level.settle);
-    this.eager = mine(this.level.turbo);
-    this.chase = mine(this.level.chase);
+    const own = ([best, worst]: Range) => (best === worst ? best : best + (worst - best) * knack);
+    this.late = Math.round(own(this.level.late) / DT);
+    this.miss = own(this.level.miss);
+    this.loose = own(this.level.loose);
+    this.settle = own(this.level.settle);
+    this.eager = own(this.level.turbo);
+    this.chase = own(this.level.chase);
     this.sway = 0.04 + random() * 0.06;
     this.phase = random() * 10;
-    this.react = 0.15 + random() * 0.3 + mine(this.level.slow);
+    this.react = 0.15 + random() * 0.3 + own(this.level.slow);
     this.timid = 28 + random() * 20;
     this.bold = 20 + random() * 35;
     this.patience = 5 + random() * 5;
@@ -516,10 +515,7 @@ export class Bot {
     this.hadFor = weapon === this.had ? this.hadFor + DT : 0;
     this.had = weapon;
     if (!weapon || this.reverse > 0) return false;
-    // It saves it for other bots and whoever it's going for, so it isn't used on people who are only passing.
-    const after = this.goal?.kind === 'car' ? this.goal.id : null;
-    const rivals = this.level.most === Infinity ? s.rivals : s.rivals.filter((r) => this.pack.isBot(r.id) || (r.id === after && !this.spares(r, clock)));
-    const ready = this.hadFor >= this.settle && this.wantsToFire({ ...s, rivals }, weapon);
+    const ready = this.hadFor >= this.settle && this.wantsToFire({ ...s, rivals: s.rivals.filter((r) => !this.spares(r, clock)) }, weapon);
     this.itching = ready ? this.itching + DT : 0;
     // It takes a moment to notice, and leaves a gap between two of anything but lasers.
     if (this.itching < this.react || (weapon !== 'laser' && this.sinceShot < 0.7 + this.react * 2)) return false;
