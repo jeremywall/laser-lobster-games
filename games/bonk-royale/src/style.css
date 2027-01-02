@@ -57,6 +57,11 @@
   will-change: transform, opacity;
 }
 .nr-incoming-arc.is-hit { inset: -6px; border-width: 9px; border-top-color: var(--hit); }
+/* On Neon the sky's pink and orange, so each arc has a dark edge round it: it's a wider, dark arc itself, with the bright one in it. */
+.is-neon .nr-incoming-arc { inset: -3px; border-width: 11px; border-top-color: #10001cd9; }
+.is-neon .nr-incoming-arc.is-hit { inset: -9px; border-width: 15px; border-top-color: #10001cd9; }
+.is-neon .nr-incoming-arc::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 5px solid transparent; border-top-color: var(--near); }
+.is-neon .nr-incoming-arc.is-hit::before { inset: -12px; border-width: 9px; border-top-color: var(--hit); }
 .nr-pops { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .nr-pop {
   position: absolute; left: 22px; top: -40px; font: 400 1.4rem/1 'Lilita One', sans-serif; color: #ffe14d;
@@ -240,6 +245,13 @@
   .nr-slot-name { display: none; }
   .nr-bottom { flex-wrap: wrap; }
   .nr-card { width: 96px; font-size: 1rem; }
+}
+/* A phone on its side: all six cards in one row, with the clock still showing under them. */
+@media (max-height: 430px) {
+  .nr-vote { gap: 10px; padding: 8px; }
+  .nr-cards { gap: 8px; }
+  .nr-card { width: 84px; padding: 8px 4px 6px; gap: 4px; font-size: 1rem; }
+  .nr-card-icon { font-size: 2.1rem; }
 }
 @media (pointer: fine) {
   .nr-buttons { display: none; }

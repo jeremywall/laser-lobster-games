@@ -161,7 +161,7 @@ only the 🗣️ button in the top bar (see "Voice chat").
 | Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
 | Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
 | Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
-| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Map vote: vote | Enter or Space for the one picked, or 1–6 for that map | ✕ (A) | Tap or click a map card |
 | Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
 | Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
 | Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
@@ -451,12 +451,14 @@ the bottom says what Grab or Use will do there.
 Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`. You're always flying
 forward. Your plane banks by itself as you turn, and levels out when you let go. A roll or a loop happens once for each
 press, however long you hold it. Up climbs, and a setting turns that round: it's remembered on the device. On a touch
-screen the buttons show once you touch it, and hide if you press a key or use a controller. Space, F, Enter, R1 (RB) and
-R2 (RT) do nothing yet: they're kept for the weapons.
+screen the buttons show once you touch it, and hide if you press a key or use a controller. The guns shoot for as long as you
+hold them, until they're too hot, and a shot bends a little toward a plane you're nearly aiming at, a bit more on touch. F, Enter
+and R1 (RB) do nothing yet: they're kept for the missiles.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Fly | WASD or arrow keys | Left stick | Thumb joystick (appears where you touch, on the left) |
+| Shoot (hold) | Space | R2 (RT) | Shoot button |
 | Boost (hold) | Shift | ✕ (A) | Boost button |
 | Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
 | Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |

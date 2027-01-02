@@ -1,4 +1,4 @@
-import { BANK, BOOST, BOOST_MAX, CEILING, CLIMB, EDGE, LOOP, PICKUP, PLANE_SIZE, ROLL, SKIM, SPEED, STEP_S, TURN } from './tuning.ts';
+import { BANK, BOOST, BOOST_MAX, CEILING, CLIMB, DRIFT, EDGE, LOOP, PICKUP, PLANE_SIZE, ROLL, SKIM, SPEED, STEP_S, TURN } from './tuning.ts';
 import { onGround, touching } from './world.ts';
 import type { Touch, World } from './world.ts';
 
@@ -159,6 +159,27 @@ function step(p: Plane, s: Readonly<Stick>, dt: number, world: World): void {
 
   // --- What it runs into ---
   keepOut(p, s, dt, world);
+}
+
+/** What's left of a plane that's been taken down: it floats down for a while, where the camera watches it. */
+export function drift(p: Plane, dt: number, world: World): void {
+  for (let left = dt; left > 1e-6; left -= STEP_S) {
+    const s = Math.min(left, STEP_S);
+    p.trick = TRICK.none;
+    p.age = p.turn = 0;
+    p.boosting = false;
+    p.speed += (DRIFT.along - p.speed) * share(DRIFT.slows, s);
+    p.bank -= p.bank * share(BANK.ease, s);
+    p.pitch -= p.pitch * share(BANK.ease, s);
+    p.x += Math.sin(p.yaw) * p.speed * s;
+    p.z += Math.cos(p.yaw) * p.speed * s;
+    p.y -= DRIFT.fall * s;
+    for (const o of world.obstacles) {
+      const t = touching(o, p.x, p.y, p.z, DRIFT.above);
+      if (t) [p.x, p.y, p.z] = [p.x + t.nx * t.deep, p.y + t.ny * t.deep, p.z + t.nz * t.deep];
+    }
+    p.y = Math.max(p.y, world.groundAt(p.x, p.z) + DRIFT.above);
+  }
 }
 
 /** Pushes it out of the ground and obstacles and turns it along them, and keeps it inside the world. */

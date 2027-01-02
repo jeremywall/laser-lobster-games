@@ -68,6 +68,8 @@ export interface Pipeline {
   render(hands: boolean): void;
   /** Whether the brightest parts glow. */
   setBloom(on: boolean): void;
+  /** Which parts glow, and how strongly, if this map has its own (see `Mood` in world.ts). */
+  setGlow(glow?: { threshold: number; strength: number }): void;
   setSize(width: number, height: number): void;
   setPixelRatio(ratio: number): void;
   dispose(): void;
@@ -97,6 +99,9 @@ export function createPipeline(
     },
     setBloom(on) {
       bloom.enabled = on;
+    },
+    setGlow(glow = { threshold: BLOOM_THRESHOLD, strength: BLOOM_STRENGTH }) {
+      [bloom.threshold, bloom.strength] = [glow.threshold, glow.strength];
     },
     setSize(width, height) {
       composer.setSize(width, height);

@@ -25,6 +25,8 @@ export interface Obstacle {
   r: number;
 }
 
+export type Spot = readonly [x: number, y: number, z: number];
+
 export interface Touch {
   /** How far in it is. */
   deep: number;

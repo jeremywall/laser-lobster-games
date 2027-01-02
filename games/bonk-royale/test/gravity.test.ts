@@ -101,7 +101,7 @@ test('it can be forced to start soon, or kept away, from the beta test options',
   assert.deepEqual(testPicks({ gravity: 'always' }), { gravity: true });
   assert.deepEqual(testPicks({ gravity: 'never' }), { gravity: false });
   assert.deepEqual(testPicks({ gravity: 'sometimes' }), {});
-  for (const map of ['city', 'island', 'suburbs', 'forest'] as const) {
+  for (const map of ['city', 'island', 'suburbs', 'forest', 'neon'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, gravity: true }).lowGravityAt, TEST_SOON);
   }
   for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a'], seeded(seed), { map: 'city', gravity: false }).lowGravityAt, Infinity);

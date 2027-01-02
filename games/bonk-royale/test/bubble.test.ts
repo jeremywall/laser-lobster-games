@@ -584,7 +584,7 @@ test('a bot in a bubble waits for it to pop, and one with only a bubble gun keep
 
 test('whole games with bots play to the end, with people bubbled and nobody left in the air', () => {
   let catches = 0;
-  for (const [i, map] of (['city', 'island', 'suburbs', 'forest'] as const).entries()) {
+  for (const [i, map] of (['city', 'island', 'suburbs', 'forest', 'neon'] as const).entries()) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
     const random = seeded(i + 11);
     const match = new Match(ids, random, { map, ufos: 1 });
