@@ -236,6 +236,9 @@ importers:
       '@lobster/dodgeball':
         specifier: workspace:*
         version: link:../../games/dodgeball
+      '@lobster/dogfight-club':
+        specifier: workspace:*
+        version: link:../../games/dogfight-club
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -353,6 +356,9 @@ importers:
       '@lobster/dodgeball':
         specifier: workspace:*
         version: link:../../games/dodgeball
+      '@lobster/dogfight-club':
+        specifier: workspace:*
+        version: link:../../games/dogfight-club
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -580,6 +586,22 @@ importers:
         specifier: 0.188.0
         version: 0.188.0
 
+  games/dogfight-club:
+    dependencies:
+      '@lobster/dogfight':
+        specifier: workspace:*
+        version: link:../../packages/dogfight
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
+
   games/grandmas-purse:
     dependencies:
       '@lobster/game-sdk':
@@ -790,6 +812,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
+
+  packages/dogfight:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
       three:
         specifier: 0.188.0
         version: 0.188.0

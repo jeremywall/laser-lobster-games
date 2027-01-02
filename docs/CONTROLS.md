@@ -39,6 +39,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Boo Patrol](#boo-patrol)
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
+- [Dogfight Club](#dogfight-club)
 - [Grandma's Purse](#grandmas-purse)
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
@@ -444,6 +445,23 @@ the bottom says what Grab or Use will do there.
 | Move | Arrows or WASD | Left stick or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
 | Pick up / put down | Space or J | ✕ (A) or R1 (RB) | Grab button |
 | Use: chop, wash, spray (hold) | Enter or K (hold) | □ (X) or R2 (RT) (hold) | Use button (hold) |
+
+## Dogfight Club
+
+Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`. You're always flying
+forward. Your plane banks by itself as you turn, and levels out when you let go. A roll or a loop happens once for each
+press, however long you hold it. Up climbs, and a setting turns that round: it's remembered on the device. On a touch
+screen the buttons show once you touch it, and hide if you press a key or use a controller. Space, F, Enter, R1 (RB) and
+R2 (RT) do nothing yet: they're kept for the weapons.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Fly | WASD or arrow keys | Left stick | Thumb joystick (appears where you touch, on the left) |
+| Boost (hold) | Shift | ✕ (A) | Boost button |
+| Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
+| Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |
+| Loop | R | △ (Y) | Loop button |
+| Turn up and down round | I | Share (View) | “Up climbs” button, top left (tap or click it) |
 
 ## Grandma's Purse
 
