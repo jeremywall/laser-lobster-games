@@ -761,6 +761,68 @@ const log = (c: Clay): void => {
   }
 };
 
+const CHROME = of('metal', 0xd4d8ee, 0.16, 0.95);
+/** Something on Neon that's lit from inside. */
+const lit = (color: number, glow: number): Coat => of('glass', color, 0.2, 0, glow);
+
+/** One of Neon's cubes, 1 each way: a glossy block in a chrome frame, with a lit pane in each side. It's stretched to its size. */
+const neonCube = (c: Clay): void => {
+  const body = of('plastic', 'dye', 0.22, 0.1);
+  c.add(new THREE.BoxGeometry(0.95, 0.95, 0.95), body, [0, 0.5, 0]);
+  const [t, e] = [0.055, 0.5 - 0.0275];
+  for (const s of [-1, 1]) for (const r of [-1, 1]) {
+    c.block(CHROME, [0, 0.5 + s * e, r * e], [1, t, t], [0, 0, 0], 0.012);
+    c.block(CHROME, [s * e, 0.5, r * e], [t, 1, t], [0, 0, 0], 0.012);
+    c.block(CHROME, [s * e, 0.5 + r * e, 0], [t, t, 1], [0, 0, 0], 0.012);
+  }
+  for (let side = 0; side < 5; side++) {
+    const turn = new THREE.Euler(side === 4 ? -Math.PI / 2 : 0, side === 4 ? 0 : (side * Math.PI) / 2, 0, 'YXZ');
+    const on = (x: number, y: number, z: number): Vec => {
+      const v = new THREE.Vector3(x, y, z).applyEuler(turn);
+      return [v.x, v.y + 0.5, v.z];
+    };
+    const put = (paint: Coat, at: Vec, size: Vec, lean = 0) => c.block(paint, on(...at), size, [turn.x, turn.y, lean], 0.01);
+    // A diamond in a dark pane, and a thin line round it.
+    put(of('glass', 0x0c1030, 0.08, 0.3), [0, 0, 0.478], [0.66, 0.66, 0.012]);
+    put(lit(0x1f9fd0, 0.9), [0, 0, 0.486], [0.24, 0.24, 0.012], Math.PI / 4);
+    for (const s of [-1, 1]) {
+      put(lit(0x1f9fd0, 0.5), [0, s * 0.345, 0.482], [0.71, 0.02, 0.012]);
+      put(lit(0x1f9fd0, 0.5), [s * 0.345, 0, 0.482], [0.02, 0.71, 0.012]);
+    }
+    if (c.fine) for (const x of [-0.41, 0.41]) for (const y of [-0.41, 0.41]) c.ball(CHROME, on(x, y, 0.477), [0.02, 0.02, 0.02]);
+  }
+};
+/** One of its low walls, 1 each way and long along x: glass blocks lit from inside, between a chrome foot and cap. */
+const neonWall = (c: Clay): void => {
+  c.add(new THREE.BoxGeometry(0.99, 0.98, 0.8), of('plastic', 'dye', 0.3, 0.1), [0, 0.49, 0]);
+  c.block(CHROME, [0, 0.96, 0], [1, 0.08, 1], [0, 0, 0], 0.02);
+  c.block(CHROME, [0, 0.05, 0], [1, 0.1, 1], [0, 0, 0], 0.02);
+  const [across, rows] = c.fine ? [12, 2] : [6, 1];
+  for (let i = 0; i < across; i++) for (let row = 0; row < rows; row++) for (const s of [-1, 1]) {
+    const color = (i + row) % 3 ? 0x2c4fb0 : 0x3f8fd8;
+    c.block(lit(color, 0.5), [-0.5 + (i + 0.5) / across, 0.1 + ((row + 0.5) / rows) * 0.82, s * 0.42], [0.92 / across, 0.76 / rows, 0.13], [0, 0, 0], 0.014);
+  }
+  for (const s of [-1, 1]) c.block(CHROME, [s * 0.49, 0.5, 0], [0.02, 0.98, 1], [0, 0, 0], 0.006);
+};
+/** One of its pyramids, 1 by 1 and as high as they are (see `ROOFS` in arena.ts): glossy sides with lit bands round them, on a chrome foot, with a chrome tip. */
+const neonPyramid = (c: Clay): void => {
+  const [foot, high] = [0.35, 2.2];
+  const body = of('plastic', 'dye', 0.2, 0.15);
+  /** A slice of it between two heights, `out` from its sides. */
+  const slice = (paint: Coat, from: number, to: number, out: number) => {
+    const at = (y: number) => (0.5 * (1 - (y - foot) / high) + out) * Math.SQRT2;
+    // Each side is flat.
+    const sides = new THREE.CylinderGeometry(Math.max(0, at(to)), at(from), to - from, 4, 1, true).rotateY(Math.PI / 4).toNonIndexed();
+    sides.computeVertexNormals();
+    c.add(sides, paint, [0, (from + to) / 2, 0]);
+  };
+  c.add(new THREE.BoxGeometry(0.99, foot, 0.99), CHROME, [0, foot / 2, 0]);
+  slice(body, foot, foot + high, -0.004);
+  const bands = c.fine ? [0.3, 0.52, 0.72, 0.9, 1.06, 1.2] : [0.3, 0.72, 1.1];
+  bands.forEach((up, i) => slice(lit(i % 2 ? 0xc23a86 : 0xe0507a, 0.7), foot + up, foot + up + 0.055 - i * 0.004, 0.0015));
+  slice(CHROME, foot + high * 0.86, foot + high, 0.002);
+};
+
 /** How many different rocks there are. */
 export const ROCK_SHAPES = 6;
 /** A boulder about 1 in radius: a ball cut by a couple of dozen flat faces, worn round at the edges, with chips and cracks. */
@@ -928,7 +990,7 @@ const MAKERS = {
   rock0: rock(0), rock1: rock(1), rock2: rock(2), rock3: rock(3), rock4: rock(4), rock5: rock(5),
   officeWindow, shopTile, copingStone, ledgeBlock, edgeStone, drainpipe, airCon,
   houseWalls, houseRoof, cabinWalls, cabinRoof, hutTrim, shedTrim, towerTrim, fountainTrim,
-  cabinStep, hutStep, footStone, footBoard,
+  cabinStep, hutStep, footStone, footBoard, neonCube, neonWall, neonPyramid,
 } satisfies Record<string, (c: Clay) => void>;
 export type Prop3D = keyof typeof MAKERS;
 export const PROP_NAMES = Object.keys(MAKERS) as Prop3D[];
