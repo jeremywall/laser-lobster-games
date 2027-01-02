@@ -11,7 +11,7 @@
  * It's the same on the server and in every browser for the same reason too: sines and cosines go through `exact`,
  * and the rest is sums and square roots.
  */
-import { BIG_STEEP, exact, highest, lowest } from './hills.ts';
+import { BIG_STEEP, bigHeight, exact, highest, lowest, thatMatter } from './hills.ts';
 import type { BigShape } from './hills.ts';
 
 interface Kind { deep: [number, number]; long: [number, number]; wide: [number, number]; steep: [number, number] }
@@ -74,7 +74,11 @@ export interface ValleyPlan {
   /** Each kind of piece: what's in one list meets without being softened, as they're cut from one long line. */
   lines: Line[];
   x0: number; x1: number; z0: number; z1: number;
+  /** What `shapeOver` has worked out so far: for each big square and each small one, by its name, the pieces that matter there. */
+  squares: readonly [Map<number, Square>, Map<number, Square>];
 }
+/** The pieces that matter in a square, and heights that the shape's never under there, or over. */
+interface Square { lines: Line[]; low: number; high: number }
 /** What's dug out (0 or less) on a grid like a big hill's, and the line along its floor from rim to rim. */
 export interface ValleyShape extends BigShape { path: Mark[] }
 
@@ -104,31 +108,105 @@ function pieces(marks: readonly Mark[], steep: readonly number[]): Line {
 }
 
 /** How high the shape is at (x, z). */
-export function shapeAt({ lines }: Pick<ValleyPlan, 'lines'>, x: number, z: number): number {
+export function shapeAt({ lines }: { lines: readonly Line[] }, x: number, z: number): number {
   let y = Infinity;
   for (const line of lines) {
     const count = line.pieces.length;
-    let low = Infinity;
+    const first = line.last;
+    // A line that's further over the ones before it than this does nothing.
+    const most = y + BLEND + SPARE;
+    let low = most;
     for (let i = -1; i < count; i++) {
-      const k = i < 0 ? line.last : i;
-      if (i === line.last) continue;
+      const k = i < 0 ? first : i;
+      if (i === first) continue;
       const p = line.pieces[k]!;
-      const [dx, dz] = [x - p.from.x, z - p.from.z];
+      const dx = x - p.from.x;
+      const dz = z - p.from.z;
       const room = low - p.least;
       if (room <= 0) continue;
       const far = room * p.slow + p.near;
       if (dx * dx + dz * dz > far * far) continue;
       const t = Math.min(1, Math.max(0, (dx * p.ex + dz * p.ez) / p.long));
-      const [ax, az] = [dx - p.ex * t, dz - p.ez * t];
+      const ax = dx - p.ex * t;
+      const az = dz - p.ez * t;
       const out = Math.max(0, Math.sqrt(ax * ax + az * az) - p.from.wide - p.wider * t);
       const here = p.from.y + p.up * t + (p.steep + p.steeper * t) * (Math.sqrt(out * out + FOOT * FOOT) - FOOT);
       if (here >= low) continue;
       low = here;
       line.last = k;
     }
-    y = y === Infinity ? low : lowest(y, low, BLEND);
+    if (low < most) y = y === Infinity ? low : lowest(y, low, BLEND);
   }
   return y;
+}
+
+/** How wide the squares are that `shapeOver` and `digValley` work in, and a hair to spare, so that rounding never leaves out a piece that matters. */
+const SQUARE = 10;
+/** Four of them each way, for the first look. */
+const BIG_SQUARE = SQUARE * 4;
+const SPARE = 1e-6;
+
+/** How much higher than its floor a side is `out` from the edge of it, for each unit it rises. */
+const climb = (out: number) => Math.sqrt(out * out + FOOT * FOOT) - FOOT;
+
+/** Works out which pieces matter anywhere in the square from (x0, z0) to `size` further on. Without the rest, `shapeAt` is just the same there. */
+function squareAt(plan: { lines: readonly Line[] }, x0: number, z0: number, size: number): Square {
+  const x = x0 + size / 2;
+  const z = z0 + size / 2;
+  const reach = size * Math.SQRT1_2;
+  const lines = plan.lines.map((line) => {
+    const near: Piece[] = [];
+    /** All over the square, each of those is over its one of `lows`, and the line as a whole is over `least` and under `most`. */
+    const lows: number[] = [];
+    let [least, most] = [Infinity, Infinity];
+    // As in `shapeAt`, starting with the one that was lowest at the last square.
+    const first = line.last;
+    for (let i = -1; i < line.pieces.length; i++) {
+      if (i === first) continue;
+      const k = i < 0 ? first : i;
+      const p = line.pieces[k]!;
+      const dx = x - p.from.x;
+      const dz = z - p.from.z;
+      const room = most - p.least;
+      const past = room * p.slow + p.near + reach;
+      if (room <= 0 || dx * dx + dz * dz > past * past) continue;
+      const t = Math.min(1, Math.max(0, (dx * p.ex + dz * p.ez) / p.long));
+      const ax = dx - p.ex * t;
+      const az = dz - p.ez * t;
+      const out = Math.sqrt(ax * ax + az * az) - p.from.wide;
+      const low = p.least + (p.steep + Math.min(0, p.steeper)) * climb(Math.max(0, out - reach - Math.max(0, p.wider))) - SPARE;
+      if (low > most) continue;
+      const high = p.from.y + Math.max(0, p.up) + (p.steep + Math.max(0, p.steeper)) * climb(Math.max(0, out + reach - Math.min(0, p.wider))) + SPARE;
+      near.push(p);
+      lows.push(low);
+      least = Math.min(least, low);
+      if (high < most) [most, line.last] = [high, k];
+    }
+    // Upside down, as `thatMatter` is for the highest of things.
+    return { line: { last: 0, pieces: near.filter((_, i) => lows[i]! <= most) }, low: -most, high: -least };
+  });
+  const near = thatMatter(lines, BLEND);
+  return {
+    lines: near.map(({ line }) => line),
+    low: -near.reduce((y, { high }) => Math.max(y, high) + BLEND / 4, -Infinity),
+    high: -near.reduce((y, { low }) => Math.max(y, low), -Infinity),
+  };
+}
+
+/** Whether the shape's over `y` at (x, z): the same as from `shapeAt`, and quicker for a plan that's looked at a lot. */
+export function shapeOver(plan: ValleyPlan, x: number, z: number, y: number): boolean {
+  let from: { lines: readonly Line[] } = plan;
+  // All over a big square is enough to tell for most, as they're a long way off. A small one comes out of the big one it's in.
+  for (const [n, size] of [BIG_SQUARE, SQUARE].entries()) {
+    const [i, k] = [Math.floor(x / size), Math.floor(z / size)];
+    const name = i * 4096 + k;
+    let square = plan.squares[n]!.get(name);
+    if (!square) plan.squares[n]!.set(name, square = squareAt(from, i * size, k * size, size));
+    if (square.low > y) return true;
+    if (square.high <= y) return false;
+    from = square;
+  }
+  return shapeAt(from, x, z) > y;
 }
 
 /** How far out from the edge of its floor a side this steep gets `up` units up. */
@@ -160,17 +238,23 @@ export function planValley(random: () => number, kind: keyof typeof VALLEYS, x: 
     spots.push([exact(px + Math.sin(turn) * each), exact(pz + Math.cos(turn) * each)]);
   }
   const [mx, mz] = [0, 1].map((k) => (Math.min(...spots.map((p) => p[k]!)) + Math.max(...spots.map((p) => p[k]!))) / 2) as [number, number];
-  const marks = spots.map(([px, pz], i): Mark => {
+  const markAt = (i: number): Mark => {
+    const [px, pz] = spots[i]!;
     const s = i * each - past;
     const up = Math.max(-s, s - long) * EASY_WAY;
     const y = highest(-deep + FLOOR_ROLL * rolls(s), up, 3);
     // It narrows a little as it climbs out.
     const climbed = clamp((y + deep) / deep, 0, 1);
     return { x: exact(x + px - mx), z: exact(z + pz - mz), y: exact(y), wide: exact((spec.wide[0] + (spec.wide[1] - spec.wide[0]) * widths(s)) * (1 - 0.45 * climbed)) };
-  });
-  // From rim to rim: the rest of it's above the ground.
+  };
+  // From rim to rim: the rest of it's above the ground. Most don't fit, so it stops at the first mark that doesn't.
+  const marks: Mark[] = [];
+  for (let i = 0; i <= count; i++) {
+    const m = markAt(i);
+    if (m.y <= 0 && !fits(m.x, m.z, m.wide - m.y)) return null;
+    marks.push(m);
+  }
   const path = marks.filter((m) => m.y <= 0);
-  if (!path.every((m) => fits(m.x, m.z, m.wide - m.y))) return null;
   const steep = marks.map((_, i) => exact(spec.steep[0] + (spec.steep[1] - spec.steep[0]) * steeps(i * each - past)));
   const lines: Line[] = [pieces(marks, steep)];
 
@@ -239,7 +323,7 @@ export function planValley(random: () => number, kind: keyof typeof VALLEYS, x: 
   const all = lines.flatMap((l) => l.pieces.map((p) => p.from));
   const reach = deep / spec.steep[0] + 22;
   return {
-    path, deep, lines,
+    path, deep, lines, squares: [new Map(), new Map()],
     x0: Math.min(...all.map((m) => m.x)) - reach, x1: Math.max(...all.map((m) => m.x)) + reach,
     z0: Math.min(...all.map((m) => m.z)) - reach, z1: Math.max(...all.map((m) => m.z)) + reach,
   };
@@ -251,18 +335,24 @@ export function digValley(plan: ValleyPlan, land: (x: number, z: number) => numb
   const [wide, deep] = [Math.ceil(plan.x1) - x0 + 1, Math.ceil(plan.z1) - z0 + 1];
   const all = new Float32Array(wide * deep);
   let [left, right, near, far, lowestYet] = [wide, 0, deep, 0, 0];
-  for (let k = 0; k < deep; k++) for (let i = 0; i < wide; i++) {
-    const shape = shapeAt(plan, x0 + i, z0 + k);
-    const was = land(x0 + i, z0 + k);
-    const now = lowest(was, shape, RIM);
-    if (now >= was) {
-      // Neither is ever steep enough for them to meet any sooner than this.
-      i += Math.max(0, Math.floor((shape - was - RIM) / (BIG_STEEP * 2.2)) - 1);
-      continue;
+  // A square at a time, with only the pieces that matter there.
+  for (let k0 = 0; k0 < deep; k0 += SQUARE) for (let i0 = 0; i0 < wide; i0 += SQUARE) {
+    const square = squareAt(plan, x0 + i0, z0 + k0, SQUARE);
+    // The land's no steeper than one up for one along, so the shape's nowhere near it.
+    if (square.low > land(x0 + i0 + SQUARE / 2, z0 + k0 + SQUARE / 2) + SQUARE * Math.SQRT1_2 + RIM) continue;
+    for (let k = k0; k < Math.min(deep, k0 + SQUARE); k++) for (let i = i0; i < Math.min(wide, i0 + SQUARE); i++) {
+      const shape = shapeAt(square, x0 + i, z0 + k);
+      const was = land(x0 + i, z0 + k);
+      const now = lowest(was, shape, RIM);
+      if (now >= was) {
+        // Neither is ever steep enough for them to meet any sooner than this.
+        i += Math.max(0, Math.floor((shape - was - RIM) / (BIG_STEEP * 2.2)) - 1);
+        continue;
+      }
+      all[k * wide + i] = now - was;
+      lowestYet = Math.min(lowestYet, now);
+      [left, right, near, far] = [Math.min(left, i), Math.max(right, i), Math.min(near, k), Math.max(far, k)];
     }
-    all[k * wide + i] = now - was;
-    lowestYet = Math.min(lowestYet, now);
-    [left, right, near, far] = [Math.min(left, i), Math.max(right, i), Math.min(near, k), Math.max(far, k)];
   }
   const [cx, cz] = [Math.round((left + right) / 2), Math.round((near + far) / 2)];
   let reach = 0;
@@ -273,4 +363,63 @@ export function digValley(plan: ValleyPlan, land: (x: number, z: number) => numb
   const heights = new Float32Array(size * size);
   for (let k = near; k <= far; k++) for (let i = left; i <= right; i++) heights[(k - cz + half) * size + i - cx + half] = all[k * wide + i]!;
   return { x: x0 + cx, z: z0 + cz, r: half, h: lowestYet, valley: { half, heights, path: plan.path } };
+}
+
+/** What `digValley` would dig out of flat ground, for somewhere that only asks how deep it is at a few spots. */
+export interface FlatDig {
+  /** Where the middle of its grid would be, and how far out from there it'd go. */
+  x: number; z: number; half: number;
+  /** How high the ground is at (dx, dz) from there, which must be within `half`. */
+  height(dx: number, dz: number): number;
+}
+
+/** Digs a valley out of flat ground, just as `digValley` would, but only works out where its edge is. The rest waits until it's asked for. */
+export function digFlat(plan: ValleyPlan): FlatDig {
+  const [x0, z0] = [Math.floor(plan.x0), Math.floor(plan.z0)];
+  const [wide, deep] = [Math.ceil(plan.x1) - x0 + 1, Math.ceil(plan.z1) - z0 + 1];
+  const squares = new Map<number, Square>();
+  const squareOf = (i: number, k: number): Square => {
+    const [across, down] = [Math.floor(i / SQUARE), Math.floor(k / SQUARE)];
+    const name = across * 4096 + down;
+    let square = squares.get(name);
+    if (!square) squares.set(name, square = squareAt(plan, x0 + across * SQUARE, z0 + down * SQUARE, SQUARE));
+    return square;
+  };
+  const shapeOn = (i: number, k: number) => shapeAt(squareOf(i, k), x0 + i, z0 + k);
+  /** The first that's dug in a row, going one way along it from `i`, or -1 if none is. */
+  const edgeOf = (k: number, i: number, way: 1 | -1): number => {
+    while (i >= 0 && i < wide) {
+      const over = squareOf(i, k).low - RIM;
+      const shape = over > 0 ? 0 : shapeOn(i, k);
+      if (over <= 0 && lowest(0, shape, RIM) < 0) return i;
+      // On to the next square if there's nothing in this one. Otherwise, it's never steep enough to get down there any sooner than this.
+      if (over > 0) i = way > 0 ? (Math.floor(i / SQUARE) + 1) * SQUARE : Math.floor(i / SQUARE) * SQUARE - 1;
+      else i += way * Math.max(1, Math.floor((shape - RIM) / (BIG_STEEP * 2.2)));
+    }
+    return -1;
+  };
+  /** Each row with anything dug, and the first and the last that is. */
+  const rows: (readonly [k: number, first: number, last: number])[] = [];
+  for (let k = 0; k < deep; k++) {
+    const first = edgeOf(k, 0, 1);
+    if (first >= 0) rows.push([k, first, edgeOf(k, wide - 1, -1)]);
+  }
+  const [left, right] = [Math.min(...rows.map(([, first]) => first)), Math.max(...rows.map(([, , last]) => last))];
+  const [cx, cz] = [Math.round((left + right) / 2), Math.round((rows[0]![0] + rows.at(-1)![0]) / 2)];
+  // The furthest in each row is at one end of it or the other.
+  const reach = Math.max(...rows.flatMap(([k, first, last]) => [first, last].map((i) => (i - cx) * (i - cx) + (k - cz) * (k - cz))));
+  const half = Math.ceil(Math.sqrt(reach)) + 2;
+  const size = half * 2 + 1;
+  const heights = new Float32Array(size * size).fill(NaN);
+  const [x, z] = [x0 + cx, z0 + cz];
+  return {
+    x, z, half,
+    height(dx, dz) {
+      const [i, k] = [Math.floor(dx + half), Math.floor(dz + half)];
+      for (const at of [k * size + i, k * size + i + 1, (k + 1) * size + i, (k + 1) * size + i + 1]) {
+        if (Number.isNaN(heights[at])) heights[at] = Math.min(0, lowest(0, shapeOn(cx - half + (at % size), cz - half + Math.floor(at / size)), RIM));
+      }
+      return bigHeight({ half, heights }, dx, dz);
+    },
+  };
 }

@@ -19,7 +19,7 @@ const LOOK = 0.3;
 /** On a slope everything's pressed this much into the ground, so its edges never show a sliver of light. */
 const PRESSED = 0.02;
 /** About half as far apart as the corners of the ground's mesh are (see world.ts). */
-const MESH = 1.1;
+export const MESH = 1.1;
 
 /**
  * How far below where it really is the ground could be drawn at (x, z): its mesh runs straight between its corners, so it cuts

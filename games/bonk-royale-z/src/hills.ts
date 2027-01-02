@@ -39,6 +39,9 @@ const CREST = 3;
 const BLEND = 3;
 const FOOT = 3;
 
+/** How wide the squares are that a hill's worked out in. */
+const SQUARE = 8;
+
 /** A big hill's shape: `heights` on a grid one unit apart, `half` out from its middle each way, x along each row. Neon's have `folds`, which glow (see mountains.ts). */
 export interface BigShape { half: number; heights: Float32Array; folds?: readonly Fold[] }
 
@@ -51,6 +54,33 @@ export const highest = (a: number, b: number, k: number) => {
   return Math.max(a, b) + (near * near) / (4 * k);
 };
 export const lowest = (a: number, b: number, k: number) => -highest(-a, -b, k);
+
+/** A hair to spare, so that rounding never leaves out something that matters. */
+const SPARE = 1e-6;
+/**
+ * Which of a list still matter somewhere, when they're joined one after another with `highest`: each is between `low` and `high`
+ * there. One that's left out changes nothing at all, as `highest` of two more than `k` apart is just the higher one.
+ */
+export function thatMatter<T extends { low: number; high: number }>(list: readonly T[], k: number): T[] {
+  const kept = [...list];
+  for (let j = 0; j < kept.length; j++) {
+    const { high } = kept[j]!;
+    // What the ones before it come to: at least `least`, and no more than `most`.
+    let [least, most] = [-Infinity, -Infinity];
+    for (let i = 0; i < j; i++) [least, most] = [Math.max(least, kept[i]!.low), Math.max(most, kept[i]!.high) + k / 4];
+    let matters = high > least - k - SPARE;
+    if (matters) {
+      // Or one after it is so much higher than all of that, with this one or without, that it's the only one that counts.
+      let all = Math.max(most, high) + k / 4;
+      for (let i = j + 1; i < kept.length && matters; i++) {
+        if (kept[i]!.low >= all + k + SPARE) matters = false;
+        all = Math.max(all, kept[i]!.high) + k / 4;
+      }
+    }
+    if (!matters) kept.splice(j--, 1);
+  }
+  return kept;
+}
 
 /** A line along the ground from (x, z), `y` high, going (ex, ez) and down `fall`, with ground falling (or rising) `steep` either side. */
 interface Line {
@@ -74,6 +104,20 @@ function beside(l: Line, x: number, z: number, side: 1 | -1): number {
   const t = l.long > 0 ? Math.max(0, Math.min(1, lowest(highest(at, 0, l.ease), 1, l.ease))) : 0;
   const [dx, dz] = [x - l.x - l.ex * t, z - l.z - l.ez * t];
   return l.y - l.fall * t - side * l.steep * (Math.sqrt(dx * dx + dz * dz + l.round * l.round) - l.round);
+}
+
+/** The lowest and highest the ground `beside` a line gets anywhere within `reach` of (x, z). */
+function besideWithin(l: Line, x: number, z: number, side: 1 | -1, reach: number): { l: Line; low: number; high: number } {
+  const at = along(l, x, z);
+  const t = Math.max(0, Math.min(1, at));
+  const [dx, dz] = [x - l.x - l.ex * t, z - l.z - l.ez * t];
+  const far = Math.sqrt(dx * dx + dz * dz);
+  // Easing its ends moves the spot along it that counts, but by less than a unit.
+  const [near, off] = [Math.max(0, far - reach), far + reach + 1];
+  const out = (n: number) => l.steep * (Math.sqrt(n * n + l.round * l.round) - l.round);
+  const spread = l.long > 0 ? (reach + 1) / l.long : 0;
+  const [from, to] = [Math.max(0, Math.min(1, at - spread)), Math.max(0, Math.min(1, at + spread))];
+  return { l, low: l.y - l.fall * to - (side > 0 ? out(off) : -out(near)) - SPARE, high: l.y - l.fall * from - (side > 0 ? out(near) : -out(off)) + SPARE };
 }
 
 /** How steep the ground beside a line can be, when the line itself falls `fall` over `run`. */
@@ -125,9 +169,9 @@ export function bigHill(random: () => number, tallest: boolean): { r: number; h:
       ridges.push(line(knob, knob, BIG_STEEP, 1.8));
     }
   }
-  const raised = (x: number, z: number) => {
+  const raised = (x: number, z: number, near: readonly Line[] = ridges) => {
     let y = -99;
-    for (const l of ridges) y = highest(y, beside(l, x, z, 1), BLEND);
+    for (const l of near) y = highest(y, beside(l, x, z, 1), BLEND);
     return flat ? lowest(y, h, BLEND) : y;
   };
 
@@ -151,9 +195,9 @@ export function bigHill(random: () => number, tallest: boolean): { r: number; h:
       gullies.push(line(from, to, steepBeside(from.y - to.y, to.out - from.out, GULLY_SIDES), 2));
     }
   }
-  const shaped = (x: number, z: number) => {
-    let y = raised(x, z);
-    for (const l of gullies) {
+  const shaped = (x: number, z: number, near: readonly Line[], dips: readonly Line[]) => {
+    let y = raised(x, z, near);
+    for (const l of dips) {
       // Uphill of where it starts it climbs as fast as the ground does, so it never cuts into the top.
       const back = Math.max(0, -along(l, x, z) * l.long);
       y = lowest(y, beside(l, x, z, -1) + back * (BIG_STEEP - l.steep), BLEND / 2);
@@ -168,9 +212,18 @@ export function bigHill(random: () => number, tallest: boolean): { r: number; h:
   const all = new Float32Array(wide * wide);
   let far = 0;
   let peak = 0;
-  for (let k = 0; k < wide; k++) {
-    for (let i = 0; i < wide; i++) {
-      const y = shaped(i - reach, k - reach);
+  // A square at a time, with only the lines that matter there.
+  const middleOf = (SQUARE - 1) / 2;
+  for (let k0 = 0; k0 < wide; k0 += SQUARE) for (let i0 = 0; i0 < wide; i0 += SQUARE) {
+    const [x, z] = [i0 - reach + middleOf, k0 - reach + middleOf];
+    const near = thatMatter(ridges.map((l) => besideWithin(l, x, z, 1, middleOf * Math.SQRT2)), BLEND);
+    const top = near.reduce((y, l) => Math.max(y, l.high) + BLEND / 4, -Infinity);
+    // So far under the ground that easing into it does nothing.
+    if (top < -FOOT - SPARE) continue;
+    const ground = near.map(({ l }) => l);
+    const dips = gullies.filter((l) => besideWithin(l, x, z, -1, middleOf * Math.SQRT2).low < top + BLEND / 2 + SPARE);
+    for (let k = k0; k < Math.min(wide, k0 + SQUARE); k++) for (let i = i0; i < Math.min(wide, i0 + SQUARE); i++) {
+      const y = shaped(i - reach, k - reach, ground, dips);
       if (y <= 0) continue;
       all[k * wide + i] = y;
       peak = Math.max(peak, y);
