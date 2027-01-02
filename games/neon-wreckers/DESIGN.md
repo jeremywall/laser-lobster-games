@@ -221,7 +221,7 @@ bot picks a spot between the best and the worst of its level (`LEVELS` in `src/b
 | | Easy, best to worst | Normal, best to worst | Hard |
 |---|---|---|---|
 | How late they see the other cars | 0.6 to 0.9 s | 0.35 to 0.55 s | 0.25 s |
-| How far to one side of somebody they can steer, and they lead them by up to 3 times this less | up to 0.1 to 0.3 radians | up to 0.03 to 0.12 | none |
+| How far to one side of somebody they can steer, picked anew each chase. The more it is, the less they allow for where that car is heading | up to 0.1 to 0.3 radians | up to 0.03 to 0.12 | none |
 | How far off dead ahead they'll shoot (missiles and magnet never past what those can aim at) | ×2 to 3.5 | ×1.3 to 2 | ×1 |
 | Noticing a chance to use a weapon (twice the extra on the gap between two uses) | 0.15 to 0.45 s, and 0.2 to 0.5 s more | and 0.05 to 0.2 s more | 0.15 to 0.45 s |
 | Wait after picking up a weapon | 1 to 2.5 s | 0.6 to 1.4 s | none |
