@@ -128,7 +128,9 @@ export function neonLand(random: () => number, half: number, strip: NeonStrip): 
       const folded = foldDug(dug, random, TALL_STEEP);
       let deepest = 0;
       for (const y of folded.heights) deepest = Math.min(deepest, y);
-      if (place(dug.x, dug.z, { r: folded.half, h: deepest, valley: { ...folded, path: plan.path } })) canyon = hills.pop()!;
+      const { half: r, heights } = folded;
+      if (!place(dug.x, dug.z, { r, h: deepest, valley: { half: r, heights, path: plan.path } })) continue;
+      canyon = { ...hills.pop()!, valley: { half: r, heights, folds: folded.folds(), path: plan.path } };
     }
     if (!canyon) continue;
     for (let i = 0; i < LOW_COUNT; i++) {

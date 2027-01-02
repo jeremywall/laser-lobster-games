@@ -325,16 +325,18 @@ function heightOn(hill: Hill, x: number, z: number): number {
 
 /** How wide the squares hills are sorted into are. */
 const HILL_SQUARE = 10;
-/** Each map's hills, sorted into squares when it's built. `last` is whoever's were asked for last, as it's nearly always the same again. */
+/** Each map's hills, sorted into squares when it's built. */
 const sorted = new WeakMap<readonly Hill[], Nearby<Hill>>();
-let last: { hills: readonly Hill[]; near: Nearby<Hill> | undefined } = { hills: [], near: undefined };
+/** The ones that were asked about last, as it's nearly always the same ones again. */
+let lastHills: readonly Hill[] = [];
+let lastNear: Nearby<Hill> | undefined;
 
 /** Gets a map's hills ready to look up quickly. They can't change after this. */
 function sortHills(hills: readonly Hill[]): void {
   const near = new Nearby<Hill>(HALF, HILL_SQUARE);
-  for (const hill of hills) near.add(hill, hill.x - hill.r, hill.x + hill.r, hill.z - hill.r, hill.z + hill.r);
+  for (const hill of hills) near.addRound(hill, hill.x, hill.z, hill.r);
   sorted.set(hills, near);
-  last = { hills, near };
+  [lastHills, lastNear] = [hills, near];
 }
 
 /** The hills that could reach (x, z), in the same order, so their heights add up to just the same. That's all of them for a map that's been copied. */
@@ -342,8 +344,11 @@ function hillsNear(hills: readonly Hill[], x: number, z: number): readonly Hill[
   return squaresOf(hills)?.at(x, z) ?? hills;
 }
 function squaresOf(hills: readonly Hill[]): Nearby<Hill> | undefined {
-  if (last.hills !== hills) last = { hills, near: sorted.get(hills) };
-  return last.near;
+  if (lastHills !== hills) {
+    lastHills = hills;
+    lastNear = sorted.get(hills);
+  }
+  return lastNear;
 }
 
 /** Whether no hill could reach anywhere within `far` of (x, z), so it's all at 0. It's quick to tell, and can say no when it is. */
@@ -631,28 +636,28 @@ const SOLID_SQUARE = 8;
 /** A map that's being built, with everything solid on it so far sorted into squares, as it's looked through tens of thousands of times. */
 class Site {
   readonly a: Arena;
-  readonly #boxes = new Nearby<Box>(HALF, SOLID_SQUARE);
-  readonly #trees = new Nearby<Tree>(HALF, SOLID_SQUARE);
+  private readonly boxes = new Nearby<Box>(HALF, SOLID_SQUARE);
+  private readonly trees = new Nearby<Tree>(HALF, SOLID_SQUARE);
   constructor(a: Arena) {
     this.a = a;
   }
 
   addBox(b: Box): void {
     this.a.boxes.push(b);
-    this.#boxes.add(b, b.x0, b.x1, b.z0, b.z1);
+    this.boxes.add(b, b.x0, b.x1, b.z0, b.z1);
   }
 
   addTree(t: Tree): void {
     this.a.trees.push(t);
     const r = trunkRadius(t);
-    this.#trees.add(t, t.x - r, t.x + r, t.z - r, t.z + r);
+    this.trees.add(t, t.x - r, t.x + r, t.z - r, t.z + r);
   }
 
   /** True if nothing solid is within `gap` of this rectangle, and it's on the map. */
   isClear(x0: number, x1: number, z0: number, z1: number, gap: number): boolean {
     return allInside(this.a, x0, x1, z0, z1)
-      && !this.#boxes.some(x0 - gap, x1 + gap, z0 - gap, z1 + gap, (b) => boxIn(b, x0, x1, z0, z1, gap))
-      && !this.#trees.some(x0 - gap, x1 + gap, z0 - gap, z1 + gap, (t) => treeIn(t, x0, x1, z0, z1, gap));
+      && !this.boxes.some(x0 - gap, x1 + gap, z0 - gap, z1 + gap, (b) => boxIn(b, x0, x1, z0, z1, gap))
+      && !this.trees.some(x0 - gap, x1 + gap, z0 - gap, z1 + gap, (t) => treeIn(t, x0, x1, z0, z1, gap));
   }
 
   /** The same as `isFree` for the map as it is so far. */
@@ -662,12 +667,12 @@ class Site {
 
   /** Whether a box is less than `gap` from (x, z). */
   boxNear(x: number, z: number, gap: number): boolean {
-    return this.#boxes.some(x - gap, x + gap, z - gap, z + gap, (b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) < gap);
+    return this.boxes.some(x - gap, x + gap, z - gap, z + gap, (b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) < gap);
   }
 
   /** Whether the middle of a tree is. */
   treeNear(x: number, z: number, gap: number): boolean {
-    return this.#trees.some(x - gap, x + gap, z - gap, z + gap, (t) => Math.hypot(t.x - x, t.z - z) < gap);
+    return this.trees.some(x - gap, x + gap, z - gap, z + gap, (t) => Math.hypot(t.x - x, t.z - z) < gap);
   }
 }
 

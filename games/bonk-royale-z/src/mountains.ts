@@ -131,8 +131,8 @@ export function mountain(random: () => number, size: 'tall' | 'low', h: number, 
   return { r: half, h, big: { half, heights: gridOf(triangles, half), folds: foldsOf(triangles, 0) } };
 }
 
-/** Folds something that's been dug (see `digFlat` in valleys.ts) out of flat triangles, none steeper than `steep`. */
-export function foldDug({ half: was, height }: Pick<FlatDig, 'half' | 'height'>, random: () => number, steep: number): BigShape {
+/** Folds something that's been dug (see `digFlat` in valleys.ts) out of flat triangles, none steeper than `steep`. Its folds are only worked out once they're asked for. */
+export function foldDug({ half: was, height }: Pick<FlatDig, 'half' | 'height'>, random: () => number, steep: number): { half: number; heights: Float32Array; folds: () => Fold[] } {
   const count = Math.ceil((was + CORNERS) / CORNERS);
   const half = count * CORNERS + 2;
   const corner = Array.from({ length: count * 2 + 1 }, (_, k) => Array.from({ length: count * 2 + 1 }, (__, i): Spot => {
@@ -151,5 +151,5 @@ export function foldDug({ half: was, height }: Pick<FlatDig, 'half' | 'height'>,
   // Between far corners it can come out a little steeper than what was dug, and then all of it's made shallower.
   const share = Math.min(1, steep / Math.max(...triangles.map(steepOf)));
   if (share < 1) triangles = triangles.map((t) => t.map(([x, y, z]) => [x, exact(y * share), z]) as unknown as Triangle);
-  return { half, heights: gridOf(triangles, half), folds: foldsOf(triangles, BEND) };
+  return { half, heights: gridOf(triangles, half), folds: () => foldsOf(triangles, BEND) };
 }

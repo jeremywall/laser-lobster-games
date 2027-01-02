@@ -9,33 +9,47 @@ const SPARE = 0.01;
 
 /** Things sorted into squares. What's off the map counts as being in the squares along its edge. */
 export class Nearby<T> {
-  readonly #half: number;
-  readonly #wide: number;
-  readonly #across: number;
-  readonly #squares: T[][];
+  private readonly half: number;
+  private readonly wide: number;
+  private readonly across: number;
+  private readonly squares: T[][];
 
   /** For a map that reaches `half` from its middle, in squares `wide` across. */
   constructor(half: number, wide: number) {
-    this.#half = half;
-    this.#wide = wide;
-    this.#across = Math.ceil((half * 2) / wide);
-    this.#squares = Array.from({ length: this.#across * this.#across }, () => []);
+    this.half = half;
+    this.wide = wide;
+    this.across = Math.ceil((half * 2) / wide);
+    this.squares = Array.from({ length: this.across * this.across }, () => []);
   }
 
   /** Which row or column of squares this is in. */
-  #square(n: number): number {
-    return Math.floor(Math.min(this.#across - 1, Math.max(0, (n + this.#half) / this.#wide)));
+  private square(n: number): number {
+    return Math.floor(Math.min(this.across - 1, Math.max(0, (n + this.half) / this.wide)));
   }
 
   /** Adds something that reaches over this rectangle. In each square, things stay in the order they were added. */
   add(thing: T, x0: number, x1: number, z0: number, z1: number): void {
-    const [i0, i1, k0, k1] = [this.#square(x0 - SPARE), this.#square(x1 + SPARE), this.#square(z0 - SPARE), this.#square(z1 + SPARE)];
-    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) this.#squares[k * this.#across + i]!.push(thing);
+    const [i0, i1, k0, k1] = [this.square(x0 - SPARE), this.square(x1 + SPARE), this.square(z0 - SPARE), this.square(z1 + SPARE)];
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) this.squares[k * this.across + i]!.push(thing);
   }
 
-  /** Everything that could reach (x, z). Undefined if that isn't a place at all. */
+  /** The same for something round, which leaves out the squares past its corners. */
+  addRound(thing: T, x: number, z: number, r: number): void {
+    const [reach, { half, wide, across }] = [r + SPARE, this];
+    const [i0, i1, k0, k1] = [this.square(x - reach), this.square(x + reach), this.square(z - reach), this.square(z + reach)];
+    /** How far this is from a row or column of squares. The ones along the edge go on forever. */
+    const off = (n: number, i: number) => Math.max(i === 0 ? 0 : i * wide - half - n, i === across - 1 ? 0 : n - (i + 1) * wide + half, 0);
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+      if (off(x, i) ** 2 + off(z, k) ** 2 <= reach * reach) this.squares[k * across + i]!.push(thing);
+    }
+  }
+
+  /** Everything that could reach (x, z), or undefined if that's off the map. This one's asked all through a match, so it's as quick as can be. */
   at(x: number, z: number): readonly T[] | undefined {
-    return this.#squares[this.#square(z) * this.#across + this.#square(x)];
+    const { across } = this;
+    const i = ((x + this.half) / this.wide) | 0;
+    const k = ((z + this.half) / this.wide) | 0;
+    return i >= 0 && i < across && k >= 0 && k < across ? this.squares[k * across + i] : undefined;
   }
 
   /** Whether there's nothing that could reach into this rectangle. */
@@ -45,9 +59,9 @@ export class Nearby<T> {
 
   /** Whether `is` is true of anything that could reach into this rectangle. It can be asked about the same thing more than once. */
   some(x0: number, x1: number, z0: number, z1: number, is: (thing: T) => boolean): boolean {
-    const [i0, i1, k0, k1] = [this.#square(x0), this.#square(x1), this.#square(z0), this.#square(z1)];
+    const [i0, i1, k0, k1] = [this.square(x0), this.square(x1), this.square(z0), this.square(z1)];
     for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-      for (const thing of this.#squares[k * this.#across + i]!) if (is(thing)) return true;
+      for (const thing of this.squares[k * this.across + i]!) if (is(thing)) return true;
     }
     return false;
   }
