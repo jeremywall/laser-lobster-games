@@ -120,10 +120,10 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 
 ## The vote
 
-- **Choices:** City, Island, Suburbs, Forest, or Random.
-- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
+- **Choices:** City, Island, Suburbs, Forest, Neon, or Random. All six cards fit on a phone, held either way.
+- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the five.
   Nobody voting picks at random too.
-- **Voting:** click or tap a map, or press 1–5. The arrows or Q and E move along the maps, and
+- **Voting:** click or tap a map, or press 1–6. The arrows or Q and E move along the maps, and
   Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
 - **Bots** vote at random 1–4 seconds in.
 
@@ -151,8 +151,10 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
+- **Neon:** a world out of 1980s synthwave, where the sun never quite sets: a small neon town along one wide road, angular mountains, and
+  a glowing grid of open ground all round. See "Neon" below.
 - **Hills:** the Island and the Forest have hills; the City and the Suburbs have gentle rises
-  instead (see below). Each map gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
+  instead (see below), and Neon has mountains. Each map gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
   in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
   Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
   stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
@@ -202,7 +204,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
   pickups, bounce pads and gnomes. See "Loot boxes" below.
 - **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
-  shopping cart, and 3 regular cars in the City and Suburbs. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
+  shopping cart, and regular cars where there are roads: 3 in the City and Suburbs and 4 on Neon. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
   them moved nothing. Cars stand on the roads. Each is in the open on flat enough ground, facing at least 14 units of clear way (`VEHICLE_AHEAD`), 45 from the
   next one (`VEHICLE_SPREAD`, less if the map's crowded), and clear of pickups, pads, loot boxes, gnomes, bushes and trash cans. The parked cars are still only cover. See "Vehicles" below.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
@@ -211,6 +213,59 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   (`PAD_SPREAD`), with nothing solid within 5 units of its 4-unit square and no tree trunk
   within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
   "Bounce pads" below.
+
+### Neon
+
+A fifth map (issue #594), for close fights in town and long ones out on the grid. Everything on it is made up: no real brands, songs, films,
+characters, logos or car makes. Pictures: `stills/neon.jpg`.
+
+**The land** (`buildNeon` in `arena.ts`, and `mountains.ts`), all from the seed, and the same on the server and in every browser. The main road
+runs along x or z (`planTown`).
+
+- **The strip:** one road 16 wide (`MAIN_ROAD`) right across the map, through a town 260 long and 92 wide (`TOWN`). Five roads 10 wide cross it
+  (`CROSS_ROAD`), and two of those go on out to the edge. On both sides of the main road are two rows of blocky buildings (`ROWS`) with an
+  alley 6 wide between the rows and 4.2 wide between neighbors (`ALLEY`). There are about 43–57, up to about 18 high and tallest toward the middle of
+  town. Some lots are empty, with a cube, crates and palms.
+- **Roofs:** about 4 in 10 buildings are low, 4.35 or 5.8 high, with two or three steps up to the roof in the alley, each 1.45 above the last (`STEP`), which
+  is a jump you can just make. Pads get you onto the others.
+- **Mountains:** up to 7 (`MOUNTAINS`), 6 or 7 in practice, 34–54 across their radius and about 5–12 high, folded like paper: flat faces that meet at
+  sharp creases. Their steepest face slopes 0.34–0.42, about 19–23 degrees, so you can walk and drive up anywhere. They're hills like any other to everything else
+  (`corners` on a `Hill`, and `foldAt`), and the same faces are drawn. They keep clear of the town, the roads, each other and the edge. The ones past
+  the edge are only scenery.
+- **The open grid:** flat ground all round, with pyramids, cubes, low walls, rocks, crates, parked cars and palms (`NEON_COVER`). Then every gap more than
+  13 wide of the nearest of those gets something too (`NEON_GAP`), so wherever you are, something to hide behind is within about 19. You can
+  climb a pyramid: hop onto its foot, 0.9 up, and walk up any side.
+- **Parked cars:** up to 22 along the curbs of the main road, with 10 clear down the middle, and 16 out on the grid.
+- Pickups, loot boxes, pads, vehicles, ammo boxes and disguises (a crate and a palm) as on the other maps.
+
+**The look** (`neon.ts`, with the colors in `NEON`):
+
+- **Sky:** deep purple down to hot pink and orange at the horizon, 170 stars, and a huge low sun at the end of the main road, yellow down to pink, cut by
+  dark stripes that get thicker toward the bottom. There are no clouds. It's the same sky at every level.
+- **Ground:** nearly black, with glowing grid lines every 6 units (`GRID`), magenta, turning cyan within 24 of the town. They lie on the mountains too, and are gone
+  before the haze takes the ground. Roads have cyan edges and pale dashes.
+- **Edges that glow** on buildings, mountains and cover, in cyan, pink, blue and peach. Crates are peach with a brace on each side, and rocks are
+  lumps of blue crystal. Palms have dark trunks and pink or cyan leaves.
+- **Signs** over the shops along the main road, in 12 silly kinds (`SIGNS`). Every town has the first four, nearest the middle: Claw & Order (an arcade), Wobbly Wheels (a
+  roller rink), The Soggy Fry (a diner) and Tape Ape (a video store). They get a little brighter and dimmer, by 12% once every 5 s (`SIGN_SWING`, `SIGN_PULSE`).
+  Nothing on the map flashes, and nothing may pulse faster than once every 2 s.
+- **Colors that mean something** are kept off big things: health's green, loot's and armor's gold, the red of being hit, and nothing big is as bright as the
+  pink of the pads. The arcs that show where you're being shot from have a dark edge here, so they show against the pink sky.
+- **People** get a pale light round their edges (`rimLight`), and there's more light on everything than on other maps, as what's big is so dark.
+- **High** adds a soft glow beside the lines and makes the lines, signs and sun brighter, so they bloom (`NEON_BLOOM`, `BRIGHT`). Low and Medium have the same colors and lines without it.
+
+**Events:** only the ones that come on any map: UFOs, the chicken rain, the disco storm and low gravity. **Sounds** are the same as in the City.
+
+Measured against the City in a headless browser on a computer with no graphics chip, at 640 × 360, over two maps of each and 10 views a map, with nobody and nothing
+to pick up drawn. The times only compare the two:
+
+| | Low, City | Low, Neon | Medium, City | Medium, Neon | High, City | High, Neon |
+|---|---|---|---|---|---|---|
+| Draw calls, on average (at most) | 115 (188) | 36 (56) | 166 (234) | 60 (80) | 197 (268) | 84 (104) |
+| Triangles, on average | 112,000 | 101,000 | 199,000 | 182,000 | 332,000 | 212,000 |
+| Building the map | 0.23 s | 0.10 s | 0.22 s | 0.09 s | 0.29 s | 0.10 s |
+| The first frame, with its shaders | 3.6 s | 1.9 s | 4.0 s | 2.1 s | 5.2 s | 2.5 s |
+| A frame after that | 75 ms | 35 ms | 322 ms | 109 ms | 553 ms | 210 ms |
 
 ## Rules
 
@@ -475,7 +530,7 @@ It hardly hurts, but it gets people out of your way, and out in the open. The ru
 Something to find that turns you into a thing from the map, that looks just like the real ones there. The rules are in `disguise.ts`.
 
 - **Each map has its own two:** a bush or a tree (a pine) in the Forest, a garden gnome or a bush in the Suburbs, a crate or a trash can in the City, and a
-  palm or a crate on the Island. Lying about, one is a toy version of the thing in dark glasses, with a big nose and a mustache, on a light green ring.
+  palm or a crate on the Island and on Neon. Lying about, one is a toy version of the thing in dark glasses, with a big nose and a mustache, on a light green ring.
 - **You carry one at a time.** Picking up a different one swaps it, and the old one is gone. The same one again stays where it is. It isn't a weapon,
   so it never leaves your hands empty, and it's not in loot boxes. Getting knocked out loses it.
 - **Using it:** press T, d-pad ↓, or the Hide button. (T is push-to-talk in other games, so here that's only the 🗣️ button in the top bar.) You turn into the thing in a soft puff. You have to be standing still with your feet on something:
@@ -1517,7 +1572,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 
 | Option | Choices | What it does |
 |---|---|---|
-| Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| Map | Normal vote (default), City, Island, Suburbs, Forest, Neon | Anything but Normal skips the vote and drops straight in on that map. |
 | Storm | Normal (default), Off, and no time limit | Off turns off the storm and the 360 s limit, on any map, so a match goes on as long as you want to test (see "With the storm off"). |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
@@ -2070,7 +2125,7 @@ Some sounds come from elsewhere:
 ## Slanted roofs
 
 Houses (Suburbs), cabins (Forest) and huts (Island) have pitched roofs: houses and cabins a
-ridge along the longer side, huts a four-sided point. They're solid, and the same shape for
+ridge along the longer side, huts a four-sided point. Neon's pyramids are a low foot with a pointed roof, 2.8 high, and no overhang. They're solid, and the same shape for
 what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena.ts`).
 
 - **Walls** are solid up to `h` (houses 4, cabins 4, huts 3.4). The roof sits on top, rising
@@ -2349,10 +2404,10 @@ Pictures at Low, before and after: `stills/low.jpg`.
 | `ammo.ts` | `AMMO` | loaded, spare, reload time and box for each gun: see "Ammo and reloading" |
 | `ammo.ts` | `SWITCH_AFTER` / `TIME_TO_RELOAD` / `NEARLY_OUT` | 0.3 s / a third of a load / half a load |
 | `reload.ts` | `SHELLS` / `ROUNDS` / `RELOAD_EARSHOT` | 4 / 4, just for show / 18 |
-| `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
+| `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9, pyramid 2.8 / 0 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
-| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; the City and Suburbs have `RISES` |
+| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; the City and Suburbs have `RISES`, and Neon `MOUNTAINS` |
 | `arena.ts` | `RISES` (how many at most / radius / height) | City and Suburbs 8 / 60–110 / 1.5–4 |
 | `arena.ts` | `RISE_STEEPEST` / `RISE_FIRST` / `RISE_APART` | 0.06 / the first at least 88 wide and 2.9 high / middles at least 0.45 of their radii added together apart |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
@@ -2362,6 +2417,15 @@ Pictures at Low, before and after: `stills/low.jpg`.
 | `arena.ts` | `VALLEY_WIND` / `VALLEY_BOW` | winds 6–11 to each side / bows up to 8 |
 | `arena.ts` | `VALLEY_MIDDLE` / `VALLEY_APART` / `VALLEY_HILLS` | 24 from the middle of the map / 8 from the next / hills reach at most 0.5 up on the floor, 1.5 halfway up and 3.5 at the rim |
 | `arena.ts` | `VALLEY_LANE` / `VALLEY_ROCKS` / `VALLEY_LOGS` | 2.8 clear each side of the middle / 7 / 4 |
+| `mountains.ts` | `MOUNTAINS` (how many at most / radius / steepest face) | Neon 7 / 34–54 / 0.34–0.42 |
+| `mountains.ts` | `TOWN` / `MAIN_ROAD` / `CROSS_ROAD` | Neon's town reaches 46 to each side and 130 along / half a road's width: 8 and 5 |
+| `arena.ts` | `ROWS` / `ALLEY` / `LOT` | Neon's buildings start 12 and 31 from the middle of the road, 13 and 12 deep / 4.2 between neighbors / at most 15 wide |
+| `arena.ts` | `STEP` / `STEP_WIDE` | each step up to a low roof is 1.45 higher / 1.7 wide |
+| `arena.ts` | `NEON_COVER` / `NEON_GAP` | pyramids 34, cubes 46, walls 46, rocks 44, crates 60, cars 16, palms 190 / then more wherever there's nothing within 13 |
+| `neon.ts` | `NEON` / `WIDE` / `GRID` | its colors / half how wide the glowing lines are / a grid line every 6 |
+| `neon.ts` | `BRIGHT` / `NEON_BLOOM` | at High lines are 2.6 times as bright / what's over 1.3 blooms, at 0.35 |
+| `neon.ts` | `SIGN_PULSE` / `SIGN_SWING` / `RIM` | 5 s (never under 2) / 0.12 / the light round people's edges, 0.45 |
+| `world.ts` | `MOODS.neon` | fog 90–280; the sun 2.3 and the light from the sky 2.5 (2.4 and 0.55 on other maps, `LIGHT`) |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
@@ -2930,6 +2994,12 @@ Pictures at Low, before and after: `stills/low.jpg`.
 - **The map** is merged meshes (`world.ts`), one for each kind of surface: road,
   paving, lawn, sand, gravel, brick with windows, shop fronts, siding, shingles, boards, hedges,
   crates, car paint, glass, lamps, rocks, logs and tires. Trees and grass tufts are instanced.
+- **Neon** is drawn by `neon.ts` with two materials: one for the whole ground, which is one mesh (the flat land, cut along the roads' edges so nothing
+  lies on anything else, and the mountains' faces), and one for everything that stands on it. Every face knows how far each corner is from each of its
+  edges (`aEdge`), and the shader lights up what's close to one. It works out the grid and the roads' lines from where the ground is, the same way. So lines cost no extra
+  draws and no real lights. They're never drawn thinner than a pixel: they dim instead, so they don't shimmer far off. The glow goes in after the lighting, so Low's simple lighting
+  (`lighting.ts`) doesn't change it. Windows are one small repeating picture, and the signs are one mesh with one picture. The other maps' surfaces
+  are only painted when they're asked for, so Neon loads quicker.
 - **Chunks:** the map is cut into squares 105 units wide (`CHUNK`), each with its own meshes.
   That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
   Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
@@ -3066,7 +3136,7 @@ Pictures at Low, before and after: `stills/low.jpg`.
   The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. The Forest's valleys are darker the deeper they go, so you can see where they run. Hills are shaded lighter the higher they go, but not the City's and the Suburbs' gentle rises.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. The Forest's valleys are darker the deeper they go, so you can see where they run. Hills are shaded lighter the higher they go, but not the City's and the Suburbs' gentle rises. Neon's little map has its own colors, with its grid, its roads, and its mountains' folds.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -3085,6 +3155,10 @@ Pictures at Low, before and after: `stills/low.jpg`.
 
 ## Known issues
 
+- **Neon** (#594) has tests over 20 seeds (the layout, everything on the ground, cover and guns near every spot, nobody shut in on foot or in any vehicle, the steps, the mountains, the vote, each event, whole
+  bot games, and the other four maps the same as before). It was looked at in a headless browser at every level, and the vote tried there with a mouse, keys, touch and a pretend controller. Nobody has played it, and it
+  hasn't been tried on a real phone or Chromebook: whether people are easy enough to spot, how the fights in town feel and whether the glow at High is too much are untried.
+  The ground is nearly black, so shadows on it are faint.
 - **Simpler lighting at Low, and only working out places for what moves** (#591) have tests (nothing on any map uses the costly lighting at Low, switching quality back and forth, things hidden and shown,
   a car driving off, someone walking, something falling). In a headless browser every place matched three.js's own sums through over 2 minutes on each map with every event on, and Low was looked at before and after.
   Nobody has tried it on a real Chromebook, so whether it reaches 50 to 60 frames a second isn't known.
