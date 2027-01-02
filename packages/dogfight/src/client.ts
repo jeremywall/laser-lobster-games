@@ -266,6 +266,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
         lastNews = news.n;
         waiting.push({ at, news });
         if (news.what === 'launch' && news.by === me) refused.until = 0;
+        // It gave up, or flew into something.
+        if (news.what === 'pop' && !news.hit && news.on === me && chasing.has(news.missile)) awayAt = now;
         if (news.what === 'shot' || news.what === 'launch' || (news.what === 'pop' && !news.hit)) return;
         if (news.on === me) hurtAt = now;
         if (news.by === me) hitAt = now;

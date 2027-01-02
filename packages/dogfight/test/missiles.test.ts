@@ -218,9 +218,9 @@ test('something solid in between stops it, and so does a hill', () => {
   for (const [from, to, behind, yaw] of [[[-30, 50, 60], [-16, 50, 120], [6, 50, 168], 0.2], [[40, 30, 90], [80, 30, 72], [180, 20, 0], 1.9]] as const) {
     for (const world of [BUSY, EMPTY]) {
       const g = fight(['a', 'b'], world);
-      for (let i = 0; i < 60 && g.view('a').lock?.full !== 1; i++) { g.put('a', ...from, yaw); g.put('b', ...to, yaw); g.tick(); }
+      for (let i = 0; i < 60 && g.view('a').lock?.full !== 1; i++) { g.put('a', from[0], from[1], from[2], yaw); g.put('b', to[0], to[1], to[2], yaw); g.tick(); }
       g.press('a');
-      g.put('b', ...behind, yaw);
+      g.put('b', behind[0], behind[1], behind[2], yaw);
       g.tick();
       assert.equal(g.missiles()[0]!.lost, world === BUSY);
       g.run(5);

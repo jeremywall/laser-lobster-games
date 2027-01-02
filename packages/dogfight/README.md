@@ -118,8 +118,8 @@ Point where you want to go, and the plane does the rest. Every number is in `src
 | Go round and round, braking | 81% |
 
 - **Guns or missiles:** the tests play whole games between pretend players (`test/players.ts`), who chase, shoot, launch and sometimes roll. Guns get most of the
-  takedowns: 103 to 15 with six good players, 32 to 6 with six fair ones, and 20 to 12 with eight of all kinds, over 4 games each. Many of those planes had been hit by a missile first.
-  The pretend players turn hard nearly all the time, so only one missile in six or so hits. Real players may do better.
+  takedowns: 103 to 15 with six good players, 32 to 6 with six fair ones, and 20 to 12 with eight of all kinds, over 4 games each.
+  The pretend players turn hard nearly all the time, so only one missile in 6 to 10 hits. Real players may do better.
 
 ## Health, takedowns and coming back (`src/match.ts`)
 
@@ -144,7 +144,7 @@ Most takedowns wins, and everyone tied for first shares it, even at 0. Leaving t
 ## Online play
 
 - **The server decides everything.** It moves everyone every 50 ms with `Pace`, and sends every state,
-  stamped with when it was due. A state is about 290 bytes a plane and 120 a missile,
+  stamped with when it was due. A state is about 300 bytes a plane and 140 a missile,
   and `news` says what happened in that tick: shots, hits, launches, pops and takedowns, each in one state only.
 - **You send** steering, climbing and the buttons held, at most every 50 ms, with a number that the server sends
   back so the browser knows how old its answers are (`src/shared.ts`).
