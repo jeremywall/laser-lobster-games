@@ -317,7 +317,7 @@ export const createLook = (breedOf: (id: string) => number): Look => ({
           b.at.addScaledVector(b.v, dt);
           b.turn.x += b.spin * dt;
           b.turn.z += b.spin * 0.4 * dt;
-          const size = clear(b.at) * Math.min(1, (1 - b.age / b.lasts) * 3) * (1 + Math.min(1, camera.position.distanceTo(b.at) / 150));
+          const size = 0.8 * clear(b.at) * Math.min(1, (1 - b.age / b.lasts) * 3) * (1 + Math.min(1, camera.position.distanceTo(b.at) / 150));
           m.compose(b.at, facing.setFromEuler(b.turn), way.setScalar(size));
           bones.setMatrixAt(inAir + i, m);
           boneEdges.setMatrixAt(inAir + i, m);
