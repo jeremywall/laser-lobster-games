@@ -17,7 +17,7 @@ import { buildNeon, LOW_COUNT, neonLand, neonStrip, TALL_COUNT } from './neon.ts
 import type { NeonStrip } from './neon.ts';
 import type { PickupKind } from './shared.ts';
 import { anyNear, Nearby } from './nearby.ts';
-import { digValley, planValley, shapeAt, THIRD_CHANCE } from './valleys.ts';
+import { digValley, planValley, shapeAt, shapeOver, THIRD_CHANCE } from './valleys.ts';
 import type { ValleyPlan, ValleyShape } from './valleys.ts';
 import type { VehicleKind } from './vehicles.ts';
 
@@ -485,7 +485,7 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
   /** Whether its middle can go here, with `by` of it either side. Most don't fit, and this finds nearly all of those quickly. */
   const fits = (x: number, z: number, by: number) => Math.abs(x) < edge - by && Math.abs(z) < edge - by && x * x + z * z > (VALLEY_CLEARING + by) * (VALLEY_CLEARING + by)
     && bigs.every((o) => heightOf([o], x, z) < 0.5 && (by < 12 || [[by, 0], [-by, 0], [0, by], [0, -by]].every(([dx, dz]) => heightOf([o], x + dx!, z + dz!) < 4)))
-    && plans.every(({ plan }) => shapeAt(plan, x, z) > 8 + by * 0.5);
+    && plans.every(({ plan }) => shapeOver(plan, x, z, 8 + by * 0.5));
   const dig = (kind: 'main' | 'other' | 'third', tries: number): boolean => {
     for (let i = 0; i < tries; i++) {
       const room = edge - 30;
