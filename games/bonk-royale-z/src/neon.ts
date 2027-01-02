@@ -260,7 +260,7 @@ export function buildNeon(a: Arena, half: number, { random, down, box, tree, gro
   }
   // On the road that's another parked car.
   for (const u of range(-half + 8, half - 7, 9)) {
-    if (Math.abs(u) < reach || !lonely(...(alongX ? [u, 0] as const : [0, u] as const))) continue;
+    if (Math.abs(u) < reach || !(alongX ? lonely(u, 0) : lonely(0, u))) continue;
     put(u, (random() < 0.5 ? -1 : 1) * (MAIN_HALF - 1.5), 4.6, 2.2, 1.5, 'car', 1);
   }
 }

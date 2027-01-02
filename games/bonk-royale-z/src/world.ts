@@ -23,7 +23,7 @@ import { runOn } from './lean.ts';
 import type { Lean, Run } from './lean.ts';
 import { litMaterial } from './lighting.ts';
 import type { Material } from './materials.ts';
-import { barMaterial, Bars, blockEdges, createNeonLook, createNeonSky, creaseLines, floorMaterial, NEON, neonLight, selfLit, streetLines, trimOf, wallMaterial } from './neonlook.ts';
+import { barMaterial, Bars, blockEdges, createNeonLook, createNeonSky, creaseLines, firstTile, floorMaterial, NEON, neonLight, selfLit, streetLines, trimOf, wallMaterial } from './neonlook.ts';
 import type { NeonFloor } from './neonlook.ts';
 import { has } from './quality.ts';
 import { FENCE_PIECE, mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
@@ -319,14 +319,15 @@ class Faces {
     }
   }
 
-  /** Four walls. `tile` is the size of one texture repeat, or 0 to stretch it once. */
-  sides(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tile = 0) {
+  /** Four walls. `tile` is the size of one texture repeat, or 0 to stretch it once. `first` is the number of each wall's first tile, which Neon's light their windows by. */
+  sides(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tile = 0, first = 0) {
     const times = (n: number) => (tile ? Math.max(1, Math.round(n / tile)) : 1);
     const [u, w, v] = [times(x1 - x0), times(z1 - z0), times(y1 - y0)];
-    this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], u, v);
-    this.quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], u, v);
-    this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], w, v);
-    this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], w, v);
+    const from = (n: number) => (first ? [[first, 0], [first + n, 0], [first + n, v], [first, v]] : undefined);
+    this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], u, v, from(u));
+    this.quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], u, v, from(u));
+    this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], w, v, from(w));
+    this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], w, v, from(w));
   }
 
   /**
@@ -1270,9 +1271,9 @@ export function createWorld(arena: Arena, rung: number): World {
     switch (b.look) {
       case 'building': {
         office.setColor(neon ? pick(NEON.buildings, b.tint) : pick(BUILDING, b.tint), neon ? 0.85 + (b.tint % 7) * 0.05 : 1);
-        office.sides(x0, x1, 3.5, h, z0, z1, 7);
+        office.sides(x0, x1, 3.5, h, z0, z1, 7, neon ? firstTile(b) : 0);
         shops.setColor(neon ? pick(NEON.buildings, b.tint + 1) : 0xe8e4dc, 0.85 + (b.tint % 4) * 0.05);
-        shops.sides(x0, x1, 0, 3.5, z0, z1, 7);
+        shops.sides(x0, x1, 0, 3.5, z0, z1, 7, neon ? firstTile(b) : 0);
         plain.setColor(neon ? NEON.stone : pick(BUILDING, b.tint + 3), 0.8);
         plain.box(x0 - 0.3, x1 + 0.3, 3.3, 3.7, z0 - 0.3, z1 + 0.3);
         plain.setColor(neon ? 0x1a1430 : 0x8f8f8a);

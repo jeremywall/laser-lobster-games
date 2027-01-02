@@ -43,7 +43,7 @@ export const NEON = {
 /** How much brighter everything that glows is with bloom on (High), and without it. */
 const GLOWS = { bloom: 1.75, plain: 1.15 } as const;
 /** High: how much wider than a glowing line the soft glow round it is, and how bright. Most of these colors aren't what bloom calls bright (see finish.ts), so they have their own. */
-const HALO = { wider: 7, strength: 0.34 } as const;
+const HALO = { wider: 5.5, strength: 0.34 } as const;
 /** How wide one square of the grid is, and how much of it its line is. */
 const GRID = { cell: 4, line: 0.03 } as const;
 /** The grid's gone by this share of the way to where the fog's thickest, having started to go at the first. */
@@ -82,6 +82,7 @@ function unmapped(hex: number): THREE.Color {
 /** A color as a shader has it, which is how bright it really is and not what's sent to the screen. */
 const glsl = (hex: number) => `vec3( ${color(hex).toArray().map((n) => n.toFixed(5)).join(', ')} )`;
 const f = (n: number) => n.toFixed(4);
+const vec = (c: readonly number[]) => `vec3( ${c.map(f).join(', ')} )`;
 
 /** Changes what a material draws, on top of any changes it has already. `name` is different for every change. */
 function change(material: THREE.Material, name: string, how: (shader: THREE.WebGLProgramParametersWithUniforms) => void): void {
@@ -420,6 +421,18 @@ export function floorMaterial(kind: NeonFloor, fogFar: number): THREE.MeshStanda
 
 // --- Walls and windows ---
 
+/**
+ * Which windows are lit, and how. Each tile of a wall has a number, counting on from its building's first (\`firstTile\`), and everything goes by whole numbers from there,
+ * so that the picture the road mirrors (\`frontsPicture\`) has the very same windows lit as the wall itself does.
+ */
+export const firstTile = (b: Pick<Box, 'tint'>): number => 1 + (b.tint % 12);
+/** What's behind the glass: amber, pink and blue, as they really are. */
+const INSIDE = [[1, 0.5, 0.2], [1, 0.16, 0.5], [0.12, 0.66, 1]] as const;
+/** The windows come in this many kinds, and each two of the first six have one of those colors. The rest are dark. */
+const KINDS = 13;
+const kindOf = (tile: number, row: number, right: number, up: number): number => (tile * 5 + row * 7 + right * 3 + up * 11 + ((tile * tile) % KINDS)) % KINDS;
+const insideOf = (kind: number): string => `#${new THREE.Color(...INSIDE[kind]!).getHexString()}`;
+
 /** A building's wall, by the texture coordinates `Faces.sides` gives it: windows two by two on tiles about 7 across, where `dressBuilding` in world.ts puts their frames, some of them lit; or a shop's front. */
 export function wallMaterial(shop: boolean): THREE.MeshStandardMaterial {
   const material = litMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 });
@@ -435,6 +448,9 @@ export function wallMaterial(shop: boolean): THREE.MeshStandardMaterial {
       uniform vec3 neonSun;
       ${SKY}
       float neonHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) + vWall * 91.7 ) * 43758.5453 ); }
+      vec3 neonInside( float kind ) {
+        return kind < 0.5 ? ${vec(INSIDE[0])} : kind < 1.5 ? ${vec(INSIDE[1])} : kind < 2.5 ? ${vec(INSIDE[2])} : vec3( 0.0 );
+      }
       /** How much of a pane from its middle \`at\`, reaching \`size\` each way, covers this pixel. */
       float neonPane( vec2 p, vec2 at, vec2 size, vec2 thin ) {
         vec2 in1 = clamp( ( size - abs( p - at ) ) / max( thin, 1e-4 ) + 0.5, 0.0, 1.0 );
@@ -450,8 +466,7 @@ export function wallMaterial(shop: boolean): THREE.MeshStandardMaterial {
             float side = step( 0.5, tile.x );
             float pane = neonPane( tile, vec2( mix( 0.2324, 0.7676, side ), 0.477 ), vec2( 0.184, 0.38 ), thin );
             float door = neonPane( tile, vec2( 0.5, 0.4 ), vec2( 0.058, 0.33 ), thin );
-            float pick = neonHash( which );
-            vec3 inside = pick < 0.34 ? vec3( 1.0, 0.5, 0.2 ) : pick < 0.67 ? vec3( 1.0, 0.16, 0.5 ) : vec3( 0.12, 0.66, 1.0 );
+            vec3 inside = neonInside( mod( which.x, 3.0 ) );
             float shelf = 1.0 - 0.45 * smoothstep( 0.62, 0.7, fract( tile.y * 6.0 ) ) * step( tile.y, 0.56 );
             float goods = 0.72 + 0.28 * step( 0.35, neonHash( floor( vec2( tile.x * 30.0, tile.y * 6.0 ) ) + which * 7.0 ) );
             lit = inside * mix( 0.34, 0.95, smoothstep( 0.1, 0.85, tile.y ) ) * mix( 1.0, shelf * goods, clamp( 1.0 - thin.x * 14.0, 0.0, 1.0 ) ) * pane + inside * 0.4 * door;
@@ -459,8 +474,7 @@ export function wallMaterial(shop: boolean): THREE.MeshStandardMaterial {
             vec2 corner = vec2( step( 0.5, tile.x ), step( 0.496, tile.y ) );
             vec2 middle = vec2( 0.25, 0.246 ) + corner * 0.5;
             glass = neonPane( tile, middle, vec2( 0.1364, 0.1643 ), thin );
-            float pick = neonHash( which * 2.0 + corner );
-            vec3 inside = pick < 0.16 ? vec3( 1.0, 0.56, 0.2 ) : pick < 0.3 ? vec3( 1.0, 0.2, 0.52 ) : pick < 0.44 ? vec3( 0.14, 0.7, 1.0 ) : vec3( 0.0 );
+            vec3 inside = neonInside( floor( mod( which.x * 5.0 + which.y * 7.0 + corner.x * 3.0 + corner.y * 11.0 + mod( which.x * which.x, ${f(KINDS)} ), ${f(KINDS)} ) * 0.5 ) );
             // A blind partway down some of them.
             float blind = smoothstep( 0.0, thin.y * 2.0 + 0.004, middle.y + 0.16 - 0.3 * neonHash( which + corner * 5.0 + 3.0 ) - tile.y );
             lit = inside * mix( 0.35, 0.85, blind ) * glass;`}
@@ -563,13 +577,12 @@ export function frontsOf(arena: Arena): Front[] {
 }
 
 /** The strip's shops as the road sees them: every front along it, one side over the other. */
-function frontsPicture(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvasElement): THREE.CanvasTexture {
+function frontsPicture(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvasElement): { map: THREE.CanvasTexture; dim(front: Front): void } {
   const { reach } = arena.strip!;
   const [wide, high] = [2048, 128];
   const c = document.createElement('canvas');
   [c.width, c.height] = [wide, high * 2];
   const g = c.getContext('2d')!;
-  const random = seeded(arena.seed + 31);
   for (const { box, side, sign, u, y, wide: across, index } of fronts) {
     const [u0, u1] = arena.strip!.alongX ? [box.x0, box.x1] : [box.z0, box.z1];
     const px = (at: number) => ((at / reach) * 0.5 + 0.5) * wide;
@@ -583,16 +596,20 @@ function frontsPicture(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvas
     const tiles = Math.max(1, Math.round((u1 - u0) / 7));
     const each = (u1 - u0) / tiles;
     const rows = Math.max(1, Math.round((tall - 3.5) / 7));
-    const glows = ['#ffb04a', '#ff5a9a', '#4ac8ff'];
+    // A wall's tiles are counted from left to right as you face it, which is the other way along the road on one side of it.
+    const back = (arena.strip!.alongX ? side : -side) > 0;
     for (let i = 0; i < tiles; i++) {
       const left = u0 + i * each;
-      g.fillStyle = glows[Math.floor(random() * 3)]!;
+      const tile = firstTile(box) + (back ? tiles - 1 - i : i);
+      g.fillStyle = insideOf(tile % 3);
       for (const s of [-1, 1]) area(left + each / 2 + s * 1.9 - 1.25, left + each / 2 + s * 1.9 + 1.25, 0.4, 3);
-      for (let row = 0; row < rows * 2; row++) for (const at of [0.25, 0.75]) {
-        if (random() > 0.42) continue;
-        g.fillStyle = glows[Math.floor(random() * 3)]!;
-        const middle = 3.5 + ((row + 0.5) / (rows * 2)) * (tall - 3.5);
-        area(left + at * each - 0.9, left + at * each + 0.9, middle - 1, middle + 1);
+      const high = (tall - 3.5) / rows;
+      for (let row = 0; row < rows; row++) for (const up of [0, 1]) for (const right of [0, 1]) {
+        const kind = kindOf(tile, row, right, up) >> 1;
+        if (kind > 2) continue;
+        g.fillStyle = insideOf(kind);
+        const [along, middle] = [left + (back ? 0.75 - right * 0.5 : 0.25 + right * 0.5) * each, 3.5 + (row + 0.246 + up * 0.5) * high];
+        area(along - 0.136 * each, along + 0.136 * each, middle - 0.164 * high, middle + 0.164 * high);
       }
     }
     const edge = `#${color(trimOf(box, index)).getHexString()}`;
@@ -613,7 +630,17 @@ function frontsPicture(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvas
   map.generateMipmaps = true;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.anisotropy = 4;
-  return map;
+  return {
+    map,
+    /** Paints over a sign that's been put out. */
+    dim({ side, u, y, wide: across }) {
+      const px = (at: number) => ((at / reach) * 0.5 + 0.5) * wide;
+      const [half, foot] = [across / SIGN_SHAPE / 2, side > 0 ? high : high * 2];
+      g.fillStyle = 'rgba(8, 5, 18, 0.85)';
+      g.fillRect(px(u - across / 2), foot - ((y + half) / FRONT_HIGH) * high, px(u + across / 2) - px(u - across / 2), ((half * 2) / FRONT_HIGH) * high);
+      map.needsUpdate = true;
+    },
+  };
 }
 /** The color of a building's edges. */
 export const trimOf = (box: Box, index: number): number => NEON.trims[(box.tint + index) % NEON.trims.length]!;
@@ -621,7 +648,7 @@ export const trimOf = (box: Box, index: number): number => NEON.trims[(box.tint 
 /** How far out from the wall a sign is. */
 export const SIGN_OUT = 0.42;
 /** Every sign, in one draw. `dim` turns one down for good, once a rocket's hit it. */
-function createSigns(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvasElement): { mesh: THREE.Mesh; dim(index: number, spots: readonly { at: Vec; reach: number }[]): void } {
+function createSigns(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvasElement, mirrored: (front: Front) => void): { mesh: THREE.Mesh; dim(index: number, spots: readonly { at: Vec; reach: number }[]): void } {
   const map = new THREE.CanvasTexture(sheet);
   map.colorSpace = THREE.SRGBColorSpace;
   map.generateMipmaps = true;
@@ -668,7 +695,8 @@ function createSigns(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvasEl
       const [[x, y, z], half] = [middles[n]!, fronts[n]!.wide / 2];
       const hit = spots.some(({ at: [sx, sy, sz], reach }) => (
         Math.abs((alongX ? sx - x : sz - z)) < half + reach && Math.abs(alongX ? sz - z : sx - x) < 1 + reach && Math.abs(sy - y) < half / SIGN_SHAPE + reach));
-      if (!hit) return;
+      if (!hit || pulses.getY(n * 4) < 1) return;
+      mirrored(fronts[n]!);
       for (let k = 0; k < 4; k++) pulses.setY(n * 4 + k, 0.16);
       pulses.needsUpdate = true;
     },
@@ -767,10 +795,11 @@ export function createNeonLook(arena: Arena): NeonLook {
   uniforms.neonFronts.value?.dispose();
   uniforms.neonLand.value = landPicture(arena);
   const [sheet, fronts] = [signSheet(), frontsOf(arena)];
-  uniforms.neonFronts.value = frontsPicture(arena, fronts, sheet);
+  const mirror = frontsPicture(arena, fronts, sheet);
+  uniforms.neonFronts.value = mirror.map;
   uniforms.neonStrip.value.set(strip.alongX ? 1 : 0, strip.alongX ? 0 : 1, strip.reach);
   uniforms.neonSun.value.copy(sunWay(strip));
-  const { mesh, dim } = createSigns(arena, fronts, sheet);
+  const { mesh, dim } = createSigns(arena, fronts, sheet, mirror.dim);
   const group = new THREE.Group();
   group.add(createNeonSky(strip), createRange(arena));
   const following: THREE.Material[] = [];
