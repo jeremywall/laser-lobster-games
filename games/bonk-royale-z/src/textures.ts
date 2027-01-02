@@ -23,16 +23,17 @@ export function setTextureScale(big: boolean): void {
 }
 
 /** A canvas \`size\` units across, \`TEXTURE_SCALE\` pixels to a unit. */
-function blank(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+function blank(size: number, readBack: boolean): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = c.height = size * TEXTURE_SCALE;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: readBack })!;
   g.scale(TEXTURE_SCALE, TEXTURE_SCALE);
   return [c, g];
 }
 
-function canvas(size: number, seed: number, draw: Draw): HTMLCanvasElement {
-  const [c, g] = blank(size);
+/** `readBack` is for one that `relief` is painted on: then the browser keeps it where reading it is quick, not on the graphics card. */
+function canvas(size: number, seed: number, draw: Draw, readBack = true): HTMLCanvasElement {
+  const [c, g] = blank(size, readBack);
   draw(g, size, seeded(seed));
   return c;
 }
@@ -535,7 +536,7 @@ export function foam(): THREE.Texture {
         g.fill();
       }
     }
-  }), false);
+  }, false), false);
   t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
@@ -554,7 +555,7 @@ export function tuft(): THREE.Texture {
       g.quadraticCurveTo(x + (r() - 0.5) * 30, s * 0.5, x + (r() - 0.5) * 50, s * (0.05 + r() * 0.35));
       g.stroke();
     }
-  }));
+  }, false));
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
