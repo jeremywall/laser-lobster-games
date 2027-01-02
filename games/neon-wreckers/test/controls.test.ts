@@ -53,7 +53,7 @@ test('steering eases in and comes back to the middle', () => {
 });
 
 test('every action has a key, a button and a touch control', () => {
-  assert.equal(manifest.controls!.length, 6);
+  assert.equal(manifest.controls!.length, 7);
   for (const c of manifest.controls!) assert.ok(c.keys && c.pad && c.touch, c.action);
   assert.equal(manifest.testOnly, true);
 });

@@ -1,7 +1,7 @@
 import { angleTo, clamp, collide, stepCar } from './physics.ts';
 import type { Body, Drive } from './physics.ts';
 import type { CarView } from './shared.ts';
-import { GENTLE, STEP_S } from './tuning.ts';
+import { STEP_S } from './tuning.ts';
 
 /**
  * Drives your own car straight away, before the server has heard about it. The server's answer
@@ -33,7 +33,7 @@ export class Self {
 
   /**
    * Drives on by one frame. `others` are the other cars where they're drawn, so yours bumps off
-   * them straight away. Returns how hard the hardest bump was, or 0.
+   * them straight away. Returns how fast the hardest bump closed, however gentle, or 0.
    */
   step(drive: Drive, dt: number, now: number, others: readonly Body[]): number {
     this.past.push({ at: now, dt, drive, others });
@@ -83,7 +83,7 @@ function run(b: Body, drive: Drive, dt: number, others: readonly Body[]): number
     stepCar(b, drive, Math.min(left, STEP_S));
     for (const o of others) {
       const crash = collide(b, o, true);
-      if (crash && crash.closing > GENTLE) hit = Math.max(hit, crash.closing);
+      if (crash) hit = Math.max(hit, crash.closing);
     }
   }
   return hit;
