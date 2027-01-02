@@ -148,12 +148,13 @@ export function settle(before: Settled | null, rung: number, sharpness: number, 
  */
 export const SLOW_FRAME = 1 / 38;
 export const SLOW_FOR = 3;
-/** Frames longer than this are one-off hitches, such as loading, and don't count at all. */
+/** One frame longer than this is a hitch, such as loading, and doesn't count. One after another is a device that can't keep up at all. */
 export const HITCH = 0.2;
 /** How long after the game starts or the quality changes, in ms, before slow frames count: the first frames build shaders. */
 export const SETTLE_MS = 6000;
 
-export function addSlowness(slowness: number, frame: number): number {
-  if (frame >= HITCH) return slowness;
+/** `last` is how long the frame before took. */
+export function addSlowness(slowness: number, frame: number, last: number): number {
+  if (frame >= HITCH && last < HITCH) return slowness;
   return Math.max(0, Math.min(SLOW_FOR, slowness + (frame > SLOW_FRAME ? frame : -frame)));
 }

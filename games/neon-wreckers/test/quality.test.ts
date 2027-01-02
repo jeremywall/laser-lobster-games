@@ -67,22 +67,26 @@ test('stepping down drops the glow and edge smoothing first, and the pixel count
 
 test('only a few seconds of mostly slow frames count, and one-off hitches such as loading never do', () => {
   let slowness = 0;
-  for (let i = 0; i < 1000; i++) slowness = addSlowness(slowness, HITCH + 1);
+  for (let i = 0; i < 1000; i++) slowness = addSlowness(slowness, i % 2 ? HITCH + 1 : 1 / 60, i % 2 ? 1 / 60 : HITCH + 1);
   assert.equal(slowness, 0);
   // Slow frames among fast ones cancel out.
-  for (let i = 0; i < 1000; i++) slowness = addSlowness(slowness, i % 2 ? 1 / 30 : 1 / 25);
+  for (let i = 0; i < 1000; i++) slowness = addSlowness(slowness, i % 2 ? 1 / 30 : 1 / 25, 1 / 30);
   assert.ok(slowness > 0);
   slowness = 0;
-  for (let i = 0; i < 1000; i++) slowness = addSlowness(slowness, i % 3 ? 1 / 60 : 1 / 30);
+  for (let i = 0; i < 1000; i++) slowness = addSlowness(slowness, i % 3 ? 1 / 60 : 1 / 30, 1 / 60);
   assert.ok(slowness < SLOW_FOR);
   // Steady 25 frames a second gets there in 3 seconds.
   slowness = 0;
   let frames = 0;
   while (slowness < SLOW_FOR) {
-    slowness = addSlowness(slowness, 1 / 25);
+    slowness = addSlowness(slowness, 1 / 25, 1 / 25);
     frames++;
   }
   assert.equal(frames, 75);
+  // And a computer that takes half a second over every frame gets there too: those aren't hitches.
+  slowness = 0;
+  for (let i = 0; i < 7; i++) slowness = addSlowness(slowness, 0.5, i === 0 ? 1 / 60 : 0.5);
+  assert.equal(slowness, SLOW_FOR);
 });
 
 test('the Quality setting reads back, and is Auto unless it was set', () => {

@@ -334,6 +334,7 @@ export const game: ClientGame<State, Action> = {
 
     let pipeline: Pipeline | null = null;
     let slowness = 0;
+    let lastTime = 0;
     let settleAt = Infinity;
     let steppedDown = false;
     let saved = false;
@@ -377,7 +378,8 @@ export const game: ClientGame<State, Action> = {
     qualityButton.addEventListener('click', changeQuality);
     /** On Auto, if this device can't keep up, switches off the costliest thing still on, then draws fewer pixels. */
     function easeOff(frameTime: number) {
-      slowness = addSlowness(slowness, frameTime);
+      slowness = addSlowness(slowness, frameTime, lastTime);
+      lastTime = frameTime;
       if (slowness < SLOW_FOR) return;
       if (rung > 0) applyRung(stepDown(rung));
       else if (below > LEAST_SHARPNESS) {

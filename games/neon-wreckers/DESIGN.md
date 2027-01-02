@@ -206,7 +206,7 @@ Low, Medium, High and Auto, the same way as Bonk Royale and our other 3D games. 
 | `smooth` | edge smoothing: drawn through a 4-sample picture (`src/finish.ts`) | High |
 | `bloom` | lights glow | High |
 
-- **Auto** starts Chromebooks, phones, tablets and anything with 2 cores or fewer at Low, and the rest at High. After 3 s of mostly slow frames (under 38 a second) it drops the top step, then the next. Below Low it draws
+- **Auto** starts Chromebooks, phones, tablets and anything with 2 cores or fewer at Low, and the rest at High. After 3 s of mostly slow frames (under 38 a second) it drops the top step, then the next. One frame over 0.2 s is a hitch and doesn't count, but one after another does. Below Low it draws
   fewer pixels, down to 0.6. Where it settled is remembered on the device, and after 3 games without slowing down it tries one step higher.
 - **The browser's own edge smoothing** is on unless the game starts at Low. It can't change in the middle of a game.
 - **Only lights glow.** At High they're drawn up to 1.3 times as bright as full, and only things brighter than full glow. So pale cars and names don't.
@@ -372,7 +372,7 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 - **Many shapes in one draw** (`src/assorted.ts`): all six kinds of car are one draw, and so are the eight things on the pads. The corners of every shape are kept in a texture, and each copy looks up its own. Dents, soot, the dangling
   bumper and the headlights are done there too, so a battered car costs the same as a new one. Names are one draw too (`src/names.ts`).
 - **What can't be seen isn't drawn:** pads, cars and names out of view are left out.
-- **Shapes at work:** What floats over a pad is the same shape that's used at work: the cassette in flight, the mirror ball on the floor, and the boombox and magnet on a roof. Blasts are drawn from `booms` in the state. Shapes are built in code (`src/shapes.ts`) with flat
+- **Shapes:** what floats over a pad is the same shape that's used at work: the cassette in flight, the mirror ball on the floor, and the boombox and magnet on a roof. Blasts are drawn from `booms` in the state. Shapes are built in code (`src/shapes.ts`) with flat
   colors baked in, and one small shader (`createPaint` in `src/scene.ts`) draws them with no lights, shadows or textures. It also draws the floor's grid lines.
 - **The sky** is one box, with the sunset, the stars, the striped sun, the mountains and the skyline worked out in its shader. It's drawn last so only the part you can see costs anything.
 - **The camera** (`src/camera.ts`) comes in closer and higher rather than go through a wall, and stays under tunnel roofs and raised roads.
