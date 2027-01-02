@@ -33,6 +33,7 @@ function fight(ids: string[], kind: MapKind = 'city', ammo: 'limited' | 'endless
   arena.boxes = [];
   arena.trees = [];
   arena.hills = [];
+  arena.valleys = [];
   arena.pickups = [];
   arena.loot = [];
   arena.pads = [];

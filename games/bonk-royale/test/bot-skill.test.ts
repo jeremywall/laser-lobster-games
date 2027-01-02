@@ -37,6 +37,7 @@ function duel(skill: BotSkill | undefined, seed: number, seconds = 40) {
   arena.boxes = [];
   arena.trees = [];
   arena.hills = [];
+  arena.valleys = [];
   arena.pickups = [];
   arena.loot = [];
   arena.pads = [];

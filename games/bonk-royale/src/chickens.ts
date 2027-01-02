@@ -177,8 +177,7 @@ export function moveChicken(arena: Arena, c: Chicken, people: Person[], now: num
     // Walked into something: think again next tick.
     if (pushOut(arena, c, CHICKEN_RADIUS) && c.mode === 1) c.nextThought = now;
     // Downhill, it follows the slope.
-    const down = standing ? slopeBelow(arena, c.x, c.z, c.y) : -1;
-    if (down >= 0) c.y = down;
+    if (standing) c.y = slopeBelow(arena, c.x, c.z, c.y) ?? c.y;
   }
   const floor = floorAt(arena, c.x, c.z, c.y);
   c.vy -= GRAVITY * DT;

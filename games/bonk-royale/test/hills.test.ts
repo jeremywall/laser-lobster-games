@@ -12,7 +12,7 @@ const SEEDS = [1, 77, 1234];
 function oneHill(h = 8, r = 40): Arena {
   const a = buildArena('forest', 5);
   const hill: Hill = { x: 0, z: 0, r, h };
-  Object.assign(a, { boxes: [], trees: [], pickups: [], pads: [], hills: [hill], peak: h + 0.5 });
+  Object.assign(a, { boxes: [], trees: [], pickups: [], pads: [], hills: [hill], valleys: [], peak: h + 0.5 });
   return a;
 }
 

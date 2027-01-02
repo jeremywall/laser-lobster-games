@@ -33,6 +33,7 @@ function island(...ids: string[]) {
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.hills = [];
+  match.arena!.valleys = [];
   match.arena!.pickups = [];
   match.arena!.loot = [];
   match.arena!.pads = [];

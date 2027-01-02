@@ -37,6 +37,7 @@ function city(...ids: string[]) {
   match.arena!.boxes = [{ ...BUILDING }];
   match.arena!.trees = [];
   match.arena!.hills = [];
+  match.arena!.valleys = [];
   match.arena!.pickups = [];
   match.arena!.loot = [];
   match.arena!.pads = [];

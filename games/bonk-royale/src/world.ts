@@ -509,7 +509,7 @@ export function createWorld(arena: Arena, rung: number): World {
 
   // --- The ground ---
   const height = (x: number, z: number) => groundAt(arena, x, z);
-  /** Lifts a flat, lying-down shape's corners up to the ground, hills and all. */
+  /** Lifts a flat, lying-down shape's corners to the ground, hills, valleys and all. */
   const raised = (geometry: THREE.BufferGeometry) => {
     const position = geometry.getAttribute('position');
     for (let i = 0; i < position.count; i++) position.setY(i, position.getY(i) + height(position.getX(i), position.getZ(i)));
@@ -607,14 +607,14 @@ export function createWorld(arena: Arena, rung: number): World {
   if (!arena.round) {
     ground.base.setColor(mood.ground);
     const gentle = isGentle(arena);
-    // On a gentle map the sheet below is all there is out to the edge, so this only goes round the outside.
-    if (gentle) {
+    // On a gentle map the sheet below is all there is out to the edge, and a valley goes down under the flat ground, so this only goes round the outside.
+    if (gentle || arena.valleys.length > 0) {
       for (const [x0, x1, z0, z1] of [[-far, far, HALF, far], [-far, far, -far, -HALF], [HALF, far, -HALF, HALF], [-far, -HALF, -HALF, HALF]] as const) {
         ground.base.top(x0, x1, -0.02, z0, z1, baseGrass ? 6 : 5);
       }
     } else ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     if (arena.hills.length > 0 && !gentle) {
-      // The map itself is a grid raised over the hills, on top of the flat ground round it.
+      // The map itself is a grid raised over the hills and lowered into the valleys.
       const tile = baseGrass ? 6 : 5;
       const map = groundSurface.base.map.clone();
       map.repeat.set((HALF * 2) / tile, (HALF * 2) / tile);
@@ -636,10 +636,12 @@ export function createWorld(arena: Arena, rung: number): World {
   const raise = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
   const shades = arena.strips.map(() => 0.95 + random() * 0.1);
+  // In a valley the ground bends more, so there the clearings lie a little further over it, or it would poke through.
+  const over = arena.valleys.length > 0 ? 0.09 : 0.05;
   if (isGentle(arena)) drawLand();
   else arena.strips.forEach((s, n) => {
     ground[s.look].setColor(STRIPS[s.look], shades[n]);
-    if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + 0.05, s.z0, s.z1, tile[s.look], height);
+    if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + over, s.z0, s.z1, tile[s.look], height);
     else ground[s.look].top(s.x0, s.x1, raise[s.look], s.z0, s.z1, tile[s.look]);
   });
   /** The City's and the Suburbs' ground: one sheet over the gentle rises, in a mesh for each kind of ground in each chunk (see land.ts). */

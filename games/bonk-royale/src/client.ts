@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
 import type { Rounds } from './ammo.ts';
-import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE, tipAt } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, lowestOf, PAD_RADIUS, rayHit, SHORE, tipAt } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -141,6 +141,8 @@ const LEAP_EASE = 0.8;
 const LEAP_CONFIRM = 1500;
 /** Up here the wind is at its loudest, and it dies away as you float down. */
 const WIND_HIGH = 60;
+/** How high the zone's wall reaches over the flat ground. */
+const ZONE_WALL = 24;
 /** A bounce pad further away than this only shows its beam of light. */
 const PAD_DETAIL = 70;
 /** And so does a loot box further away than this. */
@@ -1867,7 +1869,7 @@ export const game: ClientGame<State, Action> = {
         return t;
       })();
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(1, 1, 24, 200, 1, true).translate(0, 12, 0),
+        new THREE.CylinderGeometry(1, 1, ZONE_WALL, 200, 1, true).translate(0, ZONE_WALL / 2, 0),
         new THREE.MeshBasicMaterial({
           color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
         }),
@@ -2775,6 +2777,9 @@ export const game: ClientGame<State, Action> = {
       return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
     }
 
+    /** Somewhere between two updates, or just past the newest: never under the ground there. */
+    const onLand = (x: number, y: number, z: number) => ({ x, y: y < 0 ? Math.max(y, arena ? groundAt(arena, x, z) : 0) : y, z });
+
     function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
       const b = moment.b.players.find((p) => p.id === id) ?? now;
       let a = moment.a.players.find((p) => p.id === id) ?? b;
@@ -2783,7 +2788,7 @@ export const game: ClientGame<State, Action> = {
       const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
       const t = smooth ? moment.t : Math.min(1, moment.t);
       return {
-        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
+        ...onLand(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t)),
         yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)), pitch: mix(a.pitch, b.pitch, Math.min(1, t)),
       };
     }
@@ -3211,7 +3216,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.aliens.find((o) => o[0] === b[0]) ?? b;
         const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
         aliens.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+          ...onLand(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
           caught: b[6] === 3,
         });
       }
@@ -3220,8 +3225,8 @@ export const game: ClientGame<State, Action> = {
       const sb = moment.b.squatch;
       const sa = moment.a.squatch ?? sb;
       squatchSpot = sb && sa ? {
-        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
-        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
+        ...onLand(mix(sa[0], sb[0], Math.min(1, moment.t)), mix(sa[1], sb[1], Math.min(1, moment.t)), mix(sa[2], sb[2], Math.min(1, moment.t))),
+        yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
       } : null;
       if (squatchSpot && sb) {
         squatchActor ??= createSquatchActor(scene);
@@ -3249,7 +3254,7 @@ export const game: ClientGame<State, Action> = {
       for (const b of moment.b.animals) {
         const a = moment.a.animals.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
-        const [x, y, z] = [mix(a[1], b[1], t), Math.max(0, mix(a[2], b[2], t)), mix(a[3], b[3], t)];
+        const { x, y, z } = onLand(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
         const air = arena ? y - floorAt(arena, x, z, y + 0.01) : 0;
         animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
       }
@@ -3267,7 +3272,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.gnomes.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
         gnomeSpots.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
+          ...onLand(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
         });
       }
       if (gnomeView) {
@@ -3446,7 +3451,7 @@ export const game: ClientGame<State, Action> = {
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
       const onboard = aboard();
       const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
-      shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      shown = { ...onLand(base.x + slack.x, base.y + slack.y, base.z + slack.z), yaw: view.yaw, pitch: view.pitch };
       // The one we're driving, where we've driven it to, for everything that draws or hears it.
       if (driving) {
         const { body, id } = driving;
@@ -3661,8 +3666,10 @@ export const game: ClientGame<State, Action> = {
       const zone = state.zone;
       zoneWall.mesh.visible = !!zone && state.phase !== 'ready';
       if (zone) {
-        zoneWall.mesh.position.set(zone.x, 0, zone.z);
-        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1, Math.max(0.1, zone.r));
+        // It starts at the lowest ground there is, so it reaches the floor of a valley.
+        const low = arena ? lowestOf(arena) : 0;
+        zoneWall.mesh.position.set(zone.x, low, zone.z);
+        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1 - low / ZONE_WALL, Math.max(0.1, zone.r));
         zoneWall.texture.offset.x = time * 0.05;
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
@@ -3894,7 +3901,8 @@ export const game: ClientGame<State, Action> = {
         model.group.position.set(mix(a[1], b[1], t), y, mix(a[3], b[3], t));
         // Each wobbles a little out of step with the others.
         model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
-        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
+        // Its beam reaches the ground, down in a valley too.
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y - (arena ? Math.min(0, groundAt(arena, b[1], b[3])) : 0));
       }
 
       const near = watchingSpot ?? shown;

@@ -1,4 +1,4 @@
-import { groundAt, HALF, INLAND, isGentle, SHORE, trunkRadius } from './arena.ts';
+import { groundAt, HALF, INLAND, isGentle, lowestOf, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
@@ -49,15 +49,16 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
   }
-  // Hills are lighter the higher they go, so you can find high ground. The City's and the Suburbs' rises are too gentle to be worth finding.
+  // Hills are lighter the higher they go, so you can find high ground, and valleys darker the deeper they go. The City's and the Suburbs' rises are too gentle to be worth finding.
   if (arena.hills.length > 0 && !isGentle(arena)) {
     const cell = 4;
     for (let px = 0; px < SIZE; px += cell) {
       for (let pz = 0; pz < SIZE; pz += cell) {
         const [x, z] = [(SIZE / 2 - px - cell / 2) / SCALE, (SIZE / 2 - pz - cell / 2) / SCALE];
         const height = groundAt(arena, x, z);
-        if (height < 0.3) continue;
-        b.fillStyle = `rgba(255, 248, 214, ${Math.min(0.4, (height / arena.peak) * 0.4).toFixed(3)})`;
+        if (Math.abs(height) < 0.3) continue;
+        b.fillStyle = height > 0 ? `rgba(255, 248, 214, ${Math.min(0.4, (height / arena.peak) * 0.4).toFixed(3)})`
+          : `rgba(6, 12, 14, ${((height / lowestOf(arena)) * 0.62).toFixed(3)})`;
         b.fillRect(px, pz, cell, cell);
       }
     }
