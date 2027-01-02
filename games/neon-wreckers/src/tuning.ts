@@ -6,7 +6,10 @@ export const TICK_MS = 50;
 export const STEP_S = 1 / 60;
 export const READY_SECONDS = 4;
 export const PLAY_SECONDS = 240;
-export const DONE_SECONDS = 8;
+/** The winner's name, then the stage with the top three and everyone's titles. */
+export const DONE_SECONDS = 13;
+/** How long after the end the stage comes up. */
+export const STAGE_AFTER = 2;
 /** Wrecks count double once this much time or less is left. */
 export const DOUBLE_SECONDS = 30;
 

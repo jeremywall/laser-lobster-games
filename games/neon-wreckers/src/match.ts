@@ -1,8 +1,10 @@
 import { PADS, SPAWNS } from './arena.ts';
 import { clamp, collide, IDLE, layFlat, newBody, stepCar, throwCar, tipOf, tumble } from './physics.ts';
 import type { Body, Crash, Drive } from './physics.ts';
-import { HELD } from './shared.ts';
-import type { Boom, BoltView, CarView, DropView, How, State, Wreck } from './shared.ts';
+import { HELD, KINDS } from './shared.ts';
+import type { Boom, BoltView, CarView, DropView, How, State, Title, Wreck } from './shared.ts';
+import { giveTitles, newTally } from './titles.ts';
+import type { Tally } from './titles.ts';
 import {
   BACK_SECONDS, CREDIT_SECONDS, CREDIT_SHARE, DONE_SECONDS, DOUBLE_SECONDS, FLIP_HIT, GENTLE, HEALTH, PAD_REACH, PAD_REFILL,
   PLAY_SECONDS, RAM_DAMAGE, RAM_GAP, RAM_MAX, RAMMER_SHARE, READY_SECONDS, SAFE_SECONDS, STEP_S, TICK_MS, TURBO_FROM, TURBO_MAX, TURBO_RAM,
@@ -16,6 +18,9 @@ import type { Bolt, Dropped, Missile, PadItem, WeaponId } from './weapons.ts';
 const DT = TICK_MS / 1000;
 /** Driving steps in one tick. */
 const STEPS = Math.ceil(DT / STEP_S - 1e-9);
+/** In the air at least this long, this far out, is a flight over the rim. */
+const RIM_FLIGHT = 0.5;
+const RIM_FROM = 172;
 const WRECKS_KEPT = 5;
 const BOOMS_KEPT = 8;
 /** Everything a wreck takes away. */
@@ -23,6 +28,10 @@ const NO_TRICKS = { weapon: null, uses: 0, charge: 0, pulls: null, pullX: 0, pul
 
 export interface Car extends Body {
   id: string;
+  /** Which of the six cars it is. */
+  kind: number;
+  /** What it's been up to, for the titles at the end. */
+  tally: Tally;
   drive: Drive;
   firing: boolean;
   /** Pressed since the last tick, so a quick tap still counts. */
@@ -71,6 +80,19 @@ export function ramDamage(crash: Crash, aTurbo: boolean, bTurbo: boolean): { a: 
   return { a: taken(1 - crash.share, bTurbo), b: taken(crash.share, aTurbo) };
 }
 
+/** A random car each. Nobody has the same one as somebody else until all six are out. */
+export function dealCars(count: number, seed: number): number[] {
+  let s = (seed % 2147483646) + 1;
+  const dice = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  dice();
+  const dealt: number[] = [];
+  while (dealt.length < count) {
+    const deck = Array.from({ length: KINDS }, (_, i) => i);
+    while (deck.length > 0) dealt.push(...deck.splice(Math.floor(dice() * deck.length), 1));
+  }
+  return dealt.slice(0, count);
+}
+
 export class Match {
   phase: State['phase'] = 'ready';
   /** Seconds left in this phase. */
@@ -95,18 +117,20 @@ export class Match {
   private wreckCount = 0;
   /** Seconds until each pair of cars can hurt each other again. */
   private gaps = new Map<string, number>();
+  private titles: Title[] = [];
   private random: Random;
 
   constructor(ids: string[], random: Random = Math.random, tune = Math.floor(Math.random() * 2 ** 31)) {
     this.random = random;
     this.tune = tune;
     for (const pad of this.pads) pad.holds = this.draw();
+    const kinds = dealCars(ids.length, tune);
     this.cars = ids.map((id, i) => {
       // Spread evenly round the arena, however many there are.
       const spot = SPAWNS[Math.floor((i * SPAWNS.length) / Math.max(1, ids.length)) % SPAWNS.length]!;
       return {
         ...newBody(spot.x, spot.z, spot.yaw, TURBO_FROM),
-        id, drive: IDLE, firing: false, tapped: false, seen: 0, health: HEALTH, wrecked: 0, safe: 0, ...NO_TRICKS, wait: 0,
+        id, kind: kinds[i]!, tally: newTally(), drive: IDLE, firing: false, tapped: false, seen: 0, health: HEALTH, wrecked: 0, safe: 0, ...NO_TRICKS, wait: 0,
         score: 0, crashes: 0, hit: 0, shot: 0, landed: 0, hurtBy: null, hurtHow: 'ram', hurtAgo: 0, pullLeft: 0, pulledAgo: 0,
       };
     });
@@ -134,6 +158,7 @@ export class Match {
     this.mines = this.mines.filter(theirs);
     this.puddles = this.puddles.filter(theirs);
     this.rings = this.rings.filter(theirs);
+    this.titles = this.titles.filter((t) => t.id !== id);
   }
 
   /** Everyone with the most points. */
@@ -178,6 +203,7 @@ export class Match {
       this.spreadRings(dt);
       this.checkGround(dt);
     }
+    for (const c of this.cars) this.keepTally(c);
     this.pickUp();
     for (const c of this.cars) this.useWeapon(c);
     if (over) {
@@ -185,6 +211,7 @@ export class Match {
       this.bolts = [];
       this.missiles = [];
       this.rings = [];
+      this.titles = giveTitles(this.cars);
       for (const c of this.cars) Object.assign(c, { pulls: null, pullX: 0, pullZ: 0, charge: 0 });
     }
   }
@@ -192,6 +219,18 @@ export class Match {
   private begin(phase: State['phase'], seconds: number): void {
     this.phase = phase;
     this.clock = seconds;
+  }
+
+  /** Adds the last tick to what a car's been up to. */
+  private keepTally(c: Car): void {
+    if (c.wrecked > 0) return;
+    const t = c.tally;
+    if (c.air > 0) t.air += DT;
+    if (c.air >= RIM_FLIGHT && c.air < RIM_FLIGHT + DT && Math.hypot(c.x, c.z) > RIM_FROM) t.rim++;
+    if (c.drifting) t.drift += DT;
+    if (c.roof > 0) t.roof += DT;
+    if (c.boosting) t.turbo += DT;
+    t.far += Math.hypot(c.vx, c.vy, c.vz) * DT;
   }
 
   /** Counts a car's timers down, and brings it back once it's been wrecked long enough. */
@@ -246,15 +285,23 @@ export class Match {
   private zap(c: Car, amount: number, by: Car | null, how: How): void {
     if (c.safe > 0 || c.wrecked > 0) return;
     c.shot++;
-    if (by && by !== c) by.landed++;
+    c.tally.taken++;
+    if (by && by !== c) {
+      by.landed++;
+      by.tally.hits++;
+    }
     this.hurt(c, amount, by, how);
   }
 
   private wreck(c: Car, how: How): void {
     const by = c.hurtAgo <= CREDIT_SECONDS && c.hurtBy !== null ? this.car(c.hurtBy) : undefined;
     const worth = this.double ? 2 : 1;
+    c.tally.wrecked++;
     if (by) by.score += worth;
-    else c.score = Math.max(0, c.score - 1);
+    else {
+      c.score = Math.max(0, c.score - 1);
+      c.tally.own++;
+    }
     this.wrecks.push({ n: ++this.wreckCount, who: c.id, by: by?.id ?? null, worth, how: by ? c.hurtHow : how });
     if (this.wrecks.length > WRECKS_KEPT) this.wrecks.shift();
     Object.assign(c, { ...NO_TRICKS, health: 0, wrecked: BACK_SECONDS, hurtBy: null, boosting: false, drifting: false });
@@ -285,8 +332,11 @@ export class Match {
           c.hit = crash.closing;
         }
         // Ramming somebody is attacking, so it ends your own safe time.
-        if (crash.share >= CREDIT_SHARE) a.safe = 0;
-        if (1 - crash.share >= CREDIT_SHARE) b.safe = 0;
+        for (const [c, share] of [[a, crash.share], [b, 1 - crash.share]] as const) {
+          if (share < CREDIT_SHARE) continue;
+          c.safe = 0;
+          c.tally.rams++;
+        }
         const damage = ramDamage(crash, a.boosting, b.boosting);
         if (crash.closing >= FLIP_HIT) this.flip(a, b, crash);
         const aIn = crash.share >= CREDIT_SHARE;
@@ -342,9 +392,12 @@ export class Match {
         near = d;
       }
       if (!taker) return;
-      if (item === 'repair') taker.health = Math.min(HEALTH, taker.health + REPAIR);
-      else if (item === 'turbo') taker.turbo = TURBO_MAX;
+      if (item === 'repair') {
+        taker.health = Math.min(HEALTH, taker.health + REPAIR);
+        taker.tally.repairs++;
+      } else if (item === 'turbo') taker.turbo = TURBO_MAX;
       else {
+        taker.tally.weapons++;
         taker.weapon = item;
         taker.uses = WEAPONS[item].uses;
         taker.wait = 0;
@@ -501,6 +554,7 @@ export class Match {
         if (!ready(c) || c.air > 0 || c.slipRest > 0 || gapTo(p, c) > SLICK.radius) continue;
         c.slip = SLICK.slip;
         c.slipRest = SLICK.slip + SLICK.rest;
+        c.tally.slips++;
         this.zap(c, SLICK.damage, this.car(p.by) ?? null, 'slick');
       }
       return p.age < SLICK.life;
@@ -526,7 +580,7 @@ export class Match {
       at: this.madeAt,
       clock: round(this.clock, 100),
       cars: this.cars.map((c): CarView => ({
-        id: c.id,
+        id: c.id, kind: c.kind,
         x: round(c.x), y: round(c.y), z: round(c.z), vx: round(c.vx), vy: round(c.vy), vz: round(c.vz),
         yaw: round(c.yaw, 200), roll: round(c.roll, 50), spin: round(c.spin, 10), roof: round(c.roof, 100), air: round(c.air, 1000),
         turbo: round(c.turbo, 10), boosting: c.boosting, drifting: c.drifting,
@@ -543,6 +597,7 @@ export class Match {
       wrecks: [...this.wrecks],
       booms: [...this.booms],
       leaders: this.leaders(),
+      titles: this.titles,
     };
   }
 }

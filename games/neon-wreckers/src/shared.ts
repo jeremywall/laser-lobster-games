@@ -2,11 +2,16 @@ import type { PadItem, WeaponId } from './weapons.ts';
 
 /** Everything the server and the browser must agree on, beside the numbers in tuning.ts. */
 
+/** How many different cars there are. */
+export const KINDS = 6;
+
 /** The buttons in a drive message, added together. */
 export const HELD = { turbo: 1, drift: 2, fire: 4 } as const;
 
 export interface CarView {
   id: string;
+  /** Which of the six cars it is (see `CARS` in bodies.ts). They only look different. */
+  kind: number;
   x: number;
   y: number;
   z: number;
@@ -73,6 +78,9 @@ export interface Boom {
   z: number;
 }
 
+/** What somebody's called at the end, and what they did to earn it. */
+export interface Title { id: string; title: string; why: string }
+
 /** [id, whose, x, y, z, yaw, climb in radians] */
 export type BoltView = [number, string, number, number, number, number, number];
 
@@ -105,6 +113,8 @@ export interface State {
   wrecks: Wreck[];
   /** Everyone in front. More than one is a tie. */
   leaders: string[];
+  /** Everyone's title, once the fight's over. */
+  titles: Title[];
 }
 
 /** Steering and gas, the buttons held (`HELD`), and a number that goes up with every message. */

@@ -57,7 +57,7 @@ export function readHeld(down: ReadonlySet<Does>, touch: boolean): { steer: numb
   };
 }
 
-export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, HTMLElement>, onUsing: (using: Using) => void, onMusic: () => void): Controls {
+export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, HTMLElement>, onUsing: (using: Using) => void, onMusic: () => void, onQuality: () => void): Controls {
   const keys = new Map<string, Does>();
   const fingers = new Map<number, TouchButton>();
   let using: Using = window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
@@ -134,9 +134,10 @@ export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, H
       let pads: readonly (Gamepad | null)[] = [];
       // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
       try { pads = navigator.getGamepads?.() ?? []; } catch { /* No controllers here. */ }
-      const before = pad.music;
+      const before = pad;
       pad = readPads(pads);
-      if (pad.music && !before) onMusic();
+      if (pad.music && !before.music) onMusic();
+      if (pad.quality && !before.quality) onQuality();
       if (pad.active) use('pad');
       tapped |= pad.held;
       steer = easeSteer(steer, now().steer || pad.steer, dt);
