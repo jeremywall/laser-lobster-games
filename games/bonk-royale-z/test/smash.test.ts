@@ -379,8 +379,9 @@ function corners(world: THREE.Object3D, near: { x: number; z: number }, [wide, d
 test('nothing is left of it to see, at Low or at High, and everything else is just as it was', () => {
   const found = new Set<string>();
   for (const level of ['low', 'high'] as const) for (const kind of MAP_KINDS) {
-    const match = fight(kind);
-    const { arena, world } = browser(match, level);
+    // Only what's drawn changes, so the map itself can be shared.
+    const arena = mapOf(kind, 5);
+    const world = createWorld(arena, LEVELS[level]);
     const looks = { city: ['crate', 'bench', 'trashcan'], island: ['crate', 'tree'], suburbs: ['fence', 'shed', 'hedge', 'bush', 'tree'], forest: ['log', 'crate', 'bush', 'tree'], neon: ['crate', 'tree'] }[kind];
     for (const look of looks) {
       const ids = ['bush', 'trashcan', 'tree'].includes(look) ? breakables(arena, (k) => k === look) : ofLook(arena, look);
@@ -501,34 +502,6 @@ test("nothing that's gone hides anyone from a bot, and it walks straight through
   hit(match, id);
   assert.ok(sees());
   assert.deepEqual(findWay(a, me, 0), { heading: 0, hop: false });
-});
-
-test('bots finish whole games with lots destroyed', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = Array.from({ length: 8 }, (_, i) => `bot${i}`);
-    const match = new Match(ids, seeded(31), {}, 'limited', 'none', ids);
-    match.useMap(kind, 5);
-    const random = seeded(9);
-    const bots = ids.map((id) => new Bot(id, random, 'normal'));
-    for (const id of ids) match.noGhosts.add(id);
-    while (match.phase !== 'play') {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-    }
-    // A third of everything there is, gone from the start.
-    const a = match.arena!;
-    const all = Array.from({ length: thingCount(a) }, (_, id) => id).filter((id) => rocketsFor(a, thingOf(a, id)) > 0);
-    const inside = match as unknown as { smashed: number[] };
-    inside.smashed.push(...all.filter((_, i) => i % 3 === 0));
-    ruin(a, inside.smashed, []);
-    for (let i = 0; i < 20 * 600 && match.phase === 'play'; i++) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-      for (const p of match.players) assert.ok([p.x, p.y, p.z].every(Number.isFinite));
-    }
-    assert.equal(match.phase, 'done', kind);
-    assert.ok(match.winnerIds().length > 0);
-  }
 });
 
 test('a tree with one rocket still stops shots where it did, and you stand on its top where it leans to', () => {

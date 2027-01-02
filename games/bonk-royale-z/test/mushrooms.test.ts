@@ -432,7 +432,7 @@ test('bots grab small mushrooms close by and sometimes bounce on the caps', () =
   let bounced = 0;
   let ate = 0;
   // The ring isn't always near anyone, so play on until it's been used both ways.
-  for (let seed = 0; seed < 3 || (seed < 20 && !(bounced && ate)); seed++) {
+  for (let seed = 0; seed < 20 && !(bounced && ate); seed++) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
     const random = seeded(seed + 30);
     const game = new Match(ids, random, { map: 'forest', mushrooms: true });

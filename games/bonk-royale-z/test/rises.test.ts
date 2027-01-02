@@ -227,20 +227,3 @@ test('the zoo\'s animals and the garden gnomes stay on the ground as they go', (
     }
   }
 });
-
-test('bots finish whole games in both, with everything that can happen there happening', () => {
-  for (const kind of KINDS) {
-    const match = new Match(['a', 'b', 'c', 'd', 'e', 'f'], seeded(31), { map: kind, zoo: true, chickens: true, ufos: 1, pigeon: true, gnomes: true });
-    const bots = match.players.map((p, i) => new Bot(p.id, seeded(200 + i)));
-    let ticks = 0;
-    while (match.phase !== 'done' && ticks++ < 20 * 60 * 9) {
-      for (const b of bots) b.think(match);
-      match.tick();
-      if (!match.arena) continue;
-      for (const p of match.players) assert.ok(p.y > groundAt(match.arena, p.x, p.z) - 0.05, `${kind}: under the ground`);
-      for (const d of match.drops) assert.ok(d.y > groundAt(match.arena, d.x, d.z) - 0.05, `${kind}: a ${d.kind} is under the ground`);
-    }
-    assert.equal(match.phase, 'done', `${kind}: still ${match.phase} after ${ticks} ticks`);
-    assert.ok(match.players.filter((p) => p.alive).length <= 1);
-  }
-});

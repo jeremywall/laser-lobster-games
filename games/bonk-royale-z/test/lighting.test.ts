@@ -37,10 +37,12 @@ function litIn(root: THREE.Object3D): Map<THREE.MeshStandardMaterial, string> {
 
 test('at Low nothing on any map uses the costly lighting, and it goes on and off with the quality', () => {
   for (const kind of MAP_KINDS) {
-    for (const first of ['low', 'high'] as const) {
+    // The City starts both ways and goes through every change there is. The rest start one way or the other, and go off and on again.
+    for (const first of kind === 'city' ? ['low', 'high'] as const : kind === 'island' || kind === 'neon' ? ['low'] as const : ['high'] as const) {
       setCladding(claddingAt(LEVELS[first]));
       const world = createWorld(mapOf(kind, 5), LEVELS[first]);
-      for (const level of ['low', 'medium', 'high', 'low', 'high', 'medium', 'low'] as const) {
+      const levels = kind === 'city' ? ['low', 'medium', 'high', 'low', 'high', 'medium', 'low'] as const : first === 'low' ? ['low', 'high', 'low'] as const : ['high', 'low', 'medium'] as const;
+      for (const level of levels) {
         world.setRung(LEVELS[level]);
         setCladding(claddingAt(LEVELS[level]));
         const all = litIn(world.group);

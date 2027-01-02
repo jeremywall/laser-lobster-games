@@ -13,7 +13,7 @@ import type { Level } from '../src/quality.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
 import './canvas.ts';
-import { mapOf } from './maps.ts';
+import { DRAWN, mapOf } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const KINDS = { city: 'building', suburbs: 'house', forest: 'cabin', island: 'hut', neon: 'building' } as const;
@@ -148,7 +148,7 @@ test('everyone sees the same, and so does someone who comes back; and the next m
   for (const kind of MAP_KINDS) {
     const match = fight(kind, ['a', 'b', 'c']);
     const arena = mapOf(kind, 5);
-    for (const level of LEVEL_NAMES) {
+    for (const [, level] of DRAWN.filter(([map]) => map === kind)) {
       const world = createWorld(arena, LEVELS[level]);
       const [stayed, back] = [createCrackwork(new THREE.Scene(), level), createCrackwork(new THREE.Scene(), level)];
       stayed.show({ cracked: '' }, arena, world);

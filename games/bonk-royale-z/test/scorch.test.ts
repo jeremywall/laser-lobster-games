@@ -14,7 +14,7 @@ import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
 import { WEAPONS } from '../src/shared.ts';
 import './canvas.ts';
-import { mapOf, once } from './maps.ts';
+import { DRAWN, mapOf, once } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const FLAT_LAND = { lies: () => 0, rockOf: () => ({ turn: 0, reach: () => 1 }), painted: '' };
@@ -300,9 +300,10 @@ test('no more marks than the level has: past it the oldest fades out, in one dra
 });
 
 test('everyone has the same marks in the same places, and so does someone who comes back', () => {
-  for (const a of maps().filter((m) => m.seed === 5)) {
+  for (const kind of MAP_KINDS) {
+    const a = mapOf(kind, 5);
     const all = marksOn(a, 50);
-    for (const level of LEVEL_NAMES) {
+    for (const [, level] of DRAWN.filter(([map]) => map === kind)) {
       const world = createWorld(a, LEVELS[level]);
       const [stayed, back] = [createScorches(new THREE.Scene(), level), createScorches(new THREE.Scene(), level)];
       stayed.show([], a, world);

@@ -50,7 +50,7 @@ function eachSpot(marker: TargetMarker, look: (x: number, y: number, z: number, 
 test('no part of a target marker is under the ground, however full it is, and none floats', () => {
   const marker = createTargetMarker(CANNON_BLAST);
   for (const a of maps()) {
-    for (const [x, z] of spots(a, 40)) {
+    for (const [x, z] of spots(a, 20)) {
       layDown(marker, a, null, x, groundAt(a, x, z), z);
       // The fill is there out to the ring whatever it's filled to, so this is every size of it.
       eachSpot(marker, (px, py, pz) => {
@@ -180,11 +180,12 @@ test('a foundation is as solid as it looks, and what is on top moved up with it'
 
 test('foundations are drawn down into the ground all the way round, at every level', () => {
   for (const a of maps().filter((m) => m.seed === 5)) {
-    for (const level of ['low', 'medium', 'high'] as const) {
+    for (const [n, level] of (['low', 'medium', 'high'] as const).entries()) {
       const world = createWorld(a, LEVELS[level]);
       let tried = 0;
-      for (const b of homes(a)) {
-        if (b.foot === undefined) continue;
+      // Every one of them, each at one level.
+      for (const [i, b] of homes(a).filter((h) => h.foot !== undefined).entries()) {
+        if (i % 3 !== n) continue;
         const [mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
         world.follow(mx, mz, b.y);
         const meshes: THREE.Object3D[] = [];

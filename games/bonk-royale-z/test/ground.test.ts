@@ -263,7 +263,7 @@ test('roads, sidewalks, lawns and paint lie just over the ground everywhere, and
         const [x, z] = long ? [s.x0 + (s.x1 - s.x0) * u, s.z0 + (s.z1 - s.z0) * w] : [s.x0 + (s.x1 - s.x0) * w, s.z0 + (s.z1 - s.z0) * u];
         const from = new THREE.Vector3(x, 30, z);
         const near = flat.filter((m) => {
-          m.geometry.computeBoundingBox();
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
           const box = m.geometry.boundingBox!;
           return x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z;
         });

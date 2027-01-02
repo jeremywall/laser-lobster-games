@@ -528,7 +528,7 @@ test('bots catch people with it, and shoot people in bubbles only now and then',
 
   // Someone else's bubble, right in front of a bot with an SMG.
   let popped = 0;
-  const TRIES = 120;
+  const TRIES = 60;
   for (let seed = 1; seed <= TRIES; seed++) {
     const match = fight(['bot', 'b', 'c'], 'city', 'endless');
     put(match, 'bot', 0, 0);

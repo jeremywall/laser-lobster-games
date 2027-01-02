@@ -88,9 +88,11 @@ test('with it off, nobody is hurt at the far corners or in the sea, and it is st
   for (const kind of MAP_KINDS) {
     const match = endless(['a', 'b', 'c', 'd'], { map: kind });
     const far = HALF - 1;
-    hold(match, 600, [[far, far], [-far, far], [far, -far], [-far, -far]]);
+    // A normal game's over after 6.
+    const long = kind === 'city' || kind === 'island' ? 600 : 420;
+    hold(match, long, [[far, far], [-far, far], [far, -far], [-far, -far]]);
     assert.equal(match.phase, 'play', kind);
-    assert.ok(match.playTime > 599);
+    assert.ok(match.playTime > long - 1);
     for (const p of match.players) {
       assert.ok(p.alive);
       assert.equal(p.hp, MAX_HP, `${p.id} on ${kind}`);

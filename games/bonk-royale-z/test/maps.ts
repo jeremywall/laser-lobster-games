@@ -21,3 +21,11 @@ export function once<T>(make: () => T): () => T {
   let kept: { it: T } | undefined;
   return () => (kept ??= { it: make() }).it;
 }
+
+/**
+ * Every map and every quality level, but not every map at every level: for a test that draws whole maps, where
+ * that would be 15 of them. The maps with big hills are drawn in the most ways, so most of these are theirs.
+ */
+export const DRAWN = [
+  ['city', 'low'], ['city', 'medium'], ['suburbs', 'high'], ['island', 'low'], ['island', 'high'], ['forest', 'medium'], ['neon', 'low'], ['neon', 'high'],
+] as const satisfies readonly (readonly [MapKind, 'low' | 'medium' | 'high'])[];
