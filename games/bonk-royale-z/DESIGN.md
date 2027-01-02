@@ -156,7 +156,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Choices:** City, Island, Suburbs, Forest, Neon, or Random.
 - **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the five.
   Nobody voting picks at random too.
-- **Voting:** click or tap a map, or press 1–6 (6 is Random). The arrows or Q and E move along the maps, and
+- **Voting:** click or tap a map, or press 1–6 (6 is Random). On a phone held upright the six cards are two rows of three, and on its side one row. The arrows or Q and E move along the maps, and
   Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
 - **Bots** vote at random 1–4 seconds in.
 
@@ -3989,6 +3989,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
 - **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
   with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 6.4 KB in the 5th minute and 7.8 KB in the 60th (the rest is burnt marks, at most 60, and broken trees and small things), and about 310 things on the map both times.
+- **Neon** (#595) has tests (`test/neon.test.ts`, on 20 seeds or more: the mountains, the canyon and the town, cover and guns near every landing spot, nobody stuck on foot or in any vehicle, the same land everywhere, bots finishing whole games, its events, the vote, and edges breaking), and goes through every
+  test that looks at every map. It was looked at as still frames in a headless browser, and the real client ran the start of rounds there with bots at Low and High without an error, with the vote tried by mouse, keys, touch and a made-up controller. Nobody has seen it move, played on it or run it on a real Chromebook: whether the grid and
+  the glowing edges are steady as you walk, whether people are easy enough to see far off, and how bright it is on a real screen are worth a look. The road doesn't mirror people, cars or anything down the side streets.
 - **Motion capture** (#526, #527, #528) has tests (see "Motion capture"), and was looked at as still frames in a headless browser. The real client ran a whole round with bots in the City at Low, with a disco storm and
   through to the winner, without an error, at 2 to 5 frames a second. Nobody has watched it move: "What to look at when judging it" there says what to check. Known so far: the feet slide a little for the first few steps, and as someone starts or stops
   dancing, as they blend. Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
