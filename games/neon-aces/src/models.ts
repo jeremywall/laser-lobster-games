@@ -88,7 +88,7 @@ export function arrowheadShape(): THREE.BufferGeometry {
   const tip: V = [0, 0, 2.3];
   const notch: V = [0, 0, -0.5];
   const [up, down, left, right]: V[] = [[0, 0.75, -1.7], [0, -0.75, -1.7], [1.25, 0, -1.7], [-1.25, 0, -1.7]];
-  const lit: Omit<Face, 'edges'> = { fill: CITY.missile, kind: 'lines' };
+  const lit: Omit<Face, 'edges'> = { fill: '#ffffff', kind: 'lit' };
   for (const [p, q] of [[left, up], [up, right], [right, down], [down, left]] as const) {
     b.face([tip, p!, q!], lit);
     b.face([notch, q!, p!], { fill: '#ffffff', kind: 'glow' });

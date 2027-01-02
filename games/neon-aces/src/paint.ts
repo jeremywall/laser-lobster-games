@@ -41,7 +41,7 @@ export function createJetPaint(): THREE.ShaderMaterial {
       void main() {
         vec3 at = position;
         vAlong = clamp((-2.94 - at.z) / 2.06, 0.0, 1.0);
-        if (kind > 2.5) at.z = -2.94 + (at.z + 2.94) * push;
+        if (kind > 3.5) at.z = -2.94 + (at.z + 2.94) * push;
         vec4 seen = viewMatrix * instanceMatrix * vec4(at, 1.0);
         vEdge = edge;
         vFill = fill;
@@ -62,17 +62,18 @@ export function createJetPaint(): THREE.ShaderMaterial {
       varying float vGlow;
       varying float vAlong;
       void main() {
-        vec2 line = lines(0.045, 0.16);
+        vec2 line = lines(0.05, 0.14);
         vec3 n = normalize(vNormal);
         // Lit from above, and brighter where it turns away from you.
         float up = 0.55 + 0.45 * n.y;
         float rim = pow(1.0 - abs(dot(n, normalize(vSeen))), 3.0);
-        vec3 body = vFill * (0.35 + 0.9 * up) + vColor * (0.1 * up + 0.22 * rim + 0.4 * line.y) * vGlow;
-        vec3 hot = mix(vColor, vec3(1.0), 0.18) * vGlow;
+        vec3 body = vFill * (0.35 + 0.9 * up) + vColor * (0.015 + 0.03 * up + 0.16 * rim + 0.22 * line.y * line.y) * vGlow;
+        vec3 hot = mix(vColor, vec3(1.0), 0.1) * vGlow;
         vec3 c = mix(body, hot, line.x);
-        if (vKind > 1.5) c = mix(vColor, vec3(1.0), 0.45) * vGlow;
+        if (vKind > 1.5) c = mix(vColor * (0.28 + 0.3 * up), mix(vColor, vec3(1.0), 0.45), line.x) * vGlow;
+        if (vKind > 2.5) c = mix(vColor, vec3(1.0), 0.15) * vGlow;
         // Flames are white inside, and your color at the end.
-        if (vKind > 2.5) c = mix(vec3(1.0), vColor, smoothstep(0.0, 0.5, vAlong)) * vGlow;
+        if (vKind > 3.5) c = mix(vec3(1.0), vColor, smoothstep(0.0, 0.5, vAlong)) * vGlow;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -128,9 +129,10 @@ export function createShieldPaint(): THREE.ShaderMaterial {
       void main() {
         vec2 line = lines(0.03, 0.25);
         float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vSeen)));
-        float much = 0.5 * line.x + 0.12 * line.y + 0.3 * rim * rim;
-        gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.3) * much, much * 0.5);
+        float much = 0.7 * line.x + 0.2 * line.y + 0.4 * rim * rim;
+        gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.3), 1.0);
         #include <colorspace_fragment>
+        gl_FragColor = vec4(gl_FragColor.rgb * much, much * 0.5);
       }`,
   });
 }
@@ -182,9 +184,9 @@ export function createCityPaint(): THREE.ShaderMaterial {
       varying float vHigh;
       float dice(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
       void main() {
-        vec2 line = lines(0.28, 1.6);
+        vec2 line = lines(0.28, 1.1);
         float shade = 0.8 + 0.35 * dot(normalize(vNormal), vec3(0.5, 0.6, -0.62));
-        vec3 c = vFill * shade + vLine * line.y * 0.16;
+        vec3 c = vFill * shade + vLine * line.y * 0.14;
         if (vWall.z > -0.5) {
           vec2 at = vWall.xy;
           vec3 cell = vec3(floor(at), floor(vWall.z + 0.5));
@@ -350,10 +352,12 @@ export function createRibbonPaint(): THREE.ShaderMaterial {
         float soft = 1.0 - smoothstep(0.3, 1.0, off);
         float core = 1.0 - smoothstep(0.12, 0.45, off);
         // With a rim it covers what's behind it, and has dark sides to show up on the sun.
-        vec3 light = vTint.rgb * mix(soft, smoothstep(0.95, 0.5, off), vRim) + vec3(0.55) * core * vRim;
+        vec3 light = vTint.rgb * mix(soft, smoothstep(0.95, 0.5, off), vRim) + vec3(0.22) * core * vRim;
         float cover = mix(0.55 * soft, smoothstep(1.0, 0.85, off), vRim);
-        gl_FragColor = vec4(light * vTint.a, cover * vTint.a);
+        gl_FragColor = vec4(light, 1.0);
         #include <colorspace_fragment>
+        // Faded as it's seen, not as light adds up, or faint ones would be far too bright.
+        gl_FragColor = vec4(gl_FragColor.rgb * vTint.a, cover * vTint.a);
       }`,
   });
 }
@@ -408,19 +412,21 @@ export function createSparkPaint(): THREE.ShaderMaterial {
         if (off > 1.0) discard;
         vec3 light;
         float cover;
+        float much = vTint.a;
         if (vKind < 0.5) {
-          light = vTint.rgb * (1.0 - smoothstep(0.58, 0.72, off)) + vec3(0.75) * (1.0 - smoothstep(0.1, 0.4, off));
+          light = vTint.rgb * (1.0 - smoothstep(0.58, 0.72, off)) + vec3(0.45) * (1.0 - smoothstep(0.0, 0.4, off));
           cover = 1.0 - smoothstep(0.88, 1.0, off);
         } else if (vKind < 1.5) {
-          light = vTint.rgb * (1.0 - smoothstep(0.3, 1.0, off)) + vec3(0.4) * (1.0 - smoothstep(0.0, 0.45, off));
+          light = vTint.rgb * (1.0 - smoothstep(0.3, 1.0, off)) + vec3(0.25) * (1.0 - smoothstep(0.0, 0.45, off));
           cover = 0.7 * (1.0 - smoothstep(0.3, 0.9, off));
         } else {
-          float soft = 1.0 - off;
-          light = vTint.rgb * soft * soft;
+          light = vTint.rgb;
           cover = 0.0;
+          much *= (1.0 - off) * (1.0 - off);
         }
-        gl_FragColor = vec4(min(light, vec3(1.0)) * vTint.a, cover * vTint.a);
+        gl_FragColor = vec4(min(light, vec3(1.0)), 1.0);
         #include <colorspace_fragment>
+        gl_FragColor = vec4(gl_FragColor.rgb * much, cover * much);
       }`,
   });
 }

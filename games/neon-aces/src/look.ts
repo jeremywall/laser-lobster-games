@@ -23,7 +23,7 @@ const BOLT = 5.5;
 /** How long a jet's pieces tumble for, which is as long as somebody's out. */
 const PIECE_SECONDS = 3;
 
-const TIP_TRAIL: RibbonLook = { wide: 0.16, lasts: 0.9, alpha: 0.75, rim: false, clear: 5 };
+const TIP_TRAIL: RibbonLook = { wide: 0.13, lasts: 0.9, alpha: 1, rim: false, clear: 2 };
 const MISSILE_TRAIL: RibbonLook = { wide: 0.5, lasts: 1.1, alpha: 0.95, rim: true, clear: 4 };
 
 interface Spark { at: THREE.Vector3; v: THREE.Vector3; age: number; lasts: number; color: THREE.Color; wide: number; fall: number }
@@ -122,7 +122,7 @@ export const look: Look = {
     const scatter = (at: readonly [number, number, number], color: THREE.Color, many: number, fast: number, lasts: number, fall = 8) => {
       for (let i = 0; i < many; i++) {
         way.set(some(1), some(1), some(1)).normalize().multiplyScalar(fast * (0.5 + Math.random() * 0.7));
-        spark({ at: new THREE.Vector3(...at), v: way.clone(), lasts: lasts * (0.6 + Math.random() * 0.6), color, wide: 0.13, fall });
+        spark({ at: new THREE.Vector3(...at), v: way.clone(), lasts: lasts * (0.6 + Math.random() * 0.6), color, wide: 0.1, fall });
       }
     };
     /** Sparks that fly out in a ring that faces you. */
@@ -160,9 +160,13 @@ export const look: Look = {
           trails.forEach((r, i) => {
             const { x, y, z } = spot.set(...TIPS[i]!).applyMatrix4(d.at);
             r.to(x, y, z);
-            r.alpha = Math.min(1.2, 0.35 + push * 0.5) * glow;
+            r.alpha = Math.min(1, 0.55 + push * 0.3) * glow;
           });
-          if (!modest) lights.put('halo', [d.plane.x, d.plane.y, d.plane.z], [d.plane.x, d.plane.y, d.plane.z], d.color, 6.5, 0.16 * glow);
+          if (!modest) {
+            // Brighter far off, where it helps to find them.
+            const far = Math.min(1, eye.distanceTo(spot.set(d.plane.x, d.plane.y, d.plane.z)) / 150);
+            lights.put('halo', [spot.x, spot.y, spot.z], [spot.x, spot.y, spot.z], d.color, 4.6 + far * 2, (0.16 + 0.34 * far) * glow);
+          }
           // It shrinks away at the end, and turns slowly.
           if (d.plane.safe > 0) shields.add(turned.makeRotationY(time * 0.4).scale(size.setScalar(Math.min(1, d.plane.safe * 4))).premultiply(d.at), d.color);
         }
@@ -197,7 +201,7 @@ export const look: Look = {
           m.compose(spot, facing, size.setScalar(big));
           missileMesh.add(m, s.color, s.lost ? 0.4 : 1);
           missileEdges.add(m, s.color);
-          if (!modest) lights.put('halo', s.spot, s.spot, s.color, 5 * big, s.lost ? 0 : 0.22);
+          if (!modest) lights.put('halo', s.spot, s.spot, s.color, 4 * big, s.lost ? 0 : 0.35);
           const tail = tails.get(s.key) ?? new Ribbon(s.color, MISSILE_TRAIL);
           tails.set(s.key, tail);
           tail.alpha = s.lost ? 0.35 : 1;

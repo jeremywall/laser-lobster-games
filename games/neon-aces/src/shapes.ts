@@ -8,10 +8,12 @@ export const KIND = {
   fixed: 0,
   /** Its lines are the player's color. */
   lines: 1,
-  /** All of it glows in the player's color. */
-  glow: 2,
+  /** The same, with the player's color between them too. */
+  lit: 2,
+  /** All of it glows. */
+  glow: 3,
   /** The same, and it gets longer as the engines work harder. */
-  flame: 3,
+  flame: 4,
 } as const;
 export type Kind = keyof typeof KIND;
 
