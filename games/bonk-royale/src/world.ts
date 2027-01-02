@@ -116,7 +116,7 @@ export const MOODS: Record<MapKind, Mood> = {
   // Everything big is so dark that people need a lot of light to stand out as well as they do by day.
   neon: {
     sky: NEON.overhead, horizon: NEON.low, ground: NEON.ground, sun: 0xffb8a8, fogNear: 90, fogFar: 280, fog: NEON.haze,
-    light: { sun: 3, sky: 3.4, above: 0xd4c4ff, below: 0xa878c8 }, bloom: NEON_BLOOM,
+    light: { sun: 2.3, sky: 2.5, above: 0xd4c4ff, below: 0xa878c8 }, bloom: NEON_BLOOM,
   },
 };
 

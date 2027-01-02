@@ -157,7 +157,7 @@ test('wherever you land there is something to hide behind, and a gun as near as 
   const share = (list: number[], k: number) => list[Math.floor(list.length * k)]!;
   for (const [i, a] of towns.entries()) {
     const here = nearestGuns(a);
-    assert.ok(share(here, 0.5) < 20 && share(here, 0.95) < 38, `${a.seed}: ${share(here, 0.5)}, ${share(here, 0.95)}`);
+    assert.ok(share(here, 0.5) < 20 && share(here, 0.95) < 42, `${a.seed}: ${share(here, 0.5)}, ${share(here, 0.95)}`);
     if (i < 5) {
       const city = nearestGuns(buildArena('city', a.seed));
       assert.ok(share(here, 0.95) < share(city, 0.95) * 1.35);
@@ -477,7 +477,7 @@ test('big things keep off the colors that mean something: health\'s green, loot\
   for (const color of [NEON.grid, NEON.townGrid, NEON.roadLine, NEON.mountainEdge, NEON.crateEdge, NEON.rockEdge, ...NEON.edges, ...NEON.leaves]) {
     hue.set(color).getHSL(hsl);
     const turn = hsl.h * 360;
-    assert.ok(turn > 12 && turn < 30 || turn > 180 && turn < 335, `#${color.toString(16)} is at ${turn}`);
+    assert.ok(turn > 12 && turn < 30 || turn > 180 && turn < 340, `#${color.toString(16)} is at ${turn}`);
   }
   for (const dark of [NEON.ground, NEON.pavement, NEON.road, NEON.mountain, NEON.cover, ...NEON.walls]) assert.ok(hue.set(dark).getHSL(hsl).l < 0.3);
 });

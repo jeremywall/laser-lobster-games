@@ -33,8 +33,8 @@ const WIDE = { building: 0.075, cover: 0.06, mountain: 0.14, far: 0.4 };
 /** The grid's squares are this big. */
 export const GRID = 6;
 /** High: lines, signs and the sun are this many times as bright, so they bloom, and how much of the picture does (see finish.ts). */
-const BRIGHT = 1.9;
-export const NEON_BLOOM = { threshold: 0.9, strength: 0.3 };
+const BRIGHT = 2.6;
+export const NEON_BLOOM = { threshold: 1.3, strength: 0.35 };
 /** Signs breathe this slowly, in seconds, and by this much. Never make it under 2 s: nothing may flash. */
 export const SIGN_PULSE = 5;
 export const SIGN_SWING = 0.12;
@@ -95,7 +95,7 @@ function glowing(material: THREE.Material, glow: NeonGlow, kind: 'ground' | 'sol
         // Smoothing a face's edges looks a little way past them, where this would be below 0.
         float nearest = max( 0.0, min( min( vEdge.x, vEdge.y ), min( vEdge.z, vEdge.w ) ) );
         // High: a soft glow beside each line.
-        edge += ( uGlow - 1.0 ) * 0.16 * exp( -nearest * 3.0 ) * step( 0.001, vLine.a );
+        edge += ( uGlow - 1.0 ) * 0.1 * exp( -nearest * 3.0 ) * step( 0.001, vLine.a );
         vec3 neon = vLine.rgb * edge * uGlow;
         ${ground ? `
         // The grid, and the lines down a road: vMore is how far across the road this is, half its width (0 off it, below 0 where two cross), and how far along.
@@ -107,7 +107,7 @@ function glowing(material: THREE.Material, glow: NeonGlow, kind: 'ground' | 'sol
           vec2 grid = ( 1.0 - smoothstep( w - px * 0.5, w + px, cell ) ) * pow( min( vec2( 1.0 ), vec2( 0.055 ) / w ), vec2( 0.7 ) );
           // So squashed together that there's more than one to a few pixels: an even shade instead.
           grid = mix( grid, vec2( 0.03 ), smoothstep( vec2( 1.2 ), vec2( 2.6 ), px ) );
-          float shine = max( grid.x, grid.y ) + ( uGlow - 1.0 ) * 0.1 * exp( -min( cell.x, cell.y ) * 3.5 );
+          float shine = max( grid.x, grid.y ) + ( uGlow - 1.0 ) * 0.06 * exp( -min( cell.x, cell.y ) * 3.5 );
           vec2 past = max( uTown.xy - vAt, vAt - uTown.zw );
           float town = 1.0 - smoothstep( 0.0, 24.0, length( max( past, vec2( 0.0 ) ) ) );
           lines = mix( uGrid, uTownGrid, town ) * shine;
@@ -123,9 +123,10 @@ function glowing(material: THREE.Material, glow: NeonGlow, kind: 'ground' | 'sol
           // Gone well before the haze takes the rest.
           lines *= 1.0 - smoothstep( fogFar * 0.5, fogFar * 0.88, vFogDepth );
         #endif
-        neon += lines * uGlow;` : kind === 'far' ? '' : `
+        // Not as much brighter as the rest at High, or it would look like the bounce pads.
+        neon += lines * ( 1.0 + ( uGlow - 1.0 ) * 0.3 );` : kind === 'far' ? '' : `
         // Windows, and whole faces that glow by themselves.
-        neon += texture2D( uWindows, vMore.xy ).rgb * ( 1.0 + ( uGlow - 1.0 ) * 0.3 ) + diffuseColor.rgb * vMore.z;`}
+        neon += texture2D( uWindows, vMore.xy ).rgb * ( 1.0 + ( uGlow - 1.0 ) * 0.2 ) + diffuseColor.rgb * vMore.z;`}
         outgoingLight += neon;
       }
       #include <opaque_fragment>`)}`;
@@ -506,10 +507,10 @@ export function neonSky(arena: Arena, glow: NeonGlow): THREE.Group {
         float thick = clamp(0.64 - t * 1.05, 0.0, 1.0);
         float blur = fwidth(n) + 0.02;
         float stripe = smoothstep(thick + blur, thick - blur, abs(fract(n) - 0.5) * 2.0) * step(0.02, thick);
-        vec3 sun = mix(sunBottom, sunTop, smoothstep(0.15, 0.85, t)) * (1.0 + (uGlow - 1.0) * 0.55);
+        vec3 sun = mix(sunBottom, sunTop, smoothstep(0.15, 0.85, t)) * (1.0 + (uGlow - 1.0) * 0.35);
         sun = mix(sun, mix(sunStripe, c, 0.35), stripe);
         // High: a wide haze of light round it.
-        if (towards > 0.0) c += low * (uGlow - 1.0) * 0.28 * exp(-max(0.0, far - 0.215) * 7.0);
+        if (towards > 0.0) c += low * (uGlow - 1.0) * 0.16 * exp(-max(0.0, far - 0.215) * 7.0);
         c = mix(c, sun, disc * smoothstep(-0.004, 0.004, d.y));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -611,7 +612,7 @@ export function neonSigns(arena: Arena, glow: NeonGlow): { mesh: THREE.Mesh; upd
     mesh: new THREE.Mesh(geometry, material),
     update(time) {
       const breath = 1 - SIGN_SWING / 2 + (SIGN_SWING / 2) * Math.sin((time / SIGN_PULSE) * Math.PI * 2);
-      material.color.setScalar(breath * (1 + (glow.value - 1) * 0.7));
+      material.color.setScalar(breath * (1 + (glow.value - 1) * 0.45));
     },
   };
 }
