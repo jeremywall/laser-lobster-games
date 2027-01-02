@@ -3566,7 +3566,16 @@ The triangles are the same too. The pictures are kept for the next round, so onl
 - **The wet road** (Medium and High) mirrors the strip: for each pixel it works out where its reflection meets the line of shop fronts on that side, and looks that spot up in a picture of all of them, painted once with the same windows, edges and signs. People, cars and the side streets' buildings aren't in it, and what isn't a shop is the sky. Low's road only shines with the sky.
 - **Measured** on seed 5 in a headless browser on a server (20 views at eye height, the same spots for each level; the map alone, with no people or pickups, shadows counted). Loading is the map's own two steps, which says nothing of a real Chromebook:
 
-MEASURED
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| City, the busiest view | 291,000 triangles, 182 draws | 595,000, 310 | 832,000, 361 |
+| Neon, the busiest view | 247,000 triangles, 159 draws | 392,000, 248 | 553,000, 292 |
+| City, the middle one | 167,000, 98 | 461,000, 251 | 681,000, 279 |
+| Neon, the middle one | 170,000, 125 | 294,000, 194 | 392,000, 258 |
+| City, laying it out and making what's drawn | 0.1 + 1.0 s | 0.1 + 1.3 s | 0.1 + 2.4 s |
+| Neon, the same | 1.1 + 0.6 s | 1.1 + 0.6 s | 1.1 + 1.3 s |
+
+  Laying Neon out takes as long as the Forest (0.8 s each in Node, the first time), which is mostly finding room for the canyon.
 
 **Rough ground** (`bumps.ts` works it out, `hillside.ts` draws it, issue #540). At Medium and High the big hills' ground is really moved by a picture of
 how high it is (displacement mapping), so it has an outline and things stand in front of others, which shading alone can't do.
