@@ -102,7 +102,7 @@ export interface Shroom {
 }
 
 /** Ground steeper than this (rise over run) isn't a good place for a mushroom. */
-const RING_STEEP = 0.4;
+export const RING_STEEP = 0.4;
 
 interface Circle { x: number; z: number; r: number; nx: number; nz: number; nr: number }
 

@@ -59,13 +59,13 @@ const FLAT: Record<'city' | 'suburbs', Made> = {
 /**
  * And what this game makes of it now. The City and the Suburbs have had gentle rises since 1.13.0. The Island and the Forest are Z's own, since 1.7.0 gave them their big hills,
  * 1.12.1 the foundations under their huts and cabins, 1.12.2 crates, rocks and logs that lean with the slope, and 1.12.3 clearings
- * that are cut to match the ground under them. 1.13.0 left out 128 triangles at their edges with nothing to them.
+ * that are cut to match the ground under them. 1.19.0 dug the Forest's valleys. 1.13.0 left out 128 triangles at their edges with nothing to them.
  */
 const BEFORE: Record<MapKind, Made> = {
   city: { solid: 'b74a70a420e3990b', triangles: 376350, draws: 257 },
   island: { solid: '6eeb7d08d282dfa3', triangles: 432676, draws: 127 },
   suburbs: { solid: '8f9c155f9cf30006', triangles: 671272, draws: 269 },
-  forest: { solid: '450485687bc8c2fb', triangles: 775270, draws: 181 },
+  forest: { solid: 'aaf2f3ebc537f583', triangles: 775270, draws: 181 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 

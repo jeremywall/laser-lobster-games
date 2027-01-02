@@ -61,7 +61,7 @@ function hit(match: Match, id: number) {
   const { x, z } = middleOf(a, id);
   const box = kind === 'box' ? built(a).boxes[index]! : null;
   if (kind === 'tree') return blast(match, x + 0.8, groundAt(a, x, z) + 1.5, z, [-1, 0, 0]);
-  blast(match, x, box ? Math.max(box.h, box.lean?.top ?? 0, box.roof?.top ?? 0) + 0.3 : groundAt(a, x, z) + 1.4, z);
+  blast(match, x, box ? Math.max(box.h, box.lean?.top ?? box.h, box.roof?.top ?? box.h) + 0.3 : groundAt(a, x, z) + 1.4, z);
 }
 
 test('small things and small trees take one rocket, big trees two, and the rest never breaks', () => {

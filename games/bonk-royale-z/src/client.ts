@@ -3493,7 +3493,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.aliens.find((o) => o[0] === b[0]) ?? b;
         const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
         aliens.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+          x: mix(a[1], b[1], t), y: Math.max(lowAt(mix(a[1], b[1], t), mix(a[3], b[3], t)), mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
           caught: b[6] === 3,
         });
       }
@@ -3501,10 +3501,12 @@ export const game: ClientGame<State, Action> = {
       // And the sasquatch.
       const sb = moment.b.squatch;
       const sa = moment.a.squatch ?? sb;
-      squatchSpot = sb && sa ? {
-        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
-        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
-      } : null;
+      squatchSpot = null;
+      if (sb && sa) {
+        const t = Math.min(1, moment.t);
+        const [x, z] = [mix(sa[0], sb[0], t), mix(sa[2], sb[2], t)];
+        squatchSpot = { x, y: Math.max(lowAt(x, z), mix(sa[1], sb[1], t)), z, yaw: mixAngle(sa[3], sb[3], t), pitch: 0 };
+      }
       if (squatchSpot && sb) {
         squatchActor ??= createSquatchActor(scene);
         squatchActor.show(squatchSpot, sb[4] === 0, dt, time, bigDetail);
@@ -3531,7 +3533,7 @@ export const game: ClientGame<State, Action> = {
       for (const b of moment.b.animals) {
         const a = moment.a.animals.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
-        const [x, y, z] = [mix(a[1], b[1], t), Math.max(0, mix(a[2], b[2], t)), mix(a[3], b[3], t)];
+        const [x, y, z] = [mix(a[1], b[1], t), Math.max(lowAt(mix(a[1], b[1], t), mix(a[3], b[3], t)), mix(a[2], b[2], t)), mix(a[3], b[3], t)];
         const air = arena ? y - floorAt(arena, x, z, y + 0.01) : 0;
         animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
       }
@@ -3549,7 +3551,7 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.gnomes.find((o) => o[0] === b[0]) ?? b;
         const t = Math.min(1, moment.t);
         gnomeSpots.set(b[0], {
-          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
+          x: mix(a[1], b[1], t), y: Math.max(lowAt(mix(a[1], b[1], t), mix(a[3], b[3], t)), mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
         });
       }
       if (gnomeView) {

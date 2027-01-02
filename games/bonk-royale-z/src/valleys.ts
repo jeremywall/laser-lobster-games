@@ -21,8 +21,8 @@ interface Kind { deep: [number, number]; long: [number, number]; wide: [number, 
  * other. A third, if there's room, is as small as the others get.
  */
 export const VALLEYS: Record<'main' | 'other' | 'third', Kind> = {
-  main: { deep: [11.6, 13.2], long: [128, 172], wide: [6.5, 9], steep: [0.54, 0.63] },
-  other: { deep: [7.6, 9.3], long: [98, 134], wide: [9, 12], steep: [0.4, 0.56] },
+  main: { deep: [11.6, 13.2], long: [128, 172], wide: [5.5, 8.5], steep: [0.54, 0.645] },
+  other: { deep: [7.6, 9.3], long: [98, 134], wide: [7.5, 11], steep: [0.45, 0.61] },
   third: { deep: [7.6, 8.4], long: [94, 104], wide: [7.5, 9], steep: [0.52, 0.58] },
 };
 /** How often there's a third, if there's room, which there isn't very often. */
@@ -43,8 +43,8 @@ const SHELF_WIDE: [number, number] = [3, 4.2];
 const SHELF_LONG: [number, number] = [22, 38];
 const SHELF_CHANCE = 0.75;
 /** Bites out of the rim, which make it uneven: how far down their floor is, and how many a valley tries for. */
-const BITE_DOWN: [number, number] = [1.6, 3.4];
-const BITES: [number, number] = [3, 6];
+const BITE_DOWN: [number, number] = [1.8, 4.2];
+const BITES: [number, number] = [5, 8];
 /** How rounded the foot of its sides is, and how softly pieces run into each other, and the rim into the ground. */
 const FOOT = 4;
 const BLEND = 2;
@@ -232,7 +232,7 @@ export function planValley(random: () => number, kind: keyof typeof VALLEYS, x: 
   const bites = BITES[0] + Math.floor(random() * (BITES[1] - BITES[0] + 1));
   for (let k = 0; k < bites; k++) {
     const i = Math.round(first + (last - first) * ((k + random()) / bites));
-    cut(random() < 0.5 ? 1 : -1, i - 1, i + 1 + Math.floor(random() * 2), exact(between(BITE_DOWN)), exact(1.5 + random() * 1.5));
+    cut(random() < 0.5 ? 1 : -1, i - 1, i + 1 + Math.floor(random() * 2), exact(between(BITE_DOWN)), exact(2.5 + random() * 2.5));
   }
 
   const all = lines.flatMap((l) => l.pieces.map((p) => p.from));

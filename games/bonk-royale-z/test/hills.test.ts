@@ -40,7 +40,7 @@ test('the Island and the Forest have hills, the same every time', () => {
   for (const kind of ['island', 'forest'] as const) {
     for (const seed of SEEDS) {
       const a = buildArena(kind, seed);
-      assert.equal(a.hills.length, HILLS[kind]!.count, kind);
+      assert.equal(a.hills.filter((h) => !h.valley).length, HILLS[kind]!.count, kind);
       assert.deepEqual(buildArena(kind, seed).hills, a.hills, 'built the same from the seed');
       let top = 0;
       for (let x = -HALF; x <= HALF; x += 4) for (let z = -HALF; z <= HALF; z += 4) top = Math.max(top, groundAt(a, x, z));
@@ -165,7 +165,7 @@ test('the tsunami can\'t catch anyone high up a hill', () => {
 test('some hills are big, with one clearly the tallest, and none is too steep', () => {
   for (const a of hilly) {
     const big = bigOnes(a).map((h) => h.h);
-    assert.equal(a.hills.length, HILLS[a.kind]!.count, nameOf(a));
+    assert.equal(a.hills.filter((h) => !h.valley).length, HILLS[a.kind]!.count, nameOf(a));
     assert.equal(big.length, a.kind === 'island' ? 3 : 5, nameOf(a));
     const [first, second] = [...big].sort((x, y) => y - x);
     assert.ok(first! >= 21.5 && first! <= 25.5, `${nameOf(a)}: the tallest is ${first!.toFixed(1)}`);

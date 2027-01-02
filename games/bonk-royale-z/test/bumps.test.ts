@@ -62,7 +62,7 @@ test('the ground is never pushed further than its limit, and mostly much less', 
   }
 });
 
-test('it is nothing off the big hills, and under and round everything standing on them', () => {
+test('it is nothing off the big hills and out of the valleys, and under and round everything standing on them', () => {
   for (const a of maps) {
     const bumps = bumpsOf.get(a)!;
     const none = (what: string, x: number, z: number) => {
@@ -84,7 +84,7 @@ test('it is nothing off the big hills, and under and round everything standing o
     for (const p of a.vehicles) round('a vehicle', p.x, p.z, 1.5);
     for (const t of a.trees) round('a tree', t.x, t.z, trunkRadius(t));
     // A big hill's edge, and everywhere away from them.
-    const big = a.hills.filter((h) => h.big);
+    const big = a.hills.filter((h) => h.big || h.valley);
     for (const h of big) {
       for (let i = 0; i < 90; i++) {
         const [x, z] = [h.x + Math.sin(i * 0.07) * h.r, h.z + Math.cos(i * 0.07) * h.r];

@@ -151,11 +151,11 @@ function swayingShadow(wind: Wind, amount: number, from: number, to: number, key
  * How the hills look: the bare earth on their steep sides and how steep that starts and is all there
  * is, how much a ridge is lightened and a gully darkened for each unit it's above or below what's
  * `round` it, and how much of a hill this high still shows through the thickest fog. A valley's floor is mossy from
- * the first of these depths, and as dark as `moss` makes the ground from the second.
+ * the first of these depths, and as dark as `moss` makes the ground from the second, and its sides are bare from a bit less steep (`dugBare`).
  */
 const HILL_LOOK = {
   earth: { island: 0x9c8f66, forest: 0x6f6853 }, bare: [0.42, 0.66] as const, round: 5, fold: 0.22, shows: 0.1, high: [3, 20] as const,
-  moss: [0.56, 0.72, 0.46] as const, mossy: [3, 8] as const,
+  moss: [0.5, 0.66, 0.42] as const, mossy: [3, 8] as const, dugBare: [0.33, 0.55] as const,
 };
 /**
  * The upper part of a hill never quite disappears into the fog, so you can make out its shape from
@@ -807,7 +807,8 @@ export function createWorld(arena: Arena, rung: number): World {
       const fold = y - (height(x + d, z) + height(x - d, z) + height(x, z + d) + height(x, z - d)) / 4;
       const light = 1 + THREE.MathUtils.clamp(fold * HILL_LOOK.fold, -0.35, 0.3);
       const patchy = 0.06 * (Math.sin(x * 0.9 + z * 0.4) + Math.sin(z * 0.7 - x * 0.5));
-      const bare = THREE.MathUtils.smoothstep(steep + patchy, ...HILL_LOOK.bare) * 0.85;
+      const [from, all] = dug > 1 ? HILL_LOOK.dugBare : HILL_LOOK.bare;
+      const bare = THREE.MathUtils.smoothstep(steep + patchy, from, all) * 0.85;
       const mossy = THREE.MathUtils.smoothstep(dug, ...HILL_LOOK.mossy);
       const part = (c: number, moss: number) => (1 + (moss - 1) * mossy + (c - 1 - (moss - 1) * mossy) * bare) * light;
       const [red, green, blue] = HILL_LOOK.moss;
