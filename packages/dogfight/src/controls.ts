@@ -6,7 +6,7 @@ import { readPads, shapeStick } from './gamepad.ts';
 import { HELD } from './shared.ts';
 
 export type Using = 'keys' | 'pad' | 'touch';
-export type TouchButton = 'shoot' | 'boost' | 'brake' | 'roll' | 'loop';
+export type TouchButton = 'shoot' | 'launch' | 'boost' | 'brake' | 'roll' | 'loop';
 
 export interface Controls {
   /** What was used last. */
@@ -15,7 +15,7 @@ export interface Controls {
   readonly steer: number;
   /** -1 (dive) to 1 (climb), eased, and turned round if that's how they like it. */
   readonly climb: number;
-  /** `HELD` buttons down now, added together. A trick's stays on for a moment after it's pressed, and then not until it's pressed again. */
+  /** `HELD` buttons down now, added together. A trick's, and launch, stay on for a moment after they're pressed, and then not until they're pressed again. */
   readonly held: number;
   /** Whether the shoot button's down, or has been tapped since the last frame. */
   readonly shoot: boolean;
@@ -27,7 +27,7 @@ export interface Controls {
 /** How fast keys move the controls toward what's pressed, and back to the middle, per second. */
 const EASE_IN = 6;
 const EASE_OUT = 9;
-/** A trick's button counts for this long, so it's never missed between two messages, and a roll pressed near the end of another still happens. */
+/** A trick's button, or launch, counts for this long, so it's never missed between two messages, and a roll pressed near the end of another still happens. */
 export const TRICK_MS = 250;
 /** How far the thumb joystick goes, in pixels, and the dead middle of it as a share. */
 const STICK_SIZE = 52;
@@ -55,14 +55,16 @@ export const WAYS: Readonly<Record<string, Way>> = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
 };
 export const KEYS: Readonly<Record<string, number>> = {
-  ShiftLeft: HELD.boost, ShiftRight: HELD.boost, KeyC: HELD.brake, KeyQ: HELD.left, KeyE: HELD.right, KeyR: HELD.loop,
+  ShiftLeft: HELD.boost, ShiftRight: HELD.boost, KeyC: HELD.brake, KeyQ: HELD.left, KeyE: HELD.right, KeyR: HELD.loop, KeyF: HELD.launch, Enter: HELD.launch,
 };
 export const SHOOT_KEY = 'Space';
 /** Turns up and down round. */
 export const FLIP_KEY = 'KeyI';
 const TRICKS = [HELD.left, HELD.right, HELD.loop];
+/** Buttons that happen once for each press. */
+const ONCE = [...TRICKS, HELD.launch];
 
-/** Turns tricks' buttons into short presses, however long they're held. */
+/** Turns those buttons into short presses, however long they're held. */
 export class Presses {
   private until = new Map<number, number>();
   private down = 0;
@@ -70,8 +72,8 @@ export class Presses {
   /** `held` is what's down now. Returns what counts as held. */
   read(held: number, now: number): number {
     let out = held;
-    for (const t of TRICKS) if (held & ~this.down & t) this.tap(t, now);
-    for (const t of TRICKS) {
+    for (const t of ONCE) if (held & ~this.down & t) this.tap(t, now);
+    for (const t of ONCE) {
       out = now < (this.until.get(t) ?? 0) ? out | t : out & ~t;
     }
     this.down = held;
@@ -79,9 +81,9 @@ export class Presses {
   }
 
   /** One trick at a time: the last one asked for. */
-  tap(trick: number, now: number): void {
-    this.until.clear();
-    this.until.set(trick, now + TRICK_MS);
+  tap(button: number, now: number): void {
+    if (button !== HELD.launch) for (const t of TRICKS) this.until.delete(t);
+    this.until.set(button, now + TRICK_MS);
   }
 }
 
@@ -100,7 +102,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
   let stick = { steer: 0, up: 0 };
   let [steer, up, held] = [0, 0, 0];
   let flipped = savedFlip();
-  /** Tricks tapped and let go since the last frame. */
+  /** Tricks, and launch, tapped and let go since the last frame. */
   let tapped = 0;
   /** The shoot button: down now, or tapped since the last frame. */
   let [shoot, shot] = [false, false];
@@ -129,7 +131,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
     use('keys');
     keys.add(e.code);
     if (e.code === SHOOT_KEY) shot = true;
-    if (!e.repeat) tapped |= (KEYS[e.code] ?? 0) & (HELD.left | HELD.right | HELD.loop);
+    if (!e.repeat) tapped |= (KEYS[e.code] ?? 0) & (HELD.left | HELD.right | HELD.loop | HELD.launch);
   }
   const onKeyUp = (e: KeyboardEvent) => {
     // Space would also press whichever button was clicked last.
@@ -190,6 +192,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
       node.classList.add('is-down');
       if (name === 'shoot') shot = true;
       if (name === 'loop') tapped |= HELD.loop;
+      if (name === 'launch') tapped |= HELD.launch;
       // One button for both ways: the way you're steering.
       if (name === 'roll') tapped |= steer < 0 ? HELD.left : HELD.right;
       try { node.setPointerCapture(e.pointerId); } catch { /* It's already gone. */ }
@@ -223,7 +226,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
       let down = pad.held;
       for (const k of keys) down |= KEYS[k] ?? 0;
       for (const f of fingers.values()) down |= f === 'boost' ? HELD.boost : f === 'brake' ? HELD.brake : 0;
-      for (const t of TRICKS) if (tapped & t) presses.tap(t, now);
+      for (const t of ONCE) if (tapped & t) presses.tap(t, now);
       tapped = 0;
       held = presses.read(down, now);
       shoot = shot || pad.shoot || keys.has(SHOOT_KEY) || [...fingers.values()].includes('shoot');

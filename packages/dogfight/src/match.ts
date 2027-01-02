@@ -1,10 +1,12 @@
-import { clamp, drift, fly, HANDS_OFF, newPlane, noseOf } from './flight.ts';
+import { clamp, drift, fly, HANDS_OFF, isRoll, newPlane, noseOf } from './flight.ts';
 import type { Plane, Stick } from './flight.ts';
 import { along, angleBetween, gap, Gun, meet, muzzleOf, shotLasts, spotOf, unit } from './guns.ts';
-import { stickFrom } from './shared.ts';
-import type { News, PlaneView, SentShot, State } from './shared.ts';
+import { dodge, isLocked, launched, lockOn, lockShare, lose, seek } from './missiles.ts';
+import type { Lock, Missile } from './missiles.ts';
+import { HELD, stickFrom } from './shared.ts';
+import type { MissileView, News, PlaneView, SentShot, State } from './shared.ts';
 import {
-  BACK, BUMP, CREDIT_SECONDS, DONE_SECONDS, HEAL, HEALTH, HEAT, HIT_SIZE, OUT_SECONDS, PLAY_SECONDS, READY_SECONDS, SAFE_SECONDS, SHOT, SPARE, TICK_MS, TRUST,
+  BACK, BUMP, CREDIT_SECONDS, DONE_SECONDS, HEAL, HEALTH, HEAT, HIT_SIZE, MISSILE, MISSILES, OUT_SECONDS, PLAY_SECONDS, READY_SECONDS, SAFE_SECONDS, SHAKE, SHOT, SPARE, TICK_MS, TRUST,
 } from './tuning.ts';
 import type { Spot, World } from './world.ts';
 
@@ -28,6 +30,14 @@ interface Flier {
   gun: Gun;
   /** Shots it could send at once now. */
   spare: number;
+  missiles: number;
+  /** Seconds toward getting the next one back. */
+  reload: number;
+  lock: Lock | null;
+  /** They've pressed launch, and it hasn't gone yet. */
+  asked: boolean;
+  /** It's turning hard. */
+  hard: boolean;
   /** Where it's been since it last came back, oldest first. */
   trail: { at: number; spot: Spot }[];
 }
@@ -92,6 +102,7 @@ export class Match {
   winners: string[] = [];
   private fliers: Flier[];
   private shots: Shot[] = [];
+  private missiles: Missile[] = [];
   /** What's happened since the last tick began. */
   private news: News[] = [];
   private newsCount = 0;
@@ -101,7 +112,7 @@ export class Match {
     this.world = world;
     this.fliers = ids.map((id, i) => ({
       id, plane: startSpot(world, i, ids.length), steer: 0, climb: 0, held: 0, tapped: 0, seen: 0,
-      health: HEALTH, quiet: 0, hurtBy: null, score: 0, out: 0, safe: 0, gun: new Gun(), spare: SPARE.shots, trail: [],
+      health: HEALTH, quiet: 0, hurtBy: null, score: 0, out: 0, safe: 0, gun: new Gun(), spare: SPARE.shots, missiles: MISSILES.most, reload: 0, lock: null, asked: false, hard: false, trail: [],
     }));
   }
 
@@ -118,6 +129,8 @@ export class Match {
     if (!f) return;
     f.steer = clamp(steer, -1, 1);
     f.climb = clamp(climb, -1, 1);
+    // Once for each press.
+    if (held & ~f.held & HELD.launch) f.asked = true;
     f.held = held;
     f.tapped |= held;
     f.seen = Math.max(f.seen, n);
@@ -159,17 +172,20 @@ export class Match {
     f.health = 0;
     f.out = OUT_SECONDS;
     f.trail = [];
+    f.lock = null;
     this.tell({ what: 'down', by: who?.id ?? null, on: id });
   }
 
   leave(id: string): void {
     this.fliers = this.fliers.filter((f) => f.id !== id);
     this.shots = this.shots.filter((s) => s.by !== id);
+    this.missiles = this.missiles.filter((s) => s.by !== id);
   }
 
   tick(): void {
     if (this.finished) return;
     const dt = TICK_MS / 1000;
+    const before = new Map(this.fliers.map((f) => [f.id, spotOf(f.plane)]));
     for (const f of this.fliers) this.move(f, dt);
     for (const f of this.fliers) {
       if (f.out > 0) continue;
@@ -177,6 +193,8 @@ export class Match {
       if (f.trail.length > TRAIL) f.trail.shift();
     }
     this.shots = this.shots.filter((s) => this.carry(s, dt));
+    this.missiles = this.missiles.filter((s) => this.chase(s, before.get(s.on), dt));
+    if (this.phase === 'play') for (const f of this.fliers) this.arm(f, dt);
     this.clock -= dt;
     if (this.clock > 1e-6) return;
     if (this.phase === 'done') {
@@ -187,6 +205,8 @@ export class Match {
     this.phase = this.phase === 'ready' ? 'play' : 'done';
     this.clock = SECONDS[this.phase];
     if (this.phase === 'play') return;
+    for (const s of this.missiles) lose(s);
+    for (const f of this.fliers) f.lock = null;
     const most = Math.max(...this.fliers.map((f) => f.score));
     this.winners = this.fliers.filter((f) => f.score === most).map((f) => f.id);
   }
@@ -208,15 +228,51 @@ export class Match {
     // Before the start and after the end, planes fly themselves.
     const stick: Readonly<Stick> = this.phase === 'play' ? stickFrom(f.steer, f.climb, f.held | f.tapped) : HANDS_OFF;
     f.tapped = 0;
-    const { bumps } = f.plane;
+    const { bumps, trick } = f.plane;
     fly(f.plane, stick, dt, this.world);
+    const hard = Math.abs(f.plane.turn) >= SHAKE.hard;
+    const dodging = { rolled: isRoll(f.plane.trick) && !isRoll(trick), hard, begun: hard && !f.hard };
+    f.hard = hard;
+    for (const s of this.missiles) if (s.on === f.id) dodge(s, f.plane, dodging, dt);
     if (f.plane.bumps > bumps) this.hurt(f.id, Math.min(f.health - 1, BUMP.most, Math.max(0, f.plane.hit - BUMP.free) * BUMP.each), null);
   }
 
   private comeBack(f: Flier): void {
     const { bumps } = f.plane;
     f.plane = { ...backSpot(this.world, this.fliers.filter((o) => o !== f && o.out === 0).map((o) => o.plane)), bumps };
-    Object.assign(f, { out: 0, safe: SAFE_SECONDS, health: HEALTH, quiet: 0, hurtBy: null, gun: new Gun() });
+    Object.assign(f, { out: 0, safe: SAFE_SECONDS, health: HEALTH, quiet: 0, hurtBy: null, gun: new Gun(), missiles: MISSILES.most, reload: 0, lock: null, asked: false, hard: false });
+  }
+
+  /** Gets a missile back, locks on, and launches if they've asked to. */
+  private arm(f: Flier, dt: number): void {
+    if (f.out > 0) return;
+    f.reload = f.missiles < MISSILES.most ? f.reload + dt : 0;
+    if (f.reload >= MISSILES.back - 1e-6) {
+      f.missiles++;
+      f.reload = 0;
+    }
+    // Nobody's warned about somebody who couldn't launch anyway.
+    f.lock = f.missiles === 0 ? null : lockOn(f.lock, f.plane, this.fliers.filter((o) => o !== f && o.out === 0 && o.safe === 0), dt, this.world);
+    if (f.asked && f.lock && isLocked(f.lock)) {
+      this.missiles.push(launched(f.plane, this.tell({ what: 'launch', by: f.id, on: f.lock.on }), f.id, f.lock.on));
+      f.missiles--;
+      f.safe = 0;
+      f.asked = false;
+      // The next needs a lock of its own.
+      f.lock = null;
+    }
+    if (!(f.held & HELD.launch)) f.asked = false;
+  }
+
+  /** Flies a missile on, and returns whether it's still going. */
+  private chase(m: Missile, was: Spot | undefined, dt: number): boolean {
+    const f = this.find(m.on);
+    const it = f && was && f.out === 0 ? { was, now: spotOf(f.plane), nose: noseOf(f.plane), speed: f.plane.speed } : null;
+    const how = seek(m, it, dt, this.world);
+    if (how === 'flying') return true;
+    this.tell({ what: 'pop', by: m.by, on: m.on, missile: m.n, spot: roundSpot(m.spot, 100), hit: how === 'hit' });
+    if (how === 'hit') this.hurt(m.on, MISSILE.damage, m.by);
+    return false;
   }
 
   /** Flies a shot on, and returns whether it's still going. */
@@ -250,14 +306,19 @@ export class Match {
   }
 
   view(): State {
-    return { phase: this.phase, at: this.madeAt, clock: round(this.clock, 100), planes: this.fliers.map(viewOf), news: this.news, winners: this.winners };
+    return { phase: this.phase, at: this.madeAt, clock: round(this.clock, 100), planes: this.fliers.map(viewOf), missiles: this.missiles.map(missileView), news: this.news, winners: this.winners };
   }
 }
 
-function viewOf({ id, plane: p, seen, health, score, out, safe }: Flier): PlaneView {
+const missileView = ({ n, by, on, lost, spot, way, speed, age }: Missile): MissileView => ({
+  n, by, on, lost, spot: roundSpot(spot, 100), way: roundSpot(way, 1000), speed: round(speed, 10), age: round(age, 100),
+});
+
+function viewOf({ id, plane: p, seen, health, score, out, safe, missiles, reload, lock }: Flier): PlaneView {
   return {
     id, seen, x: round(p.x, 100), y: round(p.y, 100), z: round(p.z, 100), yaw: round(p.yaw, 1000), pitch: round(p.pitch, 1000), bank: round(p.bank, 1000),
     turn: round(p.turn, 1000), speed: round(p.speed, 100), boost: round(p.boost, 10), boosting: p.boosting, trick: p.trick, age: round(p.age, 1000),
     rest: round(p.rest, 1000), touch: round(p.touch, 1000), bumps: p.bumps, hit: p.hit, health: Math.ceil(health), score, out: round(out, 100), safe: round(safe, 100),
+    missiles, reload: round(reload / MISSILES.back, 100), lock: lock && { on: lock.on, full: lockShare(lock) },
   };
 }

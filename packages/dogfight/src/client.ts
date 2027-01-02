@@ -4,21 +4,23 @@ import { Chase } from './camera.ts';
 import { createControls } from './controls.ts';
 import type { TouchButton } from './controls.ts';
 import { blip, edgeSpot, outOfView } from './finder.ts';
-import { angleTo, HANDS_OFF, loopAngle, noseOf, rollAngle } from './flight.ts';
+import { angleTo, HANDS_OFF, isRoll, loopAngle, noseOf, rollAngle } from './flight.ts';
 import { along, aimFrom, Gun, muzzleOf, shotLasts, spotOf } from './guns.ts';
 import type { Aim } from './guns.ts';
-import type { DrawnPlane, DrawnShot, Look } from './look.ts';
+import type { DrawnMissile, DrawnPlane, DrawnShot, Look } from './look.ts';
+import { arrives } from './missiles.ts';
 import { between, Playback } from './playback.ts';
 import { Self } from './self.ts';
-import { stickFrom } from './shared.ts';
-import type { Action, News, PlaneView, SentShot, State } from './shared.ts';
+import { HELD, stickFrom } from './shared.ts';
+import type { Action, MissileView, News, PlaneView, SentShot, State } from './shared.ts';
 import { Tracers, tracerSpot } from './tracers.ts';
-import { AIM_HELP, BOOST, BOOST_MAX, HEALTH, HEAT, HIT_SIZE, PLAY_SECONDS, SPARE } from './tuning.ts';
-import { bannerText, clockText, helpText, places, resultText } from './words.ts';
+import { Tracks } from './tracks.ts';
+import { AIM_HELP, BOOST, BOOST_MAX, HEALTH, HEAT, HIT_SIZE, MISSILES, PLAY_SECONDS, SPARE } from './tuning.ts';
+import { bannerText, clockText, dangerText, helpText, places, resultText, sideText } from './words.ts';
 import type { Spot, World } from './world.ts';
 import './style.css';
 
-export type { DrawnPlane, DrawnShot, Drawing, FlightEvent, Frame, Look } from './look.ts';
+export type { DrawnMissile, DrawnPlane, DrawnShot, Drawing, FlightEvent, Frame, Look } from './look.ts';
 export type { Action, PlaneView, State } from './shared.ts';
 
 /** The server ignores players who send too much, so space messages out. */
@@ -39,6 +41,9 @@ const HIT_MS = 500;
 /** "You got Ann!" shows for this long, and who took down whom beside it, for the last few. */
 const GOT_MS = 1800;
 const FEED = { ms: 5000, most: 3 } as const;
+/** "You got away!", and why a missile didn't leave, show for this long. */
+const AWAY_MS = 1500;
+const REFUSED_MS = 1400;
 /** What happened longer ago than this isn't worth showing, such as when the page was in the background. */
 const STALE_MS = 1000;
 /** Pages narrower or shorter than this are phones. */
@@ -101,13 +106,22 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       const marks = el('df-marks', hud);
       const mark = el('df-mark', hud);
       const sight = el('df-sight', hud);
+      // Round who you're locking on to, and where missiles after you are.
+      const lockBox = el('df-lock', hud);
+      el('df-lock-box', lockBox);
+      const lockText = el('df-lock-text', lockBox);
+      const dangers = el('df-dangers', hud);
+      const warn = el('df-warn df-box', hud);
+      const warnBig = el('df-warn-big', warn);
+      warnBig.setAttribute('role', 'status');
+      const warnSmall = el('df-warn-small', warn);
       const feed = el('df-feed', hud);
       const banner = el('df-banner', hud);
       const big = el('df-big', banner);
       big.setAttribute('role', 'status');
       const sub = el('df-sub', banner);
       const results = el('df-results df-box', banner, 'ol');
-      results.hidden = mark.hidden = sight.hidden = true;
+      results.hidden = mark.hidden = sight.hidden = lockBox.hidden = warn.hidden = true;
       const help = el('df-help df-box', hud);
       const meters = el('df-meters df-box', hud);
       const meter = (name: string, text: string) => {
@@ -122,6 +136,14 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       const healthMeter = meter('health', 'Health');
       const heatMeter = meter('heat', 'Guns');
       const boostMeter = meter('boost', 'Boost');
+      /** One for each missile you can carry. The next one back fills up. */
+      const pips = (parent: HTMLElement) => {
+        const node = el('df-pips', parent, 'span');
+        node.setAttribute('role', 'img');
+        return { node, each: Array.from({ length: MISSILES.most }, () => el('df-pip', node, 'span')) };
+      };
+      const missileRow = el('df-meter is-missiles', meters);
+      el('df-label', missileRow, 'span').textContent = look.words.missiles;
       const knob = el('df-knob', hud);
       const button = (name: TouchButton, text: string) => {
         const b = el(`df-btn is-${name}`, hud, 'button') as HTMLButtonElement;
@@ -130,7 +152,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
         b.textContent = text;
         return b;
       };
-      const buttons: Record<TouchButton, HTMLElement> = { shoot: button('shoot', 'Shoot'), boost: button('boost', 'Boost'), brake: button('brake', 'Brake'), roll: button('roll', 'Roll'), loop: button('loop', 'Loop') };
+      const buttons: Record<TouchButton, HTMLElement> = { shoot: button('shoot', 'Shoot'), launch: button('launch', look.words.missile), boost: button('boost', 'Boost'), brake: button('brake', 'Brake'), roll: button('roll', 'Roll'), loop: button('loop', 'Loop') };
+      const allPips = [pips(missileRow), pips(buttons.launch)];
 
       const byId = new Map(players.map((p) => [p.id, p]));
       const talkIn = (parent: HTMLElement) => {
@@ -210,6 +233,12 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
 
       const gun = new Gun();
       const tracers = new Tracers();
+      const tracks = new Tracks(world);
+      /** Missiles that were still after you in the last state. */
+      let chasing = new Set<number>();
+      let awayAt = -Infinity;
+      let refused = { missiles: 0, until: 0 };
+      let launching = false;
       /** Shots the server hasn't been told about yet. */
       let unsent: SentShot[] = [];
       /** What's happened that isn't drawn yet, as everyone else is drawn a little in the past. */
@@ -236,10 +265,13 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
         if (news.n <= lastNews) return;
         lastNews = news.n;
         waiting.push({ at, news });
-        if (news.what === 'shot') return;
+        if (news.what === 'launch' && news.by === me) refused.until = 0;
+        // It gave up, or flew into something.
+        if (news.what === 'pop' && !news.hit && news.on === me && chasing.has(news.missile)) awayAt = now;
+        if (news.what === 'shot' || news.what === 'launch' || (news.what === 'pop' && !news.hit)) return;
         if (news.on === me) hurtAt = now;
         if (news.by === me) hitAt = now;
-        if (news.what === 'hit') return;
+        if (news.what !== 'down') return;
         if (news.on === me) downBy = news.by && nameOf(news.by);
         else if (news.by === me) got = { name: nameOf(news.on), until: now + GOT_MS };
         const node = el(`df-line df-box${news.on === me || news.by === me ? ' is-me' : ''}`, feed);
@@ -258,13 +290,18 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       function showNews(when: number) {
         waiting = waiting.filter(({ at, news }) => {
           const on = news.what === 'shot' ? null : news.on;
-          if (at > when && on !== me) return true;
+          if (at > when && on !== me && !(news.what === 'launch' && news.by === me)) return true;
           if (when - at > STALE_MS) return false;
           if (news.what === 'shot') {
             const d = planes.get(news.by);
             if (news.by === me || !d) return false;
             tracers.hear(news, at, shotLasts(world, news.from, news.way));
             drawing.show({ what: 'shot', plane: d });
+          } else if (news.what === 'launch') {
+            const d = planes.get(news.by);
+            if (d) drawing.show({ what: 'launch', plane: d });
+          } else if (news.what === 'pop') {
+            drawing.show({ what: 'pop', spot: news.spot, hit: news.hit, color: planes.get(news.by)?.color ?? white });
           } else if (news.what === 'hit' && news.by !== me) {
             tracers.drop(news.shot);
             const d = planes.get(news.on);
@@ -308,7 +345,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       const ink = radar.getContext('2d')!;
       const sharp = Math.min(2, window.devicePixelRatio || 1);
       radar.width = radar.height = RADAR_PX * sharp;
-      function drawRadar(mine: PlaneView) {
+      function drawRadar(mine: PlaneView, coming: readonly MissileView[]) {
         const r = RADAR_PX / 2;
         ink.setTransform(sharp, 0, 0, sharp, r * sharp, r * sharp);
         ink.clearRect(-r, -r, r * 2, r * 2);
@@ -355,7 +392,53 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           ink.lineTo(x + 4, tip + b.level * 3.5);
           ink.stroke();
         }
+        // Missiles after you are diamonds.
+        for (const { spot: [x, y, z] } of coming) {
+          const b = blip(mine, mine.yaw, { x, y, z });
+          ink.save();
+          ink.translate(b.x * (r - 12), -b.y * (r - 12));
+          ink.rotate(Math.PI / 4);
+          ink.fillStyle = look.colors.heat;
+          ink.fillRect(-4.5, -4.5, 9, 9);
+          ink.strokeRect(-4.5, -4.5, 9, 9);
+          ink.restore();
+        }
         arrowhead(0, 0, 9, 0, '#ffffff');
+      }
+
+      /** An arrow round the middle of the screen for each missile after you, or a diamond on it if it's in view. They grow as it gets close. */
+      function drawDangers(coming: readonly { m: MissileView; near: number }[]) {
+        while (dangers.childElementCount < coming.length) el('df-danger', dangers);
+        const tall = Math.tan((camera.fov * Math.PI) / 360);
+        [...dangers.children].forEach((child, i) => {
+          const node = child as HTMLElement;
+          const c = coming[i];
+          node.hidden = !c;
+          if (!c) return;
+          spot.set(...c.m.spot).applyMatrix4(camera.matrixWorldInverse);
+          const angle = outOfView(spot.x, spot.y, spot.z, tall * camera.aspect, tall);
+          const size = 1.5 - 0.8 * Math.min(1, c.near / 3);
+          node.classList.toggle('is-seen', angle === null);
+          if (angle === null) {
+            const x = (spot.x / (-spot.z * tall * camera.aspect) + 1) * 0.5 * page.w;
+            const y = (1 - spot.y / (-spot.z * tall)) * 0.5 * page.h;
+            node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(2)})`;
+            return;
+          }
+          const [wide, high] = [Math.min(page.w * 0.36, page.h * 0.34), page.h * 0.27];
+          node.style.transform = `translate(${(page.w / 2 + Math.sin(angle) * wide).toFixed(1)}px, ${(page.h / 2 - Math.cos(angle) * high).toFixed(1)}px) rotate(${angle.toFixed(3)}rad) scale(${size.toFixed(2)})`;
+        });
+      }
+
+      function drawPips(missiles: number, reload: number) {
+        const text = `${missiles} of ${MISSILES.most} ${look.words.missiles.toLowerCase()}`;
+        for (const { node, each } of allPips) {
+          if (node.getAttribute('aria-label') !== text) node.setAttribute('aria-label', text);
+          each.forEach((pip, i) => {
+            pip.style.setProperty('--full', `${i < missiles ? 100 : i === missiles ? Math.round(reload * 100) : 0}%`);
+            pip.classList.toggle('is-full', i < missiles);
+          });
+        }
       }
 
       /** Names over the planes in view, and arrows for the rest. */
@@ -368,6 +451,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
             tag.hidden = arrow.hidden = true;
             continue;
           }
+          tag.classList.toggle('is-locking', p.lock?.on === me);
+          arrow.classList.toggle('is-locking', p.lock?.on === me);
           hp.hidden = p.health >= HEALTH;
           hp.style.setProperty('--full', `${p.health}%`);
           const far = spot.set(p.x, p.y, p.z).distanceTo(camera.position);
@@ -487,6 +572,15 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
         for (const id of tracers.step(dt, others.map((d) => ({ id: d.id, was: d.was, now: spotOf(d.plane) })))) {
           if (you) showHit(planes.get(id)!, spotOf(you.plane));
         }
+        // --- Missiles ---
+        const asking = (controls.held & HELD.launch) !== 0;
+        if (asking && !launching && flying && mine && mine.out === 0 && mine.lock?.full !== 1) refused = { missiles: mine.missiles, until: now + REFUSED_MS };
+        launching = asking;
+        const body = self && !self.out ? self.body : null;
+        const flown = tracks.all(me, body, playback.clock(now) + lag, shown.when);
+        const missiles = flown.map((m): DrawnMissile => ({ key: m.n, color: planes.get(m.by)?.color ?? white, spot: m.spot, way: m.way, age: m.age, lost: m.lost }));
+        const coming = body && you ? flown.filter((m) => m.on === me && !m.lost).map((m) => ({ m, near: arrives(m, body) })).sort((a, b) => a.near - b.near) : [];
+
         // Before the start too, to find out how far off the server is.
         sendFlight(controls.steer, controls.climb, controls.held, now);
         const shots = tracers.all(shown.when).map((t): DrawnShot => ({ key: t.key, color: planes.get(t.by)?.color ?? white, spot: tracerSpot(t), way: t.way, age: t.age }));
@@ -504,17 +598,39 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
         }
         camera.updateMatrixWorld();
 
-        drawing.draw({ planes: [...planes.values()], shots, camera, dt, time: (now - began) / 1000 });
+        drawing.draw({ planes: [...planes.values()], shots, missiles, camera, dt, time: (now - began) / 1000 });
         renderer.render(scene, camera);
 
         // --- The screen ---
         drawMarks();
-        if (you) drawRadar(you.plane);
+        if (you) drawRadar(you.plane, coming.map((c) => c.m));
+        drawDangers(coming);
         pin(sight, aim && you ? along(muzzleOf(you.plane), noseOf(you.plane), SIGHT_FAR) : null);
         sight.classList.toggle('is-hitting', now - hitAt < HIT_MS);
         pin(mark, aim?.mark?.spot ?? null);
         mark.classList.toggle('is-on', aim?.mark?.on ?? false);
         hurt.classList.toggle('is-on', now - hurtAt < HIT_MS);
+        const lock = flying && mine?.out === 0 ? mine.lock : null;
+        const held = lock && planes.get(lock.on);
+        pin(lockBox, held && !held.out ? spotOf(held.plane) : null);
+        lockBox.classList.toggle('is-on', lock?.full === 1);
+        lockBox.style.setProperty('--open', (1 - (lock?.full ?? 0)).toFixed(2));
+        setText(lockText, lock?.full === 1 ? 'Locked!' : 'Locking on');
+        const lockers = body && flying ? state.planes.filter((p) => p.lock?.on === me).sort((a, b) => b.lock!.full - a.lock!.full) : [];
+        const text = dangerText({
+          coming: coming[0] && you ? { side: sideText(you.plane, you.plane.yaw, coming[0].m.spot), near: coming[0].near } : null,
+          rolling: isRoll(body?.trick ?? 0),
+          away: body !== null && now - awayAt < AWAY_MS,
+          locking: lockers[0] ? { name: nameOf(lockers[0].id), locked: lockers[0].lock!.full === 1 } : null,
+          refused: body && now < refused.until ? refused : null,
+        }, controls.using, look.words);
+        warn.hidden = text.kind === '';
+        if (warn.dataset.kind !== text.kind) warn.dataset.kind = text.kind;
+        setText(warnBig, text.big);
+        setText(warnSmall, text.small);
+        drawPips(mine?.missiles ?? 0, mine?.reload ?? 0);
+        buttons.launch.classList.toggle('is-ready', lock?.full === 1);
+        buttons.launch.classList.toggle('is-empty', mine?.missiles === 0);
         const b = self?.body;
         const boost = (b?.boost ?? 0) / BOOST_MAX;
         const heat = Math.min(1, gun.heat / HEAT.most);
@@ -557,7 +673,10 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           latest = state;
           playback.push(state, now);
           for (const news of state.news) hear(news, state.at, now);
+          tracks.hear(state);
           const mine = state.planes.find((p) => p.id === me);
+          if (mine?.out === 0 && state.missiles.some((m) => m.lost && chasing.has(m.n))) awayAt = now;
+          chasing = new Set(state.missiles.filter((m) => m.on === me && !m.lost).map((m) => m.n));
           if (mine) {
             timeAnswer(mine.seen, now);
             if (self) {
@@ -590,7 +709,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           banner.hidden = big.textContent === '' && sub.textContent === '';
           if (over) showResults(state);
           wrap.classList.toggle('is-over', state.phase === 'done');
-          const hint = helpText(state, controls.using);
+          const hint = helpText(state, controls.using, look.words.missile);
           setText(help, hint);
           help.hidden = hint === '';
           for (const row of rows.values()) row.hidden = true;

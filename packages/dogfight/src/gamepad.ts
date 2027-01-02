@@ -1,7 +1,7 @@
 /**
  * Game controllers. Everything here works on plain numbers, so the tests can run it without a
  * browser. Buttons are numbered by the browser's "standard" layout, which Xbox and PlayStation
- * pads share. R1 is kept for the missiles.
+ * pads share.
  */
 import { HELD } from './shared.ts';
 
@@ -10,7 +10,7 @@ export const DEADZONE = 0.15;
 /** How far L2 goes before it brakes, and R2 before it shoots. */
 const TRIGGER = 0.3;
 
-const BUTTON = { a: 0, b: 1, x: 2, y: 3, lt: 6, rt: 7, view: 8 } as const;
+const BUTTON = { a: 0, b: 1, x: 2, y: 3, r1: 5, lt: 6, rt: 7, view: 8 } as const;
 
 /** The parts of the browser's Gamepad we read. */
 export interface PadLike {
@@ -57,6 +57,6 @@ export function readPads(pads: readonly (PadLike | null)[]): PadState {
     shoot ||= pulled(pad.buttons[BUTTON.rt]);
   }
   const held = (down.has(BUTTON.a) ? HELD.boost : 0) + (brake ? HELD.brake : 0) + (down.has(BUTTON.x) ? HELD.left : 0)
-    + (down.has(BUTTON.b) ? HELD.right : 0) + (down.has(BUTTON.y) ? HELD.loop : 0);
+    + (down.has(BUTTON.b) ? HELD.right : 0) + (down.has(BUTTON.y) ? HELD.loop : 0) + (down.has(BUTTON.r1) ? HELD.launch : 0);
   return { steer: stick.x, up: -stick.y || 0, held, shoot, flip: down.has(BUTTON.view), active: down.size > 0 || held !== 0 || shoot || stick.x !== 0 || stick.y !== 0 };
 }

@@ -47,6 +47,27 @@ export const AIM_HELP = { touch: 0.08, other: 0.05 } as const;
 /** The mark shows where to aim at the plane nearest to straight ahead, within this angle. */
 export const MARK_ANGLE = 0.6;
 
+// Missiles
+/** How many a plane carries, and the seconds to get one back, one at a time. */
+export const MISSILES = { most: 2, back: 12 } as const;
+/**
+ * Keep somebody within `angle` of straight ahead, `range` and sight for `takes` seconds to lock on. It
+ * lasts `keeps` seconds without them. Somebody else has to be this much nearer the middle to take it over: `sticks`.
+ */
+export const LOCK = { angle: 0.35, range: 170, takes: 1, keeps: 0.4, sticks: 0.5 } as const;
+/**
+ * It leaves `faster` than its plane, or at `slowest`, and picks up to `speed`. `turn` is how fast it turns, always less
+ * than a plane, and `lead` how far ahead of somebody it aims. It hits within `size` of a plane's middle, once it's flown for `arms`, so there's always time to see it. It loses anybody more than `sees` to
+ * the side, and pops `after` that, or when it's flown for `lasts`. `solid` is how close it gets to the ground.
+ */
+export const MISSILE = { speed: 95, slowest: 55, faster: 10, pickup: 2.5, turn: 0.95, lead: 0.5, size: 4, arms: 0.35, damage: 50, sees: 1.2, lasts: 5, after: 0.8, solid: 0.5 } as const;
+/**
+ * Shaking missiles off. Starting a roll does it to any that would get to you within `roll` seconds. So does a
+ * hard turn begun within `turn` seconds of it and kept up for `turning`. Hard is turning at `hard` or more: steering all the way, and
+ * not boosting. Going round and round already doesn't count.
+ */
+export const SHAKE = { roll: 0.75, turn: 2, hard: 1.15, turning: 0.6 } as const;
+
 // Online fairness
 /**
  * Hits are judged by where the shooter saw everyone, up to this many milliseconds ago. A shot is taken

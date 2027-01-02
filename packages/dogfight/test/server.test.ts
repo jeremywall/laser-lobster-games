@@ -27,7 +27,7 @@ test('nonsense from a browser is ignored', () => {
   const before = JSON.stringify(view());
   for (const action of [
     null, undefined, 7, 'fly', [], {}, { fly: 'left' }, { fly: [1, 1] }, { fly: [NaN, 0, 0], n: 1 }, { fly: [Infinity, 0, 0], n: 1 },
-    { fly: [1, 1, '1'], n: 1 }, { fly: [1, 1, 1.5], n: 1 }, { fly: [1, 1, -1], n: 1 }, { fly: [1, 1, 32], n: 1 }, { press: 'loop' },
+    { fly: [1, 1, '1'], n: 1 }, { fly: [1, 1, 1.5], n: 1 }, { fly: [1, 1, -1], n: 1 }, { fly: [1, 1, 64], n: 1 }, { press: 'loop' },
     { shots: [[0, 0, 0, 0, 0, 1, 0]] }, { fly: [0, 0, 0], shots: 7 }, { fly: [0, 0, 0], shots: [null, [1, 2], ['0', 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, NaN, 0]] },
   ]) {
     g.onAction('a', action);

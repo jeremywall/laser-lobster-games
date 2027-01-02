@@ -65,6 +65,43 @@ export function boneShape(): THREE.BufferGeometry {
   return b.done();
 }
 
+/** A rubber duck riding a little rocket, about 4 long, with bands in the color of whoever launched it. */
+export function duckShape(): THREE.BufferGeometry {
+  const b = new Build();
+  const [yellow, orange] = ['#ffd21f', '#ff8a2a'];
+  // The rocket, with fins and a flame.
+  b.add(skin([[-1.6, 0.02, 0.02], [-1.55, 0.44, 0.44], [-1.1, 0.5, 0.5], [0.9, 0.5, 0.5], [1.6, 0.3, 0.3], [2, 0.02, 0.02]], 12), '#d9483b');
+  both((end) => b.add(new THREE.CylinderGeometry(0.54, 0.54, 0.3, 12, 1, true), WHITE, { at: [0, 0, 0.05 + 0.75 * end], turn: [Math.PI / 2, 0, 0], finish: 'paint' }));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    b.add(new THREE.BoxGeometry(0.1, 0.75, 0.8), CREAM, { at: [-Math.sin(a) * 0.75, -Math.cos(a) * 0.75, -1.2], turn: [0, 0, -a] });
+  }
+  b.add(new THREE.ConeGeometry(0.4, 1.5, 10), orange, { at: [0, 0, -2.3], turn: [-Math.PI / 2, 0, 0], finish: 'bright' });
+  b.add(new THREE.ConeGeometry(0.22, 0.9, 8), '#fff2a8', { at: [0, 0.05, -1.95], turn: [-Math.PI / 2, 0, 0], size: [1.3, 1, 1.3], finish: 'bright' });
+  // The duck.
+  b.add(ball(0.95, 14, 10), yellow, { at: [0, 0.95, -0.15], size: [0.95, 0.78, 1.2] });
+  b.add(new THREE.ConeGeometry(0.42, 0.9, 8), yellow, { at: [0, 1.4, -1.2], turn: [-0.75, 0, 0] });
+  b.add(ball(0.66, 14, 10), yellow, { at: [0, 2.05, 0.55] });
+  b.add(ball(0.34, 10, 7), orange, { at: [0, 1.93, 1.2], size: [1.15, 0.45, 1] });
+  both((side) => {
+    b.add(ball(0.5, 9, 7), '#ffbf0f', { at: [0.85 * side, 1.05, -0.2], size: [0.4, 0.7, 1.15], turn: [0.25, 0, 0] });
+    b.add(ball(0.17, 8, 6), WHITE, { at: [0.3 * side, 2.25, 1.04] });
+    b.add(ball(0.1, 8, 6), '#27306b', { at: [0.32 * side, 2.26, 1.17] });
+  });
+  return b.done();
+}
+
+/** A feather, curling a little. */
+export function featherShape(): THREE.BufferGeometry {
+  const b = new Build();
+  b.add(ball(0.5, 7, 5), WHITE, { size: [0.42, 0.1, 1.15], finish: 'paint' });
+  b.add(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 4), CREAM, { at: [0, 0.03, -0.15], turn: [Math.PI / 2, 0, 0] });
+  return b.done();
+}
+
+/** A bubble that floats off. */
+export const suds = (): THREE.BufferGeometry => ball(1, 12, 8);
+
 /** How far above the puppy the middle of its parachute is. */
 const CANOPY = 4.2;
 

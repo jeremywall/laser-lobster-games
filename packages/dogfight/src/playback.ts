@@ -44,6 +44,11 @@ export class Playback {
     return state.at + this.offset;
   }
 
+  /** The server's time now, if its states took no time to get here. */
+  clock(now: number): number {
+    return now - this.offset;
+  }
+
   /** Call once a frame. Returns the two states to draw between, how far along, and the server's time for what that shows. */
   at(now: number, dt: number): { a: State; b: State; t: number; when: number } | null {
     // It grows quickly and shrinks slowly, so the glide itself never speeds up or slows down much.

@@ -46,6 +46,47 @@
 .df-mark::before { content: ''; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border: 4px solid var(--panel); border-radius: 50%; outline: 2px solid var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 .df-mark.is-on::before { border-color: var(--banner); background: color-mix(in srgb, var(--banner) 30%, transparent); }
 
+/* Who you're locking on to: corners that close in, and then a thick diamond. */
+.df-lock { position: absolute; top: 0; left: 0; width: 0; height: 0; --size: calc(46px + 44px * var(--open, 1)); }
+.df-lock-box {
+  position: absolute; width: var(--size); height: var(--size); left: calc(var(--size) / -2); top: calc(var(--size) / -2); filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
+  background:
+    linear-gradient(var(--panel) 0 0) 0 0 / 14px 4px, linear-gradient(var(--panel) 0 0) 0 0 / 4px 14px, linear-gradient(var(--panel) 0 0) 100% 0 / 14px 4px, linear-gradient(var(--panel) 0 0) 100% 0 / 4px 14px,
+    linear-gradient(var(--panel) 0 0) 0 100% / 14px 4px, linear-gradient(var(--panel) 0 0) 0 100% / 4px 14px, linear-gradient(var(--panel) 0 0) 100% 100% / 14px 4px, linear-gradient(var(--panel) 0 0) 100% 100% / 4px 14px;
+  background-repeat: no-repeat;
+}
+.df-lock.is-on .df-lock-box { rotate: 45deg; border: 6px solid var(--banner); background: none; outline: 2px solid var(--ink); box-shadow: inset 0 0 0 2px var(--ink); filter: none; }
+.df-lock-text { position: absolute; top: calc(var(--size) / 2 + 12px); translate: -50%; padding: 0 8px; border-radius: 99px; background: color-mix(in srgb, var(--panel) 88%, transparent); font-size: clamp(0.72rem, 2vmin, 0.92rem); white-space: nowrap; }
+.df-lock.is-on .df-lock-text { background: var(--banner); color: var(--ink); }
+
+/* Missiles after you: a double arrow toward each one, or a diamond round it if you can see it. */
+.df-danger { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+.df-danger::before, .df-danger::after { content: ''; position: absolute; }
+.df-danger::before { left: -24px; top: -24px; width: 48px; height: 46px; background: var(--ink); clip-path: polygon(50% 0, 100% 46%, 100% 100%, 50% 56%, 0 100%, 0 46%); }
+.df-danger::after { left: -19px; top: -18px; width: 38px; height: 34px; background: var(--heat); clip-path: polygon(50% 0, 100% 50%, 100% 72%, 50% 24%, 0 72%, 0 50%, 50% 0, 50% 36%, 100% 82%, 100% 100%, 50% 58%, 0 100%, 0 82%, 50% 36%); }
+.df-danger.is-seen::before { left: -24px; top: -24px; width: 48px; height: 48px; rotate: 45deg; clip-path: none; background: none; border: 5px solid var(--heat); outline: 2px solid var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.df-danger.is-seen::after { display: none; }
+
+/* What to watch out for, over the cross and under the big words. */
+.df-warn {
+  position: absolute; top: 31%; left: 50%; translate: -50%; display: flex; align-items: center; gap: 10px; max-width: min(560px, 92%); border: 3px solid var(--ink);
+  font-size: clamp(0.9rem, 2.8vmin, 1.25rem); text-align: center;
+}
+.df-warn::before { content: '!'; flex: none; width: 1.5em; height: 1.35em; background: var(--heat); color: var(--panel); clip-path: polygon(50% 0, 100% 100%, 0 100%); font: 400 1em/1.6 'Lilita One', sans-serif; text-align: center; }
+.df-warn-small { font-variant-numeric: tabular-nums; }
+.df-warn[data-kind='note'] .df-warn-small { font-weight: 600; }
+.df-warn-small:empty { display: none; }
+.df-warn:is([data-kind='coming'], [data-kind='roll']) { border-color: var(--heat); outline: 2px solid var(--ink); background: var(--panel); }
+.df-warn[data-kind='coming'] .df-warn-small { min-width: 3.2em; }
+.df-warn[data-kind='roll'] { background: var(--banner); color: var(--ink); }
+.df-warn[data-kind='roll'] .df-warn-big { font: 400 1.9em/1.1 'Lilita One', sans-serif; }
+.df-warn[data-kind='away']::before { content: '✓'; background: none; color: inherit; clip-path: none; }
+.df-warn[data-kind='note']::before { display: none; }
+/* Whoever's locking on to you. */
+.df-tag.is-locking { outline: 3px solid var(--heat); }
+.df-arrow.is-locking { background: var(--heat); }
+.df-tag.is-locking::after { content: ''; width: 15px; height: 15px; border: 2.5px solid var(--ink); border-radius: 50%; background: radial-gradient(circle, var(--heat) 42%, transparent 46%); }
+
 /* The edges of the screen while you're being hit. It comes and goes slowly, so it never flashes. */
 .df-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 90px 10px var(--heat); transition: opacity 1.6s; }
 .df-hurt.is-on { opacity: 0.55; transition-duration: 0.5s; }
@@ -56,7 +97,7 @@
 }
 .df-place { order: -1; flex: none; width: 1.7em; text-align: center; }
 .is-me > .df-name { text-decoration: underline; text-underline-offset: 3px; }
-.df.is-over :is(.df-meters, .df-left, .df-list, .df-marks, .df-feed, .df-hurt, .df-btn, .df-knob) { display: none !important; }
+.df.is-over :is(.df-dangers, .df-warn, .df-lock, .df-meters, .df-left, .df-list, .df-marks, .df-feed, .df-hurt, .df-btn, .df-knob) { display: none !important; }
 .df.is-over .df-banner { top: 20% !important; }
 /* Beside the meters. */
 .df-help { position: absolute; bottom: 14px; left: calc(50% + 160px); translate: -50%; width: max-content; max-width: min(560px, calc(100% - 360px)); padding-block: 8px; text-align: center; }
@@ -68,6 +109,11 @@
 .is-health .df-fill { background: var(--health); }
 .is-heat .df-fill, .is-health.is-low .df-fill { background: var(--heat); }
 .is-boost.is-low .df-fill { background: color-mix(in srgb, var(--ink) 55%, var(--panel)); }
+
+/* A missile each. The next one back fills up, and has a dashed edge until it's there. */
+.df-pips { display: flex; gap: 6px; }
+.df-pip { width: 30px; height: 18px; border: 2px dashed var(--ink); border-radius: 99px; background: linear-gradient(to right, color-mix(in srgb, var(--ink) 45%, var(--panel)) var(--full, 0%), transparent var(--full, 0%)); }
+.df-pip.is-full { border-style: solid; background: var(--banner); }
 
 /* Names over planes, and arrows at the edge for the ones out of view: an outline with the player's color inside it. */
 .df-marks { position: absolute; inset: 0; overflow: hidden; }
@@ -91,12 +137,17 @@
 .df-btn.is-shoot { right: 12px; bottom: 14px; width: 92px; height: 92px; font-size: 1.05rem; background: linear-gradient(to top, var(--heat) var(--full, 0%), color-mix(in srgb, var(--panel) 70%, transparent) var(--full, 0%)); }
 .df-btn.is-shoot.is-down { border-width: 5px; }
 .df-btn.is-shoot.is-hot { opacity: 0.65; }
+.df-btn.is-launch { right: 184px; bottom: 106px; align-content: center; gap: 5px; }
+.df-btn.is-launch .df-pips { gap: 3px; }
+.df-btn.is-launch .df-pip { width: 17px; height: 11px; }
+.df-btn.is-launch.is-ready { background: var(--banner); border-width: 5px; }
+.df-btn.is-launch.is-empty { opacity: 0.65; }
 .df-btn.is-boost { right: 110px; bottom: 16px; width: 82px; height: 82px; background: linear-gradient(to top, var(--boost) var(--full, 0%), color-mix(in srgb, var(--panel) 70%, transparent) var(--full, 0%)); }
 .df-btn.is-brake { right: 204px; bottom: 16px; }
 .df-btn.is-roll { right: 96px; bottom: 108px; }
 .df-btn.is-loop { right: 14px; bottom: 124px; }
 /* The buttons fill up instead, and thumbs need the room. Health goes under the clock. */
-.df[data-using='touch'] :is(.df-meter.is-boost, .df-meter.is-heat) { display: none; }
+.df[data-using='touch'] :is(.df-meter.is-boost, .df-meter.is-heat, .df-meter.is-missiles) { display: none; }
 .df[data-using='touch'] .df-meters { bottom: auto; top: 54px; left: 50%; translate: -50%; width: min(210px, 30%); padding: 3px 10px; }
 .df[data-using='touch'] .df-meters .df-label { width: auto; font-size: 0.8rem; }
 .df[data-using='touch'] .df-meters .df-track { height: 13px; }
@@ -108,6 +159,14 @@
   .df[data-using='touch'] :is(.df-help, .df-feed) { top: 190px; bottom: auto; left: 50%; max-width: calc(100% - 32px); }
   .df[data-using='touch'] .df-banner { top: 36%; }
 }
+/* There's no room for both, and the list of who got whom says it too. */
+@media (max-height: 480px), (max-width: 480px) {
+  .df-hud:has(.df-warn:not([hidden])) .df-banner { display: none; }
+  .df .df-warn { top: 88px; padding-block: 2px; }
+}
+@media (orientation: portrait) and (max-width: 480px) {
+  .df .df-warn { top: 212px; width: max-content; }
+}
 /* Phones, either way up. */
 @media (max-height: 480px), (max-width: 480px) {
   .df-radar { width: 92px; height: 92px; }
@@ -118,6 +177,7 @@
   .df-btn.is-brake { right: 170px; }
   .df-btn.is-roll { right: 84px; bottom: 98px; }
   .df-btn.is-loop { right: 10px; bottom: 104px; }
+  .df-btn.is-launch { right: 158px; bottom: 90px; }
 }
 /* Eight names in one column would reach the buttons. */
 @media (max-height: 480px) {
@@ -130,4 +190,5 @@
   .df-btn.is-brake { right: 88px; bottom: 98px; }
   .df-btn.is-roll { right: 10px; bottom: 92px; }
   .df-btn.is-loop { right: 10px; bottom: 166px; }
+  .df-btn.is-launch { right: 88px; bottom: 172px; }
 }

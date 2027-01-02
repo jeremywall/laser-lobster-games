@@ -23,13 +23,12 @@ test('each controller button does what the page of controls says', () => {
   assert.equal(readPads([pad(0, 0, 3)]).held, HELD.loop);
   assert.equal(readPads([pad(0, 0, 8)]).flip, true);
   assert.deepEqual([readPads([pad(0, 0, 7)]).shoot, readPads([pad(0, 0, 7)]).held, readPads([pad(0, 0, 0)]).shoot], [true, 0, false]);
-  // R1 is for missiles, later.
-  assert.deepEqual([readPads([pad(0, 0, 5)]).shoot, readPads([pad(0, 0, 5)]).held], [false, 0]);
+  assert.deepEqual([readPads([pad(0, 0, 5)]).shoot, readPads([pad(0, 0, 5)]).held], [false, HELD.launch]);
 });
 
 test('keys: WASD and arrows fly, and M and T are left for voice chat', () => {
   for (const [a, b] of [['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight'], ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']] as const) assert.equal(WAYS[a], WAYS[b]);
-  assert.deepEqual([KEYS.ShiftLeft, KEYS.KeyC, KEYS.KeyQ, KEYS.KeyE, KEYS.KeyR], [HELD.boost, HELD.brake, HELD.left, HELD.right, HELD.loop]);
+  assert.deepEqual([KEYS.ShiftLeft, KEYS.KeyC, KEYS.KeyQ, KEYS.KeyE, KEYS.KeyR, KEYS.KeyF, KEYS.Enter], [HELD.boost, HELD.brake, HELD.left, HELD.right, HELD.loop, HELD.launch, HELD.launch]);
   for (const k of ['KeyM', 'KeyT']) assert.ok(!(k in KEYS) && !(k in WAYS));
 });
 
@@ -46,6 +45,9 @@ test('a trick\'s button counts for a moment, once for each press, however long i
   assert.equal(held.read(HELD.left, 5020), HELD.left);
   // The last one pressed is the one you get.
   assert.equal(held.read(HELD.left | HELD.right, 5030), HELD.right);
+  // Launching is a press of its own, and goes along with a trick.
+  assert.equal(held.read(HELD.right | HELD.launch, 5040), HELD.right | HELD.launch);
+  assert.equal(held.read(HELD.right | HELD.launch, 5040 + TRICK_MS), 0);
 });
 
 test('the buttons in a message turn back into what\'s asked for', () => {
