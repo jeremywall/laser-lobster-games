@@ -105,7 +105,7 @@ Most takedowns wins, and everyone tied for first shares it, even at 0. Leaving t
 ## Online play
 
 - **The server decides everything.** It moves everyone every 50 ms with `Pace`, and sends every state,
-  stamped with when it was due. A state is about 260 bytes a plane,
+  stamped with when it was due. A state is about 230 bytes a plane,
   and `news` says what happened in that tick: shots, hits and takedowns, each in one state only.
 - **You send** steering, climbing and the buttons held, at most every 50 ms, with a number that the server sends
   back so the browser knows how old its answers are (`src/shared.ts`).

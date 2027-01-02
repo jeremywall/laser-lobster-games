@@ -90,7 +90,7 @@ None yet. The lobby leaves bots out, and there's no mute button as there's nothi
 
 ## How fast it runs
 
-Measured with 8 planes fighting at 1280 x 720: 8 to 14 draws, DRAWN triangles, and WORK ms a frame of the game's own work (moving
+Measured with 8 planes fighting at 1280 x 720: 8 to 14 draws, 74,000 to 97,000 triangles, and mostly 1 to 2.5 ms a frame of the game's own work (moving
 everything and handing it to the graphics chip). That was on a computer with no graphics chip, so it says nothing about frames a second.
 Every island is one draw, and so are all the planes, all the outlines, all the propellers, all the clouds, all the puffs, all the bones, all the parachutes, all the bubbles and all the confetti. Chromebooks, and computers with 2
 cores or fewer, draw fewer pixels with no edge smoothing. They and phones get half as many puffs.

@@ -29,6 +29,8 @@ export class Tracers {
   private mine: Tracer[] = [];
   /** By the number the server gave them. `born` is its time. */
   private theirs = new Map<number, Tracer & { born: number }>();
+  /** Ones that hit before they were ever drawn: what happens to you shows straight away. */
+  private early = new Set<number>();
   private keys = 0;
 
   /** You shot. */
@@ -38,12 +40,13 @@ export class Tracers {
 
   /** Somebody else did, in the state made at `at`. */
   hear(news: Extract<News, { what: 'shot' }>, at: number, lasts: number): void {
+    if (this.early.delete(news.n)) return;
     this.theirs.set(news.n, { key: ++this.keys, by: news.by, from: news.from, way: news.way, age: 0, lasts, born: at - TICK_MS });
   }
 
   /** One of theirs hit somebody. */
   drop(n: number): void {
-    this.theirs.delete(n);
+    if (!this.theirs.delete(n)) this.early.add(n);
   }
 
   /** Flies yours on by `dt`. Returns who they reached. */

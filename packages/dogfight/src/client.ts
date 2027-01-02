@@ -106,7 +106,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       const big = el('df-big', banner);
       big.setAttribute('role', 'status');
       const sub = el('df-sub', banner);
-      const results = el('df-results df-box', hud, 'ol');
+      const results = el('df-results df-box', banner, 'ol');
       results.hidden = mark.hidden = sight.hidden = true;
       const help = el('df-help df-box', hud);
       const meters = el('df-meters df-box', hud);
@@ -165,6 +165,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(FOV.wide, 1, 0.5, 2400);
       const drawing = look.create(scene, slow || small);
+      // Everything, even what isn't there yet, so nothing stutters the first time it shows.
+      renderer.compile(scene, camera);
       const planes = new Map<string, Drawn>();
 
       function drawnFor(view: PlaneView): Drawn {

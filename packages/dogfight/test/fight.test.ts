@@ -331,6 +331,22 @@ test('what you see hit is what hits, on fast and slow connections', () => {
   }
 });
 
+test('everyone else\'s shots are drawn in the past with them, and go once they\'ve hit', () => {
+  const t = new Tracers();
+  const shot = (n: number) => ({ n, what: 'shot', by: 'b', from: [0, 50, 0], way: [0, 0, 1] }) as const;
+  t.hear(shot(1), 1000, 0.9);
+  assert.equal(t.all(900).length, 0, 'not yet');
+  assert.ok(Math.abs(t.all(1050)[0]!.age - 0.1) < 1e-9);
+  t.drop(1);
+  assert.equal(t.all(1100).length, 0);
+  // You're told at once that one hit you, which can be before it's drawn.
+  t.drop(2);
+  t.hear(shot(2), 1100, 0.9);
+  t.hear(shot(3), 1100, 0.9);
+  assert.equal(t.all(1100).length, 1);
+  assert.equal(t.all(2100).length, 0);
+});
+
 /** Seconds of shooting at somebody weaving in front of you to take them down, by how well you aim (`off` in radians, and how late). */
 function timeToWin(off: number, late: number, seed: number, help: number = AIM_HELP.other): number {
   const roll = dice(seed);
