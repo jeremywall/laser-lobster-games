@@ -6,10 +6,10 @@
  * Everything in the town is laid out `u` along the road and `v` across it from its middle. Half the maps have the road along
  * x, and half along z.
  */
-import type { Arena, Box, Hill, Look, Strip, Tree } from './arena.ts';
+import type { Arena, Hill, Look, Strip, Tree } from './arena.ts';
 import { exact } from './hills.ts';
 import { foldDug, LOW, LOW_STEEP, mountain, TALL, TALL_STEEP, TALLEST } from './mountains.ts';
-import { digValley, planValley, shapeAt } from './valleys.ts';
+import { digFlat, planValley, shapeAt } from './valleys.ts';
 
 /** Where the town is: which way its road goes, where the side streets cross it, and how far out from the middle it reaches along it. */
 export interface NeonStrip { alongX: boolean; crossings: readonly number[]; reach: number }
@@ -124,11 +124,13 @@ export function neonLand(random: () => number, half: number, strip: NeonStrip): 
       const plan = planValley(random, 'canyon', exact(x), exact(z), random() * Math.PI * 2, fits);
       // A rough look at all of it first, as digging one takes a while and most don't fit.
       if (!plan || range(Math.ceil(plan.x0), plan.x1, 9).some((px) => range(Math.ceil(plan.z0), plan.z1, 9).some((pz) => !free(px, pz) && shapeAt(plan, px, pz) < -0.5))) continue;
-      const dug = digValley(plan, () => 0);
-      const folded = foldDug(dug.valley, random, TALL_STEEP);
+      const dug = digFlat(plan);
+      const folded = foldDug(dug, random, TALL_STEEP);
       let deepest = 0;
       for (const y of folded.heights) deepest = Math.min(deepest, y);
-      if (place(dug.x, dug.z, { r: folded.half, h: deepest, valley: { ...folded, path: plan.path } })) canyon = hills.pop()!;
+      const { half: r, heights } = folded;
+      if (!place(dug.x, dug.z, { r, h: deepest, valley: { half: r, heights, path: plan.path } })) continue;
+      canyon = { ...hills.pop()!, valley: { half: r, heights, folds: folded.folds(), path: plan.path } };
     }
     if (!canyon) continue;
     for (let i = 0; i < LOW_COUNT; i++) {
@@ -148,6 +150,8 @@ interface Builder {
   down: () => number;
   box(x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number): boolean;
   tree(x: number, z: number, size: number, kind: Tree['kind'], spacing: number): boolean;
+  /** Whether there's a box less than `gap` from (x, z). */
+  boxNear(x: number, z: number, gap: number): boolean;
   /** How high the ground is. */
   ground(x: number, z: number): number;
   /** Somewhere on a valley's floor. */
@@ -155,7 +159,7 @@ interface Builder {
 }
 
 /** Builds the strip, and puts cover all over the rest. */
-export function buildNeon(a: Arena, half: number, { random, down, box, tree, ground, floorSpot }: Builder): void {
+export function buildNeon(a: Arena, half: number, { random, down, box, tree, boxNear, ground, floorSpot }: Builder): void {
   const strip = a.strip!;
   const { alongX, crossings, reach } = strip;
   const between = (min: number, max: number, roll = random) => min + roll() * (max - min);
@@ -252,7 +256,7 @@ export function buildNeon(a: Arena, half: number, { random, down, box, tree, gro
   scatter(60, 1200, crate);
   scatter(190, 5000, (x, z) => tree(x, z, between(0.9, 1.35), 'palm', 5));
   // Then wherever there's still a long way to run with nothing to hide behind. A low crate of its own is enough.
-  const lonely = (x: number, z: number) => !a.boxes.some((b: Box) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) < LONELY);
+  const lonely = (x: number, z: number) => !boxNear(x, z, LONELY);
   for (const x of range(-half + 8, half - 2, 9)) for (const z of range(-half + 8, half - 2, 9)) {
     if (!lonely(x, z) || !open(x, z)) continue;
     const kinds = [cube, wall, pyramid, rock, crate];

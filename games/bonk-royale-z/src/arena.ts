@@ -11,12 +11,13 @@ import { bigHeight, bigHill, exact } from './hills.ts';
 import type { BigShape } from './hills.ts';
 import { STANDS } from './ground.ts';
 import type { GroundItem } from './ground.ts';
-import { footOn, leanBox, leanHit, leanOut, leanTop, NOWHERE, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
+import { footOn, leanBox, leanHit, leanOut, leanTop, MESH, NOWHERE, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
 import type { Footing, Lean, Rest, Run, Up } from './lean.ts';
 import { buildNeon, LOW_COUNT, neonLand, neonStrip, TALL_COUNT } from './neon.ts';
 import type { NeonStrip } from './neon.ts';
 import type { PickupKind } from './shared.ts';
-import { digValley, planValley, shapeAt, THIRD_CHANCE } from './valleys.ts';
+import { anyNear, Nearby } from './nearby.ts';
+import { digValley, planValley, shapeAt, shapeOver, THIRD_CHANCE } from './valleys.ts';
 import type { ValleyPlan, ValleyShape } from './valleys.ts';
 import type { VehicleKind } from './vehicles.ts';
 
@@ -303,21 +304,55 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 /** How high the ground is at (x, z): 0, except on a hill, and less than that in a valley. */
 export function groundAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
-  return heightOf(a.hills, x, z);
+  return heightOf(hillsNear(a.hills, x, z), x, z);
 }
 
 function heightOf(hills: readonly Hill[], x: number, z: number): number {
   let y = 0;
-  for (const hill of hills) {
-    const dx = x - hill.x;
-    const dz = z - hill.z;
-    const near = (dx * dx + dz * dz) / (hill.r * hill.r);
-    if (near >= 1) continue;
-    const shape = hill.big ?? hill.valley;
-    y += shape ? bigHeight(shape, dx, dz) : hill.h * (1 - near) * (1 - near);
-  }
+  for (const hill of hills) y += heightOn(hill, x, z);
   return y;
 }
+
+/** How high one hill is at (x, z), or how low a valley. */
+function heightOn(hill: Hill, x: number, z: number): number {
+  const dx = x - hill.x;
+  const dz = z - hill.z;
+  const near = (dx * dx + dz * dz) / (hill.r * hill.r);
+  if (near >= 1) return 0;
+  const shape = hill.big ?? hill.valley;
+  return shape ? bigHeight(shape, dx, dz) : hill.h * (1 - near) * (1 - near);
+}
+
+/** How wide the squares hills are sorted into are. */
+const HILL_SQUARE = 10;
+/** Each map's hills, sorted into squares when it's built. */
+const sorted = new WeakMap<readonly Hill[], Nearby<Hill>>();
+/** The ones that were asked about last, as it's nearly always the same ones again. */
+let lastHills: readonly Hill[] = [];
+let lastNear: Nearby<Hill> | undefined;
+
+/** Gets a map's hills ready to look up quickly. They can't change after this. */
+function sortHills(hills: readonly Hill[]): void {
+  const near = new Nearby<Hill>(HALF, HILL_SQUARE);
+  for (const hill of hills) near.addRound(hill, hill.x, hill.z, hill.r);
+  sorted.set(hills, near);
+  [lastHills, lastNear] = [hills, near];
+}
+
+/** The hills that could reach (x, z), in the same order, so their heights add up to just the same. That's all of them off the map, or on one that's been copied. */
+function hillsNear(hills: readonly Hill[], x: number, z: number): readonly Hill[] {
+  return squaresOf(hills)?.at(x, z) ?? hills;
+}
+function squaresOf(hills: readonly Hill[]): Nearby<Hill> | undefined {
+  if (lastHills !== hills) {
+    lastHills = hills;
+    lastNear = sorted.get(hills);
+  }
+  return lastNear;
+}
+
+/** Whether no hill could reach anywhere within `far` of (x, z), so it's all at 0. It's quick to tell, and can say no when it is. */
+const isLevel = (hills: readonly Hill[], x: number, z: number, far: number): boolean => squaresOf(hills)?.none(x - far, x + far, z - far, z + far) ?? false;
 
 /** How much a valley's been dug out at (x, z): how far below the land round it the ground is, or 0 if it isn't in one. */
 export function dugAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
@@ -344,7 +379,7 @@ export const steepAt = (a: Pick<Arena, 'hills'>, x: number, z: number): number =
 
 /** How something this wide and deep lies on the ground at (x, z) (see lean.ts). On flat ground it just stands there. */
 export const restAt = (a: Pick<Arena, 'hills'>, x: number, z: number, wide: number, deep: number, footing?: Footing): Rest => (
-  a.hills.length === 0 ? { y: 0, up: UPRIGHT } : restOn((px, pz) => groundAt(a, px, pz), x, z, wide, deep, footing)
+  a.hills.length === 0 || isLevel(a.hills, x, z, wide + deep + MESH * 2) ? { y: 0, up: UPRIGHT } : restOn((px, pz) => groundAt(a, px, pz), x, z, wide, deep, footing)
 );
 /** How something that isn't solid stands at (x, z) (see ground.ts), turned by `yaw`. `wide` is for what comes in several sizes: for a tree, its trunk's radius. */
 export function standAt(a: Pick<Arena, 'hills'>, item: GroundItem, x: number, z: number, yaw = 0, wide = 0): Rest {
@@ -447,7 +482,8 @@ function buildHills(kind: MapKind, seed: number): Hill[] {
     if (hills.length > best.length) [best, valleys] = [hills, plans.map(({ plan }) => plan)];
   }
   const land = [...best];
-  for (const plan of valleys) best.push(digValley(plan, (x, z) => heightOf(land, x, z)));
+  sortHills(land);
+  for (const plan of valleys) best.push(digValley(plan, (x, z) => heightOf(hillsNear(land, x, z), x, z)));
   return best;
 }
 
@@ -463,8 +499,8 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
   const edge = HALF - HILL_EDGE;
   /** Whether its middle can go here, with `by` of it either side. Most don't fit, and this finds nearly all of those quickly. */
   const fits = (x: number, z: number, by: number) => Math.abs(x) < edge - by && Math.abs(z) < edge - by && x * x + z * z > (VALLEY_CLEARING + by) * (VALLEY_CLEARING + by)
-    && bigs.every((o) => heightOf([o], x, z) < 0.5 && (by < 12 || [[by, 0], [-by, 0], [0, by], [0, -by]].every(([dx, dz]) => heightOf([o], x + dx!, z + dz!) < 4)))
-    && plans.every(({ plan }) => shapeAt(plan, x, z) > 8 + by * 0.5);
+    && bigs.every((o) => heightOn(o, x, z) < 0.5 && (by < 12 || (heightOn(o, x + by, z) < 4 && heightOn(o, x - by, z) < 4 && heightOn(o, x, z + by) < 4 && heightOn(o, x, z - by) < 4)))
+    && plans.every(({ plan }) => shapeOver(plan, x, z, 8 + by * 0.5));
   const dig = (kind: 'main' | 'other' | 'third', tries: number): boolean => {
     for (let i = 0; i < tries; i++) {
       const room = edge - 30;
@@ -474,6 +510,10 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
       let clear = true;
       // A rough look first: that's enough to tell for most of the ones that don't fit.
       for (const step of [VALLEY_LOOK * 4, VALLEY_LOOK]) for (let x = Math.floor(plan.x0); clear && x <= plan.x1; x += step) for (let z = Math.floor(plan.z0); clear && z <= plan.z1; z += step) {
+        // Whether it can go here at all. Another valley's rim is at least a path's width from this one's.
+        const open = Math.abs(x) < edge - VALLEY_LOOK && Math.abs(z) < edge - VALLEY_LOOK && x * x + z * z > VALLEY_CLEARING * VALLEY_CLEARING && plans.every((o) => shapeOver(o.plan, x, z, 8));
+        const high = bigs.reduce((y, o) => Math.max(y, heightOn(o, x, z)), 0);
+        if (step > VALLEY_LOOK && open && high <= 0.5) continue;
         const shape = shapeAt(plan, x, z);
         // No big hill's higher than this, so it's well clear, and it's a while before it isn't.
         if (shape > 30) {
@@ -481,14 +521,8 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
           continue;
         }
         // A big hill's side has to be well under it, or it'd cut into it.
-        for (const o of bigs) if (clear && (x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < o.r * o.r) {
-          const y = heightOf([o], x, z);
-          if (y > 0.5 && shape < y + 4) clear = false;
-        }
-        if (shape > 4 || !clear) continue;
-        // Another valley's rim is at least a path's width from this one's.
-        clear = Math.abs(x) < edge - VALLEY_LOOK && Math.abs(z) < edge - VALLEY_LOOK && x * x + z * z > VALLEY_CLEARING * VALLEY_CLEARING && plans.every((o) => shapeAt(o.plan, x, z) >= 8);
-        if (step === VALLEY_LOOK) rim.push([x, z]);
+        clear = (high <= 0.5 || shape >= high + 4) && (shape > 4 || open);
+        if (step === VALLEY_LOOK && shape <= 4) rim.push([x, z]);
       }
       if (!clear) continue;
       plans.push({ plan, rim });
@@ -576,47 +610,106 @@ export function isInside(a: Arena, x: number, z: number, margin = 0): boolean {
   return Math.abs(x) <= HALF - 1 - margin && Math.abs(z) <= HALF - 1 - margin;
 }
 
-/** True if nothing solid is within `gap` of this rectangle, and it's on the map. */
-function isClear(a: Arena, x0: number, x1: number, z0: number, z1: number, gap: number): boolean {
-  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) if (!isInside(a, x, z, 1)) return false;
-  for (const b of a.boxes) {
-    if (x0 < b.x1 + gap && x1 > b.x0 - gap && z0 < b.z1 + gap && z1 > b.z0 - gap) return false;
-  }
-  for (const t of a.trees) {
-    const nx = clamp(t.x, x0, x1);
-    const nz = clamp(t.z, z0, z1);
-    if (Math.hypot(t.x - nx, t.z - nz) < trunkRadius(t) + gap) return false;
-  }
-  return true;
+/** Whether all of this rectangle is on the map, and not right at its edge. */
+const allInside = (a: Arena, x0: number, x1: number, z0: number, z1: number): boolean => (
+  isInside(a, x0, z0, 1) && isInside(a, x1, z0, 1) && isInside(a, x0, z1, 1) && isInside(a, x1, z1, 1)
+);
+/** Whether a box is within `gap` of this rectangle. */
+const boxIn = (b: Box, x0: number, x1: number, z0: number, z1: number, gap: number): boolean => x0 < b.x1 + gap && x1 > b.x0 - gap && z0 < b.z1 + gap && z1 > b.z0 - gap;
+/** And a tree's trunk. */
+function treeIn(t: Tree, x0: number, x1: number, z0: number, z1: number, gap: number): boolean {
+  const [dx, dz, reach] = [t.x - clamp(t.x, x0, x1), t.z - clamp(t.z, z0, z1), trunkRadius(t) + gap];
+  // Most are too far off one way or the other, which is quicker to tell.
+  return Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach;
 }
 
 /** Whether someone of this size could stand here. */
 export function isFree(a: Arena, x: number, z: number, radius: number): boolean {
-  return isClear(a, x - radius, x + radius, z - radius, z + radius, 0);
+  const [x0, x1, z0, z1] = [x - radius, x + radius, z - radius, z + radius];
+  if (!allInside(a, x0, x1, z0, z1)) return false;
+  for (const b of a.boxes) if (boxIn(b, x0, x1, z0, z1, 0)) return false;
+  for (const t of a.trees) if (treeIn(t, x0, x1, z0, z1, 0)) return false;
+  return true;
+}
+
+/** How wide the squares solid things are sorted into are. */
+const SOLID_SQUARE = 8;
+/** A map that's being built, with everything solid on it so far sorted into squares, as it's looked through tens of thousands of times. */
+class Site {
+  readonly a: Arena;
+  private readonly boxes = new Nearby<Box>(HALF, SOLID_SQUARE);
+  private readonly trees = new Nearby<Tree>(HALF, SOLID_SQUARE);
+  constructor(a: Arena) {
+    this.a = a;
+  }
+
+  addBox(b: Box): void {
+    this.a.boxes.push(b);
+    this.boxes.add(b, b.x0, b.x1, b.z0, b.z1);
+  }
+
+  addTree(t: Tree): void {
+    this.a.trees.push(t);
+    const r = trunkRadius(t);
+    this.trees.add(t, t.x - r, t.x + r, t.z - r, t.z + r);
+  }
+
+  /** True if nothing solid is within `gap` of this rectangle, and it's on the map. */
+  isClear(x0: number, x1: number, z0: number, z1: number, gap: number): boolean {
+    return allInside(this.a, x0, x1, z0, z1)
+      && !this.boxes.some(x0 - gap, x1 + gap, z0 - gap, z1 + gap, (b) => boxIn(b, x0, x1, z0, z1, gap))
+      && !this.trees.some(x0 - gap, x1 + gap, z0 - gap, z1 + gap, (t) => treeIn(t, x0, x1, z0, z1, gap));
+  }
+
+  /** The same as `isFree` for the map as it is so far. */
+  isFree(x: number, z: number, radius: number): boolean {
+    return this.isClear(x - radius, x + radius, z - radius, z + radius, 0);
+  }
+
+  /** Whether a box is less than `gap` from (x, z). */
+  boxNear(x: number, z: number, gap: number): boolean {
+    return this.boxes.some(x - gap, x + gap, z - gap, z + gap, (b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) < gap);
+  }
+
+  /** Whether the middle of a tree is. */
+  treeNear(x: number, z: number, gap: number): boolean {
+    return this.trees.some(x - gap, x + gap, z - gap, z + gap, (t) => Math.hypot(t.x - x, t.z - z) < gap);
+  }
 }
 
 /** Builds a map. `land` is other hills than its own, for the tests. */
 export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?: Hill[]): Arena {
   const hills = land ?? buildHills(kind, seed);
+  sortHills(hills);
   const a: Arena = {
     kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, peak: 0, deepest: 0,
   };
   if (kind === 'neon') a.strip = neonStrip(seeded(seed ^ 0x6c62272e));
+  const site = new Site(a);
   a.peak = peakOf(a);
   a.deepest = deepestOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
   const groundUnder = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
+    if (isLevel(hills, (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0 + z1 - z0) / 2)) return [0, 0];
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
     return [Math.min(...heights), Math.max(...heights)];
   };
   /** The same for a building, but all of it and FLOOR_ROUND past its walls. */
   const groundRound = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
-    let [low, high] = [Infinity, -Infinity];
-    const [nx, nz] = [Math.ceil((x1 - x0 + FLOOR_ROUND * 2) / FLOOR_STEP), Math.ceil((z1 - z0 + FLOOR_ROUND * 2) / FLOOR_STEP)];
+    const [left, near, wide, deep] = [x0 - FLOOR_ROUND, z0 - FLOOR_ROUND, x1 - x0 + FLOOR_ROUND * 2, z1 - z0 + FLOOR_ROUND * 2];
+    const under = hills.filter((o) => (o.x - clamp(o.x, left, left + wide)) ** 2 + (o.z - clamp(o.z, near, near + deep)) ** 2 < (o.r + 0.01) ** 2);
+    if (under.length === 0) return [0, 0];
+    // The steepest it could be, if they're all plain hills. Then it can skip ahead to where the ground could next be lower or higher than any so far.
+    const steepest = under.reduce((sum, o) => sum + (o.big || o.valley ? Infinity : (o.h / o.r) * PLAIN_STEEP), 0) + 1e-6;
+    const [nx, nz] = [Math.ceil(wide / FLOOR_STEP), Math.ceil(deep / FLOOR_STEP)];
+    const at = (i: number, k: number) => heightOf(under, left + wide * (i / nx), near + deep * (k / nz));
+    const corners = [at(0, 0), at(nx, 0), at(0, nz), at(nx, nz)];
+    let [low, high] = [Math.min(...corners), Math.max(...corners)];
     for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
-      const y = groundAt(a, x0 - FLOOR_ROUND + (x1 - x0 + FLOOR_ROUND * 2) * (i / nx), z0 - FLOOR_ROUND + (z1 - z0 + FLOOR_ROUND * 2) * (k / nz));
+      const y = at(i, k);
       low = Math.min(low, y);
       high = Math.max(high, y);
+      k += Math.max(0, Math.ceil(Math.min(y - low, high - y) / (steepest * (deep / nz))) - 1);
     }
     return [low, high];
   };
@@ -628,7 +721,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
     // Every box has the same fields in the same order, used or not: they're looked at thousands of times a tick, and that keeps it quick.
     const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint(), y: 0, foot: undefined, roof: undefined, lean: undefined, run: undefined };
-    if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
+    if (!site.isClear(b.x0, b.x1, b.z0, b.z1, gap)) return false;
     // On a hill, only where it's not too steep.
     const { way, tilt = Math.min(BOX_TILT, h / 2) } = STANDS[look];
     const [low, high] = groundUnder(b.x0, b.x1, b.z0, b.z1);
@@ -651,15 +744,13 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
     }
     const roof = roofFor(b);
     if (roof) b.roof = roof;
-    a.boxes.push(b);
+    site.addBox(b);
     return true;
   };
   const tree = (x: number, z: number, size: number, kind: Tree['kind'], spacing: number): boolean => {
-    if (steepAt(a, x, z) > TREE_STEEP) return false;
-    const t = { x, z, y: groundAt(a, x, z), size, kind };
-    if (!isClear(a, x - trunkRadius(t), x + trunkRadius(t), z - trunkRadius(t), z + trunkRadius(t), 1.2)) return false;
-    if (a.trees.some((o) => Math.hypot(o.x - x, o.z - z) < spacing)) return false;
-    a.trees.push(t);
+    const r = trunkRadius({ size });
+    if (!site.isClear(x - r, x + r, z - r, z + r, 1.2) || site.treeNear(x, z, spacing) || steepAt(a, x, z) > TREE_STEEP) return false;
+    site.addTree({ x, z, y: groundAt(a, x, z), size, kind });
     return true;
   };
   /** A spot anywhere on the map. */
@@ -685,7 +776,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
 
   if (kind === 'city') buildCity(a, random, box, tree, crate);
   else if (kind === 'suburbs') buildSuburbs(a, random, box, tree);
-  else if (kind === 'neon') buildNeon(a, HALF, { random, down, box, tree, ground: (x, z) => groundAt(a, x, z), floorSpot: (hill) => floorSpot(hill.valley!, down) });
+  else if (kind === 'neon') buildNeon(a, HALF, { random, down, box, tree, boxNear: (x, z, gap) => site.boxNear(x, z, gap), ground: (x, z) => groundAt(a, x, z), floorSpot: (hill) => floorSpot(hill.valley!, down) });
   else if (kind === 'forest') {
     // A clearing in the middle and four more further out, so there's somewhere open to fight.
     const turn = random() * Math.PI * 2;
@@ -747,14 +838,14 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
     if (!valley) continue;
     for (const kinds of VALLEY_PICKUPS) for (let i = 0; i < 300; i++) {
       const [x, z] = floorSpot(valley, down);
-      if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD) || steepAt(a, x, z) > PICKUP_STEEP) continue;
+      if (!site.isFree(x, z, 1.5) || anyNear(a.pickups, x, z, PICKUP_SPREAD) || steepAt(a, x, z) > PICKUP_STEEP) continue;
       a.pickups.push({ x, z, y: groundAt(a, x, z), kind: kinds[Math.floor(down() * kinds.length)]! });
       break;
     }
   }
   for (let i = 0; i < 16000 && a.pickups.length < PICKUP_COUNT; i++) {
     const { x, z } = anywhere(6);
-    if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
+    if (!site.isFree(x, z, 1.5) || anyNear(a.pickups, x, z, PICKUP_SPREAD)) continue;
     if (steepAt(a, x, z) > PICKUP_STEEP) continue;
     let roll = random() * total;
     const kind = weights.find(([, w]) => (roll -= w) < 0)?.[0] ?? 'health';
@@ -765,9 +856,9 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   // open, spread out, well away from walls, and never under a tree.
   for (let i = 0; i < 8000 && a.pads.length < PAD_COUNT; i++) {
     const { x, z } = anywhere(20);
-    if (!isClear(a, x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
-    if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_SPREAD)) continue;
-    if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
+    if (!site.isClear(x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
+    if (anyNear(a.pads, x, z, PAD_SPREAD)) continue;
+    if (anyNear(a.pickups, x, z, PAD_RADIUS + 2.5)) continue;
     // A pad's ground has to be level enough.
     const [low, high] = groundUnder(x - 2, x + 2, z - 2, z + 2);
     if (high - low > (RISES[kind] ? PAD_TILT_RISE : PAD_TILT)) continue;
@@ -775,22 +866,22 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   }
 
   // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
-  if (kind === 'suburbs') placeGnomes(a, random);
+  if (kind === 'suburbs') placeGnomes(site, random);
 
   // And the SMGs come after that, then the bubble guns and the disguises, and the ammo boxes last of all, so a map without them is the same otherwise.
   const more = (kind: PickupKind, count: number, random: () => number) => {
     for (let i = 0, placed = 0; i < 8000 && placed < count; i++) {
       const { x, z } = anywhere(6, random);
-      if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
-      if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
-      if (a.loot.some((b) => Math.hypot(b.x - x, b.z - z) < LOOT_ROOM + 1.5) || steepAt(a, x, z) > PICKUP_STEEP) continue;
+      if (!site.isFree(x, z, 1.5) || anyNear(a.pickups, x, z, PICKUP_SPREAD)) continue;
+      if (anyNear(a.pads, x, z, PAD_RADIUS + 2.5)) continue;
+      if (anyNear(a.loot, x, z, LOOT_ROOM + 1.5) || steepAt(a, x, z) > PICKUP_STEEP) continue;
       a.pickups.push({ x, z, y: groundAt(a, x, z), kind });
       placed++;
     }
   };
   more('smg', SMG_COUNT, random);
   // Loot boxes have their own random numbers, so they're in the same places with or without ammo boxes.
-  placeLoot(a, seeded(seed ^ 0x3c6ef372));
+  placeLoot(site, seeded(seed ^ 0x3c6ef372));
   // And so do the bubble guns.
   more('bubble', BUBBLE_GUN_COUNT, seeded(seed ^ 0x1f83d9ab));
   // And the disguises, half of each kind.
@@ -798,10 +889,10 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   for (const kind of DISGUISES_ON[a.kind]) more(kind, DISGUISE_COUNT / 2, wardrobe);
   if (ammoBoxes) more('ammo', AMMO_COUNT, random);
   // Bushes and trash cans aren't solid either, so they go in the gaps, clear of anything to pick up.
-  if (kind === 'forest' || kind === 'suburbs') placeBushes(a, seeded(seed ^ 0x6a09e667));
-  if (kind === 'city') placeTrashcans(a, seeded(seed ^ 0x510e527f));
+  if (kind === 'forest' || kind === 'suburbs') placeBushes(site, seeded(seed ^ 0x6a09e667));
+  if (kind === 'city') placeTrashcans(site, seeded(seed ^ 0x510e527f));
   // And the vehicles last, with their own random numbers too, so they move nothing.
-  placeVehicles(a, seeded(seed ^ 0x428a2f98));
+  placeVehicles(site, seeded(seed ^ 0x428a2f98));
   return a;
 }
 
@@ -819,16 +910,16 @@ export function padAt(a: Arena, x: number, z: number, y: number): number {
 }
 
 /** Puts loot boxes in the open, spread out over the whole map, on ground that's flat enough to stand on. */
-function placeLoot(a: Arena, random: () => number) {
+function placeLoot(site: Site, random: () => number) {
+  const { a } = site;
   const between = (min: number, max: number) => min + random() * (max - min);
-  const near = (list: readonly { x: number; z: number }[], x: number, z: number, gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
   for (let i = 0; i < 20000 && a.loot.length < LOOT_COUNT; i++) {
     const x = between(-HALF, HALF);
     const z = between(-HALF, HALF);
     // Level ground is patchy with hills about, so there the first four go one to each quarter of the map. Rises are level enough anywhere.
     if (HILLS[a.kind] && a.loot.length < 4 && i < 8000 && (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) !== a.loot.length) continue;
-    if (!isInside(a, x, z, 12) || !isClear(a, x - 1, x + 1, z - 1, z + 1, LOOT_ROOM)) continue;
-    if (near(a.loot, x, z, LOOT_SPREAD) || near(a.pickups, x, z, 3) || near(a.pads, x, z, PAD_RADIUS + 4) || near(a.gnomes, x, z, 2)) continue;
+    if (!isInside(a, x, z, 12) || !site.isClear(x - 1, x + 1, z - 1, z + 1, LOOT_ROOM)) continue;
+    if (anyNear(a.loot, x, z, LOOT_SPREAD) || anyNear(a.pickups, x, z, 3) || anyNear(a.pads, x, z, PAD_RADIUS + 4) || anyNear(a.gnomes, x, z, 2)) continue;
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => groundAt(a, x + dx!, z + dz!));
     if (Math.max(...heights) - Math.min(...heights) > 0.4) continue;
     a.loot.push({ x, z, y: groundAt(a, x, z), yaw: between(0, Math.PI * 2) });
@@ -836,16 +927,18 @@ function placeLoot(a: Arena, random: () => number) {
 }
 
 /** Whether there's room for a bush or a trash can: nothing solid within `radius`, and clear of pickups, pads, loot boxes and the rest of its kind. */
-function hasRoom(a: Arena, x: number, z: number, radius: number, others: readonly { x: number; z: number }[], apart: number): boolean {
-  const near = (list: readonly { x: number; z: number }[], gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
-  return isFree(a, x, z, radius) && steepAt(a, x, z) <= TREE_STEEP && !near(a.pickups, 2) && !near(a.pads, PAD_RADIUS + 2) && !near(a.loot, 2.5) && !near(a.gnomes, 1.4) && !near(others, apart);
+function hasRoom(site: Site, x: number, z: number, radius: number, others: readonly { x: number; z: number }[], apart: number): boolean {
+  const { a } = site;
+  const near = (list: readonly { x: number; z: number }[], gap: number) => anyNear(list, x, z, gap);
+  return site.isFree(x, z, radius) && steepAt(a, x, z) <= TREE_STEEP && !near(a.pickups, 2) && !near(a.pads, PAD_RADIUS + 2) && !near(a.loot, 2.5) && !near(a.gnomes, 1.4) && !near(others, apart);
 }
 
 /** Bushes: all over the Forest, and up against houses in the Suburbs. */
-function placeBushes(a: Arena, random: () => number) {
+function placeBushes(site: Site, random: () => number) {
+  const { a } = site;
   const between = (min: number, max: number) => min + random() * (max - min);
   const add = (x: number, z: number, apart: number) => {
-    if (hasRoom(a, x, z, 0.8, a.bushes, apart)) a.bushes.push({ x, z, yaw: between(0, Math.PI * 2) });
+    if (hasRoom(site, x, z, 0.8, a.bushes, apart)) a.bushes.push({ x, z, yaw: between(0, Math.PI * 2) });
   };
   if (a.kind === 'forest') {
     for (let i = 0; i < 4000 && a.bushes.length < BUSH_COUNT; i++) add(between(-HALF + 5, HALF - 5), between(-HALF + 5, HALF - 5), 5);
@@ -863,21 +956,22 @@ function placeBushes(a: Arena, random: () => number) {
 }
 
 /** Trash cans: along the edges of the City's sidewalks and plazas. */
-function placeTrashcans(a: Arena, random: () => number) {
+function placeTrashcans(site: Site, random: () => number) {
+  const { a } = site;
   const between = (min: number, max: number) => min + random() * (max - min);
   const blocks = a.strips.filter((s) => s.look === 'sidewalk' || s.look === 'lawn');
   for (let i = 0; i < 4000 && a.trashcans.length < TRASHCAN_COUNT; i++) {
     const s = blocks[Math.floor(random() * blocks.length)]!;
     const [along, edge] = [between(1, 29), random() < 0.5 ? 0.6 : 29.4];
     const [x, z] = random() < 0.5 ? [s.x0 + along, s.z0 + edge] : [s.x0 + edge, s.z0 + along];
-    if (hasRoom(a, x, z, 0.45, a.trashcans, 9)) a.trashcans.push({ x, z, yaw: between(0, Math.PI * 2) });
+    if (hasRoom(site, x, z, 0.45, a.trashcans, 9)) a.trashcans.push({ x, z, yaw: between(0, Math.PI * 2) });
   }
 }
 
 /** Vehicles: in the open, spread out over the whole map, facing somewhere they can drive. Cars stand on the roads. */
-function placeVehicles(a: Arena, random: () => number) {
+function placeVehicles(site: Site, random: () => number) {
+  const { a } = site;
   const between = (min: number, max: number) => min + random() * (max - min);
-  const near = (list: readonly { x: number; z: number }[], x: number, z: number, gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
   const roads = a.strips.filter((s) => s.look === 'road');
   // Cars first, as they've got the fewest places to stand.
   const kinds = Object.entries(VEHICLES_ON[a.kind]).flatMap(([kind, count]) => Array<VehicleKind>(count).fill(kind as VehicleKind));
@@ -897,14 +991,14 @@ function placeVehicles(a: Arena, random: () => number) {
         yaw = (long ? Math.PI / 2 : 0) + (random() < 0.5 ? Math.PI : 0);
         if (off) continue;
       }
-      if (!isInside(a, x, z, 14) || near(a.vehicles, x, z, spread) || !isFree(a, x, z, VEHICLE_ROOM + 1)) continue;
-      if (near(a.pickups, x, z, 3.5) || near(a.pads, x, z, PAD_RADIUS + 5) || near(a.loot, x, z, 5)) continue;
-      if (near(a.gnomes, x, z, 3) || near(a.bushes, x, z, 3) || near(a.trashcans, x, z, 3)) continue;
+      if (!isInside(a, x, z, 14) || anyNear(a.vehicles, x, z, spread) || !site.isFree(x, z, VEHICLE_ROOM + 1)) continue;
+      if (anyNear(a.pickups, x, z, 3.5) || anyNear(a.pads, x, z, PAD_RADIUS + 5) || anyNear(a.loot, x, z, 5)) continue;
+      if (anyNear(a.gnomes, x, z, 3) || anyNear(a.bushes, x, z, 3) || anyNear(a.trashcans, x, z, 3)) continue;
       const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
       if (Math.abs(groundAt(a, x + sin * 2, z + cos * 2) - groundAt(a, x - sin * 2, z - cos * 2)) > 0.5) continue;
       if (Math.abs(groundAt(a, x + cos * 2, z - sin * 2) - groundAt(a, x - cos * 2, z + sin * 2)) > VEHICLE_BANK) continue;
       let clear = true;
-      for (let far = 1; clear && far <= VEHICLE_AHEAD; far++) clear = isInside(a, x + sin * far, z + cos * far, 3) && isFree(a, x + sin * far, z + cos * far, VEHICLE_ROOM);
+      for (let far = 1; clear && far <= VEHICLE_AHEAD; far++) clear = isInside(a, x + sin * far, z + cos * far, 3) && site.isFree(x + sin * far, z + cos * far, VEHICLE_ROOM);
       if (!clear) continue;
       a.vehicles.push({ kind, x, z, y: groundAt(a, x, z), yaw });
       break;
@@ -987,7 +1081,8 @@ const streetsOf = (kind: MapKind): { alongX: boolean; at: number }[] => {
 const GNOME_SHARE = 0.55;
 
 /** Puts a garden gnome on about half the lawns, in front of a house or out the back, facing the street. */
-function placeGnomes(a: Arena, random: () => number) {
+function placeGnomes(site: Site, random: () => number) {
+  const { a } = site;
   const between = (min: number, max: number) => min + random() * (max - min);
   for (const house of a.boxes.filter((b) => b.look === 'house')) {
     if (random() >= GNOME_SHARE) continue;
@@ -999,7 +1094,7 @@ function placeGnomes(a: Arena, random: () => number) {
     const front = random() < 0.6;
     const gx = x + (random() < 0.5 ? -1 : 1) * between(2, 4.2);
     const gz = front ? street + facing * 6.95 : street + facing * between(19.5, 24);
-    if (!isFree(a, gx, gz, 0.45) || a.gnomes.some((g) => Math.hypot(g.x - gx, g.z - gz) < 2)) continue;
+    if (!site.isFree(gx, gz, 0.45) || anyNear(a.gnomes, gx, gz, 2)) continue;
     a.gnomes.push({ x: gx, z: gz, yaw: (facing > 0 ? Math.PI : 0) + between(-0.5, 0.5) });
   }
 }

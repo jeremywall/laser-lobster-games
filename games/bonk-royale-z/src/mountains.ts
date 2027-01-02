@@ -10,8 +10,9 @@
  * Both are written down as a grid of heights one unit apart, like a big hill (hills.ts), and for the same reason come out
  * the same on the server and in every browser: sines and cosines go through `exact`, and the rest is sums and square roots.
  */
-import { bigHeight, exact } from './hills.ts';
+import { exact } from './hills.ts';
 import type { BigShape } from './hills.ts';
+import type { FlatDig } from './valleys.ts';
 
 /** A crease, or the line along a mountain's foot: from one end to the other, from the middle of the shape. They glow. */
 export type Fold = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
@@ -130,15 +131,15 @@ export function mountain(random: () => number, size: 'tall' | 'low', h: number, 
   return { r: half, h, big: { half, heights: gridOf(triangles, half), folds: foldsOf(triangles, 0) } };
 }
 
-/** Folds something that's been dug (see `digValley` in valleys.ts) out of flat triangles, none steeper than `steep`. */
-export function foldDug({ half: was, heights }: BigShape, random: () => number, steep: number): BigShape {
+/** Folds something that's been dug (see `digFlat` in valleys.ts) out of flat triangles, none steeper than `steep`. Its folds are only worked out once they're asked for. */
+export function foldDug({ half: was, height }: Pick<FlatDig, 'half' | 'height'>, random: () => number, steep: number): { half: number; heights: Float32Array; folds: () => Fold[] } {
   const count = Math.ceil((was + CORNERS) / CORNERS);
   const half = count * CORNERS + 2;
   const corner = Array.from({ length: count * 2 + 1 }, (_, k) => Array.from({ length: count * 2 + 1 }, (__, i): Spot => {
     const [dx, dz] = [(random() * 2 - 1) * SCATTER, (random() * 2 - 1) * SCATTER];
     const [x, z] = [exact((i - count) * CORNERS + dx), exact((k - count) * CORNERS + dz)];
     const inside = Math.abs(x) < was && Math.abs(z) < was;
-    const y = inside ? bigHeight({ half: was, heights }, x, z) : 0;
+    const y = inside ? height(x, z) : 0;
     return [x, y > -0.35 ? 0 : exact(y), z];
   }));
   let triangles: Triangle[] = [];
@@ -150,5 +151,5 @@ export function foldDug({ half: was, heights }: BigShape, random: () => number, 
   // Between far corners it can come out a little steeper than what was dug, and then all of it's made shallower.
   const share = Math.min(1, steep / Math.max(...triangles.map(steepOf)));
   if (share < 1) triangles = triangles.map((t) => t.map(([x, y, z]) => [x, exact(y * share), z]) as unknown as Triangle);
-  return { half, heights: gridOf(triangles, half), folds: foldsOf(triangles, BEND) };
+  return { half, heights: gridOf(triangles, half), folds: () => foldsOf(triangles, BEND) };
 }
