@@ -75,6 +75,7 @@ import type { Update } from './moment.ts';
 import { DELAY_MS, Playback } from './playback.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
+import { keepPlaces } from './places.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { DriveSelf, GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
@@ -1965,6 +1966,7 @@ export const game: ClientGame<State, Action> = {
     // --- The scene ---
 
     const scene = new THREE.Scene();
+    keepPlaces(scene);
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 1400);
     camera.rotation.order = 'YXZ';
     /** Wider on a tall screen. */
@@ -1972,6 +1974,7 @@ export const game: ClientGame<State, Action> = {
 
     // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
     const handScene = new THREE.Scene();
+    keepPlaces(handScene);
     const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
     // It's really in front of the camera, so it reflects what's round you there.
     placeSkyline(handScene, camera);
