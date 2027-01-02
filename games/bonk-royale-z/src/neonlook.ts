@@ -35,7 +35,8 @@ export const NEON = {
   rock: { body: 0x4b3c72, edge: 0x7c5fc4 }, car: 0x2fe0ff, curb: 0x1ba6c4, lane: 0xf0c84a,
   /** A mountain's edges, from its foot to its top, and the canyon's. */
   mountain: { foot: 0xb02ac0, top: 0xffa052 }, canyon: { floor: 0x2a6cff, rim: 0x2fe0ff },
-  leaves: [0xff5fae, 0x38d6e8], bark: [0.4, 0.32, 0.72] as const,
+  /** Palms: their leaves, their trunks, and what a high-poly one's bark is multiplied by. */
+  leaves: [0xff5fae, 0x38d6e8], trunk: 0x3a2f5c, bark: [0.4, 0.32, 0.72] as const,
   /** The light round the edges of people, so nobody vanishes against dark ground. */
   rim: 0xb9a4ff,
 } as const;

@@ -1795,7 +1795,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const WHITE = new THREE.Color(0xffffff);
   /** How the high-poly trees near you and the simple ones past them take turns. */
   const fading = createFading();
-  const barkMaterial = face(litMaterial({ color: neon ? 0x3a2f5c : 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
+  const barkMaterial = face(litMaterial({ color: neon ? NEON.trunk : 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
   // High: tree tops sway in the wind; trunks stay put.
   const leavesMaterial = () => {
     const material = litMaterial({ roughness: 0.85, flatShading: true });
