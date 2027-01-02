@@ -1,5 +1,6 @@
 import type { GameAudio } from '@lobster/game-sdk';
-import { bakeDrums } from './drums.ts';
+import { bakeDrum, BAKED } from './drums.ts';
+import type { Baked } from './drums.ts';
 import { barAt, barOf, ENDING_BARS, placeOf, scoreBar, scoreEnding, SECTION, stepIn, STEPS } from './tune.ts';
 import type { Drum, Hit, Level, Note, Part, Score, Tune } from './tune.ts';
 
@@ -26,10 +27,10 @@ export function saveVolume(v: Volume): void {
 }
 
 /** How loud it all is at normal. It sits under the other sounds. */
-const MIX = 0.5;
+const MIX = 0.33;
 /** And each part. */
-const LOUD: Record<Part, number> = { bass: 0.3, chords: 0.042, arp: 0.06, lead: 0.085 };
-const DRUMS: Record<Drum, number> = { kick: 0.62, snare: 0.36, hat: 0.11, open: 0.11, tom: 0.34, crash: 0.16, rise: 0.1 };
+const LOUD: Record<Part, number> = { bass: 0.07, chords: 0.053, arp: 0.105, lead: 0.06 };
+const DRUMS: Record<Drum, number> = { kick: 0.33, snare: 0.27, hat: 0.22, open: 0.2, tom: 0.17, crash: 0.22, rise: 0.1 };
 /** Notes are handed to the browser this many seconds early, so a slow frame doesn't leave a gap. */
 export const AHEAD = 0.4;
 /** Further off the game's clock than this, and it jumps to where it should be. Any less and it eases back. */
@@ -65,7 +66,8 @@ export class Music {
   private echoSend: GainNode;
   private drumBus: GainNode;
   private always: AudioScheduledSourceNode[] = [];
-  private drums: Record<Exclude<Drum, 'rise'>, AudioBuffer>;
+  /** Made one a frame as the music starts, or when they're first needed. */
+  private drums = new Map<Baked, AudioBuffer>();
   private hiss: AudioBuffer;
   private tune: Tune;
   private pickLevel: () => Level;
@@ -144,14 +146,20 @@ export class Music {
     wave(0.07, 500, warm.frequency);
     this.vibrato = wave(5.4, 9, null);
 
-    const buffer = (samples: Float32Array<ArrayBuffer>) => {
-      const b = context.createBuffer(1, samples.length, context.sampleRate);
-      b.copyToChannel(samples, 0);
-      return b;
-    };
-    const baked = bakeDrums(context.sampleRate);
-    this.drums = Object.fromEntries(Object.entries(baked).map(([name, samples]) => [name, buffer(samples)])) as Music['drums'];
-    this.hiss = buffer(Float32Array.from({ length: context.sampleRate }, () => Math.random() * 2 - 1));
+    const hiss = new Float32Array(context.sampleRate);
+    for (let i = 0; i < hiss.length; i++) hiss[i] = Math.random() * 2 - 1;
+    this.hiss = this.recording(hiss);
+  }
+
+  private recording(samples: Float32Array<ArrayBuffer>): AudioBuffer {
+    const b = this.context.createBuffer(1, samples.length, this.context.sampleRate);
+    b.copyToChannel(samples, 0);
+    return b;
+  }
+  private drum(name: Baked): AudioBuffer {
+    const made = this.drums.get(name) ?? this.recording(bakeDrum(name, this.context.sampleRate));
+    this.drums.set(name, made);
+    return made;
   }
 
   /** Notes still to end. */
@@ -178,6 +186,7 @@ export class Music {
       // It finds its place again when it's back.
       return;
     }
+    if (this.drums.size < BAKED.length) this.drum(BAKED[this.drums.size]!);
     /** When a step of a bar should be heard, going by the game's clock. */
     const due = (bar: number, step: number) => now + barAt(tune, bar) + step * stepIn(tune, bar) - game.at;
     if (game.won !== null) {
@@ -239,7 +248,7 @@ export class Music {
   }
 
   private play({ notes, hits }: Score, step: number, at: number, gap: number): void {
-    for (const h of hits) if (h.step === step && h.drum !== 'rise') this.hit(h as Hit & { drum: Exclude<Drum, 'rise'> }, at);
+    for (const h of hits) if (h.step === step && h.drum !== 'rise') this.hit(h as Hit & { drum: Baked }, at);
     for (const n of notes) if (n.step === step) this.note(n, at, gap);
   }
 
@@ -294,7 +303,7 @@ export class Music {
         const tone = this.bassTone.frequency;
         tone.setTargetAtTime(900 + 700 * loud, at, 0.004);
         tone.setTargetAtTime(260, at + 0.03, 0.07);
-        wave('square', f / 2, 0, shape);
+        wave('square', f, 0, shape);
         last = wave('sawtooth', f, 5, shape);
       } else if (part === 'arp') {
         last = wave('square', f, 0, shape);
@@ -320,9 +329,9 @@ export class Music {
     };
   }
 
-  private hit({ drum, loud, pitch }: Hit & { drum: Exclude<Drum, 'rise'> }, at: number): void {
+  private hit({ drum, loud, pitch }: Hit & { drum: Baked }, at: number): void {
     const { context } = this;
-    const buffer = this.drums[drum];
+    const buffer = this.drum(drum);
     if (!this.room(at, at + buffer.duration / pitch)) return;
     const source = new AudioBufferSourceNode(context, { buffer, playbackRate: pitch });
     const level = new GainNode(context, { gain: DRUMS[drum] * loud });

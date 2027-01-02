@@ -15,8 +15,8 @@ const ENGINE_EVERY = 0.05;
 /** Sounds quieter than this aren't worth making. */
 const FAINT = 0.03;
 /** How loud your own engine is, and the others' right beside you. */
-const OWN_ENGINE = 0.1;
-const THEIR_ENGINE = 0.15;
+const OWN_ENGINE = 0.075;
+const THEIR_ENGINE = 0.08;
 
 /** A car to hear the engine of. */
 export interface Running { id: string; x: number; y: number; z: number; engine: Engine }
@@ -48,30 +48,30 @@ interface Maker { tone(t: Tone): void; hiss(h: Hiss): void; /** A few notes in a
 /** What each one's made of. `hard` is how hard the crash or the landing was. */
 const MADE: Record<What, (m: Maker, hard: number) => void> = {
   laser({ tone }) {
-    tone({ wave: 'sawtooth', from: 1700, to: 240, lasts: 0.14, loud: 0.13 });
-    tone({ wave: 'square', from: 850, to: 130, lasts: 0.1, loud: 0.06 });
+    tone({ wave: 'sawtooth', from: 1700, to: 240, lasts: 0.14, loud: 0.26 });
+    tone({ wave: 'square', from: 850, to: 130, lasts: 0.1, loud: 0.12 });
   },
   missile({ tone, hiss }) {
     // The clunk of a tape going in, and off it goes.
-    tone({ wave: 'square', from: 190, to: 90, lasts: 0.06, loud: 0.16 });
-    hiss({ from: 400, to: 2400, at: 0.04, lasts: 0.55, loud: 0.4, rise: 0.05 });
-    tone({ wave: 'sawtooth', from: 180, to: 520, at: 0.04, lasts: 0.45, loud: 0.07 });
+    tone({ wave: 'square', from: 190, to: 90, lasts: 0.06, loud: 0.22 });
+    hiss({ from: 400, to: 2400, at: 0.04, lasts: 0.55, loud: 0.54, rise: 0.05 });
+    tone({ wave: 'sawtooth', from: 180, to: 520, at: 0.04, lasts: 0.45, loud: 0.09 });
   },
   mine({ tone }) {
-    tone({ from: 620, to: 210, lasts: 0.14, loud: 0.3 });
-    tone({ from: 1500, at: 0.1, lasts: 0.3, loud: 0.07 });
+    tone({ from: 620, to: 210, lasts: 0.14, loud: 0.36 });
+    tone({ from: 1500, at: 0.1, lasts: 0.3, loud: 0.08 });
   },
   ready({ tone }) {
-    tone({ from: 1320, lasts: 0.12, loud: 0.14 });
-    tone({ from: 1760, at: 0.1, lasts: 0.25, loud: 0.14 });
+    tone({ from: 1320, lasts: 0.12, loud: 0.18 });
+    tone({ from: 1760, at: 0.1, lasts: 0.25, loud: 0.18 });
   },
   slick({ hiss }) {
-    hiss({ from: 5200, to: 3600, lasts: 0.45, loud: 0.3, rise: 0.03 });
-    hiss({ from: 900, to: 500, at: 0.25, lasts: 0.25, loud: 0.16 });
+    hiss({ from: 5200, to: 3600, lasts: 0.45, loud: 0.42, rise: 0.03 });
+    hiss({ from: 900, to: 500, at: 0.25, lasts: 0.25, loud: 0.22 });
   },
   charge({ tone }) {
-    tone({ wave: 'sawtooth', from: 70, to: 330, lasts: 0.4, loud: 0.15, rise: 0.25 });
-    tone({ from: 140, to: 660, lasts: 0.4, loud: 0.15, rise: 0.25 });
+    tone({ wave: 'sawtooth', from: 70, to: 330, lasts: 0.4, loud: 0.21, rise: 0.25 });
+    tone({ from: 140, to: 660, lasts: 0.4, loud: 0.21, rise: 0.25 });
   },
   blast({ tone, hiss }) {
     // Three thumps of the bass, one behind the other, like its rings.
@@ -93,21 +93,21 @@ const MADE: Record<What, (m: Maker, hard: number) => void> = {
     for (let i = 0; i < 6; i++) tone({ wave: 'triangle', from: 120 + i * 14, to: 210 + i * 20, at: i * 0.2, lasts: 0.22, loud: 0.26, rise: 0.08 });
   },
   slip({ tone, hiss }) {
-    tone({ wave: 'triangle', from: 900, to: 420, lasts: 0.25, loud: 0.2 });
-    tone({ wave: 'triangle', from: 520, to: 980, at: 0.24, lasts: 0.3, loud: 0.18 });
-    hiss({ from: 1200, to: 2200, lasts: 0.5, loud: 0.2, rise: 0.1, narrow: 6 });
+    tone({ wave: 'triangle', from: 900, to: 420, lasts: 0.25, loud: 0.28 });
+    tone({ wave: 'triangle', from: 520, to: 980, at: 0.24, lasts: 0.3, loud: 0.25 });
+    hiss({ from: 1200, to: 2200, lasts: 0.5, loud: 0.28, rise: 0.1, narrow: 6 });
   },
-  weapon: ({ tune }) => tune([659, 988], 0.07, 0.2),
-  repair: ({ tune }) => tune([523, 659, 784, 1047], 0.07, 0.2),
+  weapon: ({ tune }) => tune([659, 988], 0.07, 0.28),
+  repair: ({ tune }) => tune([523, 659, 784, 1047], 0.07, 0.28),
   refill({ tone, hiss }) {
-    tone({ wave: 'triangle', from: 260, to: 1040, lasts: 0.32, loud: 0.24 });
-    hiss({ from: 700, to: 4200, lasts: 0.3, loud: 0.2, rise: 0.15 });
+    tone({ wave: 'triangle', from: 260, to: 1040, lasts: 0.32, loud: 0.32 });
+    hiss({ from: 700, to: 4200, lasts: 0.3, loud: 0.27, rise: 0.15 });
   },
   hurt({ tone, hiss }) {
-    hiss({ from: 2800, to: 900, lasts: 0.12, loud: 0.34 });
-    tone({ wave: 'square', from: 320, to: 120, lasts: 0.12, loud: 0.12 });
+    hiss({ from: 2800, to: 900, lasts: 0.12, loud: 0.58 });
+    tone({ wave: 'square', from: 320, to: 120, lasts: 0.12, loud: 0.2 });
   },
-  landed: ({ tone }) => tone({ wave: 'triangle', from: 1480, to: 1760, lasts: 0.07, loud: 0.16 }),
+  landed: ({ tone }) => tone({ wave: 'triangle', from: 1480, to: 1760, lasts: 0.07, loud: 0.3 }),
   crash({ tone, hiss }, hard) {
     tone({ from: 130 + hard * 60, to: 42, lasts: 0.16 + hard * 0.25, loud: 0.3 + hard * 0.4 });
     hiss({ from: 1500 + hard * 1800, to: 260, lasts: 0.14 + hard * 0.34, loud: 0.3 + hard * 0.45 });
@@ -115,7 +115,7 @@ const MADE: Record<What, (m: Maker, hard: number) => void> = {
     for (const from of [311, 467, 739]) tone({ wave: 'square', from, to: from * 0.93, lasts: 0.08 + hard * 0.2, loud: 0.03 + hard * 0.04 });
   },
   bump({ tone }) {
-    tone({ from: 150, to: 70, lasts: 0.1, loud: 0.3 });
+    tone({ from: 150, to: 70, lasts: 0.1, loud: 0.36 });
   },
   thud({ tone, hiss }, hard) {
     tone({ from: 110, to: 45, lasts: 0.2, loud: 0.2 + hard * 0.3 });
@@ -133,23 +133,23 @@ const MADE: Record<What, (m: Maker, hard: number) => void> = {
     m.tune([392, 330, 262, 196], 0.13, 0.15, 'square');
   },
   back({ tune, hiss }) {
-    hiss({ from: 500, to: 5000, lasts: 0.5, loud: 0.16, rise: 0.3 });
-    tune([392, 587, 784], 0.08, 0.17);
+    hiss({ from: 500, to: 5000, lasts: 0.5, loud: 0.22, rise: 0.3 });
+    tune([392, 587, 784], 0.08, 0.24);
   },
-  low: ({ tone }) => [0, 0.16].forEach((at) => tone({ wave: 'triangle', from: 622, to: 494, at, lasts: 0.14, loud: 0.17 })),
+  low: ({ tone }) => [0, 0.16].forEach((at) => tone({ wave: 'triangle', from: 622, to: 494, at, lasts: 0.14, loud: 0.26 })),
   count: ({ tone }) => tone({ wave: 'triangle', from: 440, lasts: 0.2, loud: 0.4 }),
   go({ tone }) {
     tone({ wave: 'triangle', from: 880, lasts: 0.6, loud: 0.42 });
     tone({ wave: 'sawtooth', from: 440, lasts: 0.5, loud: 0.08 });
   },
   double({ tune }) {
-    tune([784, 784, 1175], 0.13, 0.26);
-    tune([392, 392, 587], 0.13, 0.07, 'sawtooth');
+    tune([784, 784, 1175], 0.13, 0.33);
+    tune([392, 392, 587], 0.13, 0.09, 'sawtooth');
   },
-  last: ({ tone }) => tone({ wave: 'triangle', from: 988, lasts: 0.12, loud: 0.28 }),
+  last: ({ tone }) => tone({ wave: 'triangle', from: 988, lasts: 0.12, loud: 0.45 }),
   over({ tone }) {
-    for (const from of [294, 440]) tone({ wave: 'sawtooth', from, lasts: 0.7, loud: 0.09, rise: 0.02 });
-    tone({ wave: 'triangle', from: 587, lasts: 0.8, loud: 0.22 });
+    for (const from of [294, 440]) tone({ wave: 'sawtooth', from, lasts: 0.7, loud: 0.11, rise: 0.02 });
+    tone({ wave: 'triangle', from: 587, lasts: 0.8, loud: 0.28 });
   },
 };
 /** Seconds each is counted as playing for, where it's more than half a second. */
