@@ -22,7 +22,7 @@ export const LADDER = [
   'tufts',
   /** Clouds. */
   'clouds',
-  /** The sun casts shadows: 2048×2048 over 110 units. */
+  /** The sun casts shadows: 2048×2048 over 110 units. Without them, everything also gets a simpler light (see `simplyLit`). */
   'shadows',
   // --- Medium: plain Bonk Royale on a computer ---
   /** Up to 2 pixels per screen pixel. */
@@ -64,6 +64,12 @@ export const MAP_ONLY: ReadonlySet<Step> = new Set<Step>(['bigTextures']);
 
 /** Whether `step` is on at this rung. */
 export const has = (rung: number, step: Step): boolean => LADDER.indexOf(step) < rung;
+
+/**
+ * Whether everything gets the simpler light at this rung (see lighting.ts), which is every rung the
+ * Quality button calls Low. It goes with the shadows, as switching either builds every shader again.
+ */
+export const simplyLit = (rung: number): boolean => !has(rung, 'shadows');
 
 /** The pixels per screen pixel at most, at this rung. */
 export const mostSharpness = (rung: number): number => (has(rung, 'sharpest') ? 2 : has(rung, 'sharp') ? 1.75 : 1);

@@ -2132,7 +2132,7 @@ which is dropped last, to the top, which is dropped first:
 | `sharp` | up to 1.75 pixels per screen pixel, not 1 | Medium |
 | `tufts` | grass tufts on the lawns, out to 70 units | Medium |
 | `clouds` | 16 plain clouds | Medium |
-| `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
+| `shadows` | the sun casts shadows: a 2048×2048 map over 110 units. Everything also gets the realistic lighting instead of the simpler one (see "Lighting at Low") | Medium |
 | `sharpest` | up to 2 pixels per screen pixel | High |
 | `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
@@ -2146,9 +2146,51 @@ which is dropped last, to the top, which is dropped first:
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
 
 - **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
-  grass tufts, no clouds, no finishing pass.
+  grass tufts, no clouds, no finishing pass, and simpler lighting.
 - **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts and clouds.
 - **High:** all of the table. The edge smoothing is done by the finishing pass.
+
+### Lighting at Low
+
+Nearly everything is a `MeshStandardMaterial`, which works out a realistic shine for every pixel.
+That's a lot for a Chromebook's graphics chip, so at Low everything that takes light is drawn with
+`MeshLambertMaterial`'s shader instead (`lighting.ts`, issue #591), which only works out how much
+light falls on it. It looks much the same, a bit less shiny:
+
+- **Brightness:** the small even sheen that everything has in the sun and under the sky is added
+  back as a plain amount, so dark things such as leaves aren't darker, and metal keeps its color.
+- **Glints:** smooth or metal things (the sea, windows of cars, car paint, guns) keep a rough glint
+  of the sun, and go paler the more sideways they're seen, as the far sea does. Panes in the walls of buildings don't.
+- **Bumps** in surfaces are found with one look at their picture, not three. They're softer, which
+  shows most on tree tops.
+- **The sky's own light** (`environment()`) isn't looked up. See "Known issues" for why that changes nothing.
+- **When:** at every rung the button calls Low (`simplyLit` in `quality.ts`), so it's on until shadows
+  are too. Switching shadows builds every shader again anyway, so both go in one go. Everything
+  about to be drawn is checked each frame (`lightUp`) and switched if it needs to be, so it also
+  works for what's hidden at the time or only made later. Shaders already built are kept, so switching
+  back to one is quick.
+- **How:** the material stays the same one and only its shader is swapped as it's built
+  (`onBeforeCompile`), so night, tints, fading, wind and the sea's ripples work as before. At Medium
+  and High a material is exactly as it was made.
+
+### Only what moves
+
+At every level, `placeAll` (`placing.ts`) works out where things are drawn, instead of three.js, just
+before each frame. It compares each thing with where it was last time and only works it out again if
+it, or what it's on, has moved, turned or changed size. Anything hidden is skipped with everything on
+it, and caught up as soon as it shows. Nothing has to say that it moved.
+
+Measured at Low with 7 bots, in a headless browser on a server with no graphics chip, so these
+aren't frame rates (the middle of 3 runs of 300 frames, with the drawing itself left out):
+
+| | Forest, before | Forest, after | Suburbs, before | Suburbs, after |
+|---|---|---|---|---|
+| The game's own work, a frame | 5.0 ms | 3.1 ms | 3.9 ms | 3.2 ms |
+| Of that, working out places | 1.84 ms (37%) | 0.19 ms (6%) | 1.01 ms (26%) | 0.29 ms (9%) |
+| Draw calls | 149 | 149 | 164 | 164 |
+| Triangles | 138,000 | 138,000 | 97,000 | 97,000 |
+
+Pictures at Low, before and after: `stills/low.jpg`.
 
 ### What High adds, from Bonk Royale HD
 
@@ -2235,6 +2277,8 @@ which is dropped last, to the top, which is dropped first:
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
 | `quality.ts` | `CALM_MAPS` | 3 calm rounds before Auto tries a step up |
+| `lighting.ts` | `GLINT_ROUGHNESS` / `GLINT_METAL` | smoother than 0.5 or more metal than 0.25 glints at Low |
+| `lighting.ts` | `BUMP_BLUR` | bumps at Low are looked up 2 sizes blurrier, so fine patterns such as shingles don't swirl |
 | `finish.ts` | `EDGE_SAMPLES` | 4 |
 | `finish.ts` | `BLOOM_THRESHOLD` / `BLOOM_STRENGTH` / `BLOOM_RADIUS` | 2.2 / 0.55 / 0.45 |
 | `finish.ts` | `VIGNETTE` | 0.28 |
@@ -2907,8 +2951,9 @@ which is dropped last, to the top, which is dropped first:
   The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
   flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
   round them so none float.
-- **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
-  which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
+- **Light:** the sun and its soft shadows, plus a plain light from the sky above and the ground below.
+  Light from the whole sky (`environment()`) is meant to show in glass, car paint, water and gun metal too, but comes out
+  black (see "Known issues"). Low has simpler lighting (see "Lighting at Low"). Then ACES tone
   mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
 - **Sky:** a gradient with a glowing sun and puffy clouds that drift slowly round (drawn per
   pixel at High).
@@ -3043,6 +3088,11 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **Simpler lighting at Low, and only working out places for what moves** (#591) have tests (nothing on any map uses the costly lighting at Low, switching quality back and forth, things hidden and shown,
+  a car driving off, someone walking, something falling). In a headless browser every place matched three.js's own sums through over 2 minutes on each map with every event on, and Low was looked at before and after.
+  Nobody has tried it on a real Chromebook, so whether it reaches 50 to 60 frames a second isn't known.
+- **The light from the whole sky does nothing yet.** `environment()` takes its picture of the sky with three.js's usual reach of 100 units, and the sky is 400 or more away, so the picture is black: at Medium,
+  the world looks the same to the pixel without it. Shiny things only reflect the sun and the sky's plain light. Fixing it would change how Medium and High look, so it's left as it was.
 - **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
   with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 5.8 KB in the 5th minute and 6.0 KB in the 60th, and about 310 things on the map both times.
 - **The delay that stretches** (#559) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay). It was played in a headless browser

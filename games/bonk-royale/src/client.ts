@@ -72,8 +72,10 @@ import { createSounds } from './sounds.ts';
 import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
+import { lightUp } from './lighting.ts';
+import { placeAll } from './placing.ts';
 import {
-  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle, simplyLit,
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
@@ -1879,6 +1881,12 @@ export const game: ClientGame<State, Action> = {
       return { mesh, texture };
     })();
 
+    /** Light from the whole sky, for the realistic lighting. Low's simple lighting does without (see lighting.ts). */
+    let skyLight: THREE.Texture | null = null;
+    const shineFromSky = () => { scene.environment = handScene.environment = simplyLit(rung) ? null : skyLight; };
+    /** Gives something about to be drawn the lighting this rung has. Most have it already, and then it does nothing. */
+    const lightFor = (node: THREE.Object3D) => lightUp(node, simplyLit(rung));
+
     /** The Forest's fireflies, made with the map, hidden until night falls. */
     let fireflies: Fireflies | null = null;
 
@@ -1890,7 +1898,8 @@ export const game: ClientGame<State, Action> = {
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
-      scene.environment = handScene.environment = world.environment(renderer);
+      skyLight = world.environment(renderer);
+      shineFromSky();
       scene.environmentIntensity = 0.75;
       handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
@@ -3084,6 +3093,7 @@ export const game: ClientGame<State, Action> = {
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
       renderer.shadowMap.enabled = on('shadows');
+      shineFromSky();
       effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
       if (on('finish') && !pipeline) {
         pipeline = createPipeline(renderer, scene, camera, handScene, handCamera);
@@ -3767,6 +3777,9 @@ export const game: ClientGame<State, Action> = {
       drawIncoming(state, now);
 
       const hands = !!self && !driving && !zoomedIn && !behind && leaping <= 0;
+      // Only what has moved is worked out again, and anything new gets this quality's lighting.
+      placeAll(scene, lightFor);
+      if (hands) placeAll(handScene, lightFor);
       if (pipeline) pipeline.render(hands);
       else {
         renderer.render(scene, camera);
@@ -5023,7 +5036,7 @@ export const game: ClientGame<State, Action> = {
         controls.destroy();
         window.removeEventListener('keydown', onVoteKey);
         sounds.destroy();
-        scene.environment?.dispose();
+        skyLight?.dispose();
         disposeAll(scene);
         disposeAll(handScene);
         pipeline?.dispose();
