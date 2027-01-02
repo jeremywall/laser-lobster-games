@@ -228,7 +228,7 @@ same moment, but with the parts that suit their own fight. All of it is our own:
 - **After a freeze or being in the background** it picks up at the right place in the tune, without playing what it missed.
 - **The dip:** the bass, chords and arpeggio drop to 35% with each kick and swell back.
 - **The drums** are worked out once as short recordings (`src/drums.ts`), one a frame as the game starts. The snare has a big room that's cut off short, and goes through the same side-to-side echo as the arpeggio and lead.
-- **At most 28 notes at once.** The fullest bars have 23. Each note's parts are let go of as it ends.
+- **At most 28 notes at once.** The most in 300 tunes was 22. Each note's parts are let go of as it ends.
 - **What it costs:** about 0.1 ms a frame, and 2 to 3% of one processor core to make the sound, on the build machine.
 
 ## Tuning

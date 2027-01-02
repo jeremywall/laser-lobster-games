@@ -79,8 +79,8 @@ export class Music {
   private started: number | null = null;
   /** When the next step is heard, on the sound clock. */
   private nextAt = 0;
-  /** When each note that's been handed over ends. */
-  private ends: number[] = [];
+  /** When each note that's been handed over starts and ends. */
+  private given: { at: number; end: number }[] = [];
   private sung = 0;
   private ended = false;
 
@@ -162,9 +162,10 @@ export class Music {
     return made;
   }
 
-  /** Notes still to end. */
+  /** Notes being heard right now. */
   get playing(): number {
-    return this.ends.filter((end) => end > this.context.currentTime).length;
+    const now = this.context.currentTime;
+    return this.given.filter((n) => n.at <= now && n.end > now).length;
   }
 
   setVolume(v: Volume): void {
@@ -254,11 +255,11 @@ export class Music {
 
   /** Whether there's room for a note, and counts it if so. */
   private room(at: number, end: number): boolean {
-    this.ends = this.ends.filter((e) => e > Math.min(at, this.context.currentTime));
-    const together = this.ends.filter((e) => e > at).length + 1;
+    this.given = this.given.filter((n) => n.end > Math.min(at, this.context.currentTime));
+    const together = this.given.filter((n) => n.end > at).length + 1;
     if (together > MOST_NOTES) return false;
     this.most = Math.max(this.most, together);
-    this.ends.push(end);
+    this.given.push({ at, end });
     return true;
   }
 
