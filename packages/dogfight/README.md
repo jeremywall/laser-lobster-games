@@ -17,7 +17,7 @@ Two things, and nothing else:
 | What | Where it's described | What it is |
 |---|---|---|
 | **Its world** | `World` in `src/world.ts` | How wide and high it is, how high the ground is anywhere, the obstacles, and where planes start. Plain numbers, as the server reads it too. |
-| **Its look** | `Look` in `src/look.ts` | Colors for the words and boxes on the screen, what its missiles are called, and a `create` that puts the world in the scene and draws the planes, shots, missiles and events the engine reports. |
+| **Its look** | `Look` in `src/look.ts` | Colors for the words and boxes on the screen, a class (`skin`) if it has a stylesheet of its own for them, what its missiles are called, and a `create` that puts the world in the scene and draws the planes, shots, missiles and events the engine reports. |
 
 It also sets `bots: true` in its manifest, so that the lobby's bots play. Nothing else about them is the game's.
 

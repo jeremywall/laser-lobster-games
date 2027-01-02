@@ -1,0 +1,37 @@
+/*
+ * The engine's screen, in neon: dark glass with glowing edges. It's built for dark words on light boxes, so whatever it draws
+ * straight over the world swaps the two back.
+ */
+.df.neon-aces { --night: #0a0424; --tube: #7fe3ff; background: var(--night); }
+.neon-aces :is(.df-sight, .df-mark, .df-lock, .df-banner, .df-danger.is-seen, .df-warn[data-kind='roll']) { --ink: #0a0424; --panel: #f4fbff; }
+.neon-aces .df-results { --ink: #dff4ff; --panel: #140a38; }
+
+.neon-aces .df-box { border: 2px solid color-mix(in srgb, var(--tube) 70%, transparent); border-radius: 8px; box-shadow: 0 0 10px #2f9bff66, inset 0 0 10px #2f9bff2e; }
+.neon-aces .df-line { border: 2px solid transparent; box-shadow: none; }
+.neon-aces .df-line.is-me { border-color: var(--tube); }
+.neon-aces .df-warn { border: 3px solid var(--tube); }
+.neon-aces .df-warn:is([data-kind='coming'], [data-kind='roll']) { border-color: var(--heat); box-shadow: 0 0 14px var(--heat); }
+
+.neon-aces .df-clock { padding-inline: 20px; font-style: italic; letter-spacing: 0.06em; color: #fff; text-shadow: 0 0 10px #35b8ff; }
+.neon-aces .df-banner { font-style: italic; letter-spacing: 0.03em; }
+.neon-aces .df-big { filter: drop-shadow(0 0 10px #ff4f8699); }
+.neon-aces .df-results { font-style: normal; letter-spacing: 0; }
+.neon-aces .df-label { font-style: italic; }
+.neon-aces .df-radar { border-color: var(--tube); box-shadow: 0 0 10px #2f9bff88, inset 0 0 14px #2f9bff44; }
+.neon-aces .df-flip { border-color: color-mix(in srgb, var(--tube) 70%, transparent); border-radius: 8px; }
+
+/* Meters with cut-off ends. */
+.neon-aces .df-track { border-radius: 3px; border-color: var(--tube); transform: skewX(-14deg); background: #0a0424; }
+.neon-aces .df-pip { border-radius: 3px; transform: skewX(-14deg); }
+.neon-aces .df-hp { border-color: #0a0424; outline: 1px solid #dff4ff; }
+
+/* Names have an edge in the player's color, as their jets do. */
+.neon-aces .df-tag { border-radius: 6px; border-left: 4px solid var(--player); }
+.neon-aces .df-row::before, .neon-aces .df-tag::before { border-width: 1.5px; }
+
+/* Yellow buttons and labels need dark words. */
+.neon-aces .df-btn:is(.is-down, .is-ready):not(.is-shoot, .is-boost) { color: #0a0424; --ink: #0a0424; }
+.neon-aces .df-btn { border-color: var(--tube); box-shadow: 0 0 10px #2f9bff66; }
+.neon-aces .df-btn.is-launch.is-ready .df-pip.is-full { background: #0a0424; }
+.neon-aces .df-warn::before { color: #0a0424; }
+.neon-aces .df-warn[data-kind='away']::before { color: inherit; }

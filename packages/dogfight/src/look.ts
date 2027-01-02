@@ -4,6 +4,8 @@ import type { Spot } from './world.ts';
 
 /** What a game draws. The engine says where everything is and what happened, and the game shows it. */
 export interface Look {
+  /** A class for the whole game's box, so that the game's own stylesheet can change how the screen looks. */
+  skin?: string;
   /** Colors for what's on the screen over the world: its words, and the boxes they're in. */
   colors: {
     /** The words, and the edges of things. */
