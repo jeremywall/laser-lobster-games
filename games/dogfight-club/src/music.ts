@@ -25,7 +25,7 @@ export function saveVolume(v: Volume): void {
 }
 
 /** How loud it all is at normal, which is under the other sounds. */
-const MIX = 0.3;
+const MIX = 0.26;
 /** And each part. */
 const LOUD: Record<Part, number> = { tuba: 0.3, horns: 0.05, whistle: 0.115, reeds: 0.055, bells: 0.06 };
 const BEATS: Record<Drum, number> = { bass: 0.42, snare: 0.2, clash: 0.11, splash: 0.16, woof: 0.3 };

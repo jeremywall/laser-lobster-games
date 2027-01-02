@@ -19,7 +19,7 @@ const AGAIN: Partial<Record<What, number>> = { roll: 0.4, loop: 0.8, boost: 0.5,
 const ENGINE_EVERY = 0.05;
 /** How loud engines and the wind are. Yours goes on all game, so it's soft. */
 const OWN_ENGINE = 0.06;
-const THEIR_ENGINE = 0.1;
+const THEIR_ENGINE = 0.08;
 const WIND = 0.06;
 
 /** A plane to hear the engine of. */
@@ -76,18 +76,18 @@ const MADE: Record<What, (m: Maker, hard: number, pitch: number) => void> = {
     tone({ from: 120, to: 250, lasts: 0.2, loud: 0.2 + hard * 0.3 });
   },
   roll({ tone, hiss }) {
-    hiss({ from: 450, to: 1900, lasts: 0.35, loud: 0.34, rise: 0.15, narrow: 2 });
-    hiss({ from: 1900, to: 500, at: 0.28, lasts: 0.4, loud: 0.3, rise: 0.08, narrow: 2 });
-    tone({ from: 480, to: 960, lasts: 0.4, loud: 0.05, rise: 0.1 });
+    hiss({ from: 450, to: 1900, lasts: 0.35, loud: 0.75, rise: 0.15, narrow: 2 });
+    hiss({ from: 1900, to: 500, at: 0.28, lasts: 0.4, loud: 0.65, rise: 0.08, narrow: 2 });
+    tone({ from: 480, to: 960, lasts: 0.4, loud: 0.08, rise: 0.1 });
   },
   loop({ tone, hiss }) {
     // A slide whistle, up and over.
     tone({ from: 440, to: 1180, lasts: 0.95, loud: 0.13, rise: 0.12 });
     tone({ from: 1180, to: 440, at: 0.85, lasts: 0.9, loud: 0.13, rise: 0.12 });
-    hiss({ from: 400, to: 1500, lasts: 1.1, loud: 0.26, rise: 0.5, narrow: 2 });
+    hiss({ from: 400, to: 1500, lasts: 1.1, loud: 0.45, rise: 0.5, narrow: 2 });
   },
   boost({ tone, hiss }) {
-    hiss({ from: 320, to: 1700, lasts: 0.6, loud: 0.34, rise: 0.12 });
+    hiss({ from: 320, to: 1700, lasts: 0.6, loud: 0.65, rise: 0.12 });
     tone({ wave: 'sawtooth', from: 85, to: 190, lasts: 0.45, loud: 0.12, rise: 0.08 });
   },
 
@@ -98,7 +98,7 @@ const MADE: Record<What, (m: Maker, hard: number, pitch: number) => void> = {
     m.hiss({ from: 500, to: 2700, at: 0.03, lasts: 0.7, loud: 0.4, rise: 0.08 });
     quack(m, 1.1, 0.5, 0.16);
   },
-  quack: (m, _, pitch) => quack(m, pitch, 0.62),
+  quack: (m, _, pitch) => quack(m, pitch, 0.85),
   squeak({ tone }) {
     tone({ from: 1300, to: 2500, lasts: 0.1, loud: 0.16 });
     tone({ from: 2500, to: 1000, at: 0.09, lasts: 0.28, loud: 0.17 });
@@ -149,8 +149,8 @@ const MADE: Record<What, (m: Maker, hard: number, pitch: number) => void> = {
     tune(m, [523, 659, 784, 1047], 0.08, 0.24, 0.06);
   },
   woof({ tone, hiss }, _, pitch) {
-    tone({ wave: 'sawtooth', from: 210 * pitch, to: 430 * pitch, lasts: 0.08, loud: 0.5, rise: 0.02, mouth: [500 * pitch, 1150 * pitch] });
-    tone({ wave: 'sawtooth', from: 430 * pitch, to: 190 * pitch, at: 0.055, lasts: 0.19, loud: 0.7, mouth: [1150 * pitch, 520 * pitch] });
+    tone({ wave: 'sawtooth', from: 210 * pitch, to: 430 * pitch, lasts: 0.08, loud: 0.75, rise: 0.02, mouth: [500 * pitch, 1150 * pitch] });
+    tone({ wave: 'sawtooth', from: 430 * pitch, to: 190 * pitch, at: 0.055, lasts: 0.19, loud: 1, mouth: [1150 * pitch, 520 * pitch] });
     hiss({ from: 1300 * pitch, to: 700 * pitch, at: 0.02, lasts: 0.12, loud: 0.14 });
   },
 

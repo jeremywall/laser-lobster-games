@@ -448,13 +448,13 @@ the bottom says what Grab or Use will do there.
 
 ## Dogfight Club
 
-Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`. You're always flying
+Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`, and the game's own `src/speakers.ts` for the music. You're always flying
 forward. Your plane banks by itself as you turn, and levels out when you let go. A roll or a loop happens once for each
 press, however long you hold it. Up climbs, and a setting turns that round: it's remembered on the device. On a touch
 screen the buttons show once you touch it, and hide if you press a key or use a controller. The guns shoot for as long as you
 hold them, until they're too hot, and a shot bends a little toward a plane you're nearly aiming at, a bit more on touch. A rubber duck
 launches once for each press, and only when you're locked on: keep a plane in front of you for a second first. The Duck button shows how many you
-have, and turns yellow when you're locked on.
+have, and turns yellow when you're locked on. The music setting is remembered on the device too.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -466,6 +466,7 @@ have, and turns yellow when you're locked on.
 | Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |
 | Loop | R | △ (Y) | Loop button |
 | Turn up and down round | I | Share (View) | “Up climbs” button, top left (tap or click it) |
+| Music: normal, low or off | N | Click the right stick (R3) | “Music” button, top left (tap or click it) |
 
 ## Grandma's Purse
 
