@@ -172,7 +172,7 @@ const GNOME_SHOW = 70;
 
 const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', bubble: '🫧', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
-  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
+  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', neon: '🌆', random: '🎲',
 };
 /** How far each shot kicks the view up, in radians. */
 const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, bubble: 0.015, flame: 0 };
@@ -4481,7 +4481,7 @@ export const game: ClientGame<State, Action> = {
         }
       });
       setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
-        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–6. Arrows and Enter work too.');
       const teams = teamsText(state, me, nameOf);
       voteTeams.hidden = !teams;
       setText(voteTeams, teams ?? '');

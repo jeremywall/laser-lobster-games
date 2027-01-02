@@ -1,5 +1,5 @@
 /**
- * The four maps. The server and every browser build exactly the same one from
+ * The five maps. The server and every browser build exactly the same one from
  * the same kind and seed, so only those two numbers cross the network.
  *
  * x and z run along the ground and y is up. One unit is about a meter. A yaw of
@@ -7,11 +7,13 @@
  */
 
 import type { DisguiseKind } from './disguise.ts';
+import { CROSS_ROAD, foldAt, MAIN_ROAD, placeMountains, planTown, TOWN } from './mountains.ts';
+import type { Corner, Plan } from './mountains.ts';
 import type { PickupKind } from './shared.ts';
 import type { VehicleKind } from './vehicles.ts';
 
-export type MapKind = 'city' | 'island' | 'suburbs' | 'forest';
-export const MAP_KINDS: MapKind[] = ['city', 'island', 'suburbs', 'forest'];
+export type MapKind = 'city' | 'island' | 'suburbs' | 'forest' | 'neon';
+export const MAP_KINDS: MapKind[] = ['city', 'island', 'suburbs', 'forest', 'neon'];
 
 /** Square maps run from -HALF to HALF both ways. */
 export const HALF = 210;
@@ -34,7 +36,7 @@ export const AMMO_COUNT = 45;
 export const BUBBLE_GUN_COUNT = 20;
 /** The disguises that fit in on each map (see disguise.ts), and how many there are to find: half of each. */
 export const DISGUISES_ON: Record<MapKind, readonly [DisguiseKind, DisguiseKind]> = {
-  forest: ['bush', 'tree'], suburbs: ['gnome', 'bush'], city: ['crate', 'trashcan'], island: ['palm', 'crate'],
+  forest: ['bush', 'tree'], suburbs: ['gnome', 'bush'], city: ['crate', 'trashcan'], island: ['palm', 'crate'], neon: ['palm', 'crate'],
 };
 export const DISGUISE_COUNT = 28;
 /** How many bushes the Forest gets, the share of Suburbs houses with one or two against a wall, and how many trash cans the City gets. */
@@ -51,6 +53,7 @@ export const VEHICLES_ON: Record<MapKind, Record<VehicleKind, number>> = {
   suburbs: { car: 3, kart: 2, cart: 2, trike: 3, tub: 3, basket: 3 },
   forest: { car: 0, kart: 3, cart: 3, trike: 3, tub: 3, basket: 4 },
   island: { car: 0, kart: 3, cart: 3, trike: 3, tub: 4, basket: 3 },
+  neon: { car: 4, kart: 3, cart: 2, trike: 2, tub: 2, basket: 3 },
 };
 /** How far apart they keep, how much room each has round it, and how much clear road in front. */
 const VEHICLE_SPREAD = 45;
@@ -69,7 +72,8 @@ export const PAD_RADIUS = 1.7;
 /**
  * Change these to tune the hills on the Island and in the Forest: how many each map gets, how
  * wide they are (the radius, picked at random in this range) and how steep (each one's height is
- * its radius times a share picked in this range). The City and the Suburbs have `RISES` instead.
+ * its radius times a share picked in this range). The City and the Suburbs have `RISES` instead, and
+ * Neon has the angular mountains in mountains.ts.
  */
 export const HILLS: Partial<Record<MapKind, { count: number; radius: [number, number] }>> = {
   island: { count: 9, radius: [26, 50] },
@@ -131,7 +135,7 @@ const BOX_TILT = 0.8;
 
 export type Look =
   | 'building' | 'house' | 'shed' | 'crate' | 'rock' | 'car' | 'fence' | 'hedge' | 'hut' | 'cabin' | 'log'
-  | 'tower' | 'fountain' | 'bench';
+  | 'tower' | 'fountain' | 'bench' | 'pyramid' | 'cube' | 'wall';
 
 /**
  * A pitched roof on top of a box's walls. It's a solid wedge from `base` (the wall top) up to
@@ -175,6 +179,7 @@ export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyram
   house: { rise: 2.6, overhang: 0.6, pyramid: false },
   cabin: { rise: 2.2, overhang: 0.7, pyramid: false },
   hut: { rise: 2.6, overhang: 0.9, pyramid: true },
+  pyramid: { rise: 2.8, overhang: 0, pyramid: true },
 };
 
 /** Builds the roof for a box, if its look has one. The ridge runs along the longer side. */
@@ -214,8 +219,11 @@ export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind 
 export interface LootBox { x: number; z: number; y: number; yaw: number }
 /** A bounce pad, lying on the ground at `y` (0 if left out). */
 export interface Pad { x: number; z: number; y?: number }
-/** A round hill: `h` high in the middle, easing smoothly down to nothing `r` from it. */
-export interface Hill { x: number; z: number; r: number; h: number }
+/**
+ * A round hill: `h` high in the middle, easing smoothly down to nothing `r` from it. With `corners`,
+ * it's one of Neon's angular mountains instead, made of flat faces (see mountains.ts).
+ */
+export interface Hill { x: number; z: number; r: number; h: number; corners?: readonly Corner[] }
 /**
  * A long, winding dip with its middle at (x, z), running along the direction (ux, uz). It's `deep`
  * below the flat ground along a flat floor, and rises smoothly to nothing at its rim and at both ends.
@@ -253,7 +261,7 @@ export interface Arena {
   trashcans: Ornament[];
   /** Where the vehicles start. */
   vehicles: VehicleSpot[];
-  /** The Island's and the Forest's hills, or the City's and the Suburbs' gentle rises. */
+  /** The Island's and the Forest's hills, the City's and the Suburbs' gentle rises, or Neon's mountains. */
   hills: Hill[];
   /** The Forest's valleys. Other maps have none, and their ground is never below 0. */
   valleys: Valley[];
@@ -336,7 +344,8 @@ export function groundAt(a: Ground, x: number, z: number): number {
     const dz = z - hill.z;
     const near = (dx * dx + dz * dz) / (hill.r * hill.r);
     if (near >= 1) continue;
-    y += hill.h * (1 - near) * (1 - near);
+    if (hill.corners) y += foldAt(hill as Required<Hill>, dx, dz)[0];
+    else y += hill.h * (1 - near) * (1 - near);
   }
   if (a.valleys) for (const v of a.valleys) y += dipAt(v, x, z);
   return y;
@@ -350,6 +359,11 @@ export function slopeAt(a: Ground, x: number, z: number): [number, number] {
     const dz = z - hill.z;
     const near = (dx * dx + dz * dz) / (hill.r * hill.r);
     if (near >= 1) continue;
+    if (hill.corners) {
+      const [, x, z] = foldAt(hill as Required<Hill>, dx, dz);
+      [sx, sz] = [sx + x, sz + z];
+      continue;
+    }
     const k = (-4 * hill.h * (1 - near)) / (hill.r * hill.r);
     sx += k * dx;
     sz += k * dz;
@@ -397,8 +411,12 @@ function buildRises(spec: NonNullable<(typeof RISES)[MapKind]>, seed: number): H
   return rises;
 }
 
+/** Where Neon's roads run, from its seed. */
+export const neonPlan = (seed: number): Plan => planTown(seeded(seed ^ 0x6c8e9cf5));
+
 /** The hills for a map, from their own random numbers. They and the valleys come first, so everything else can stand on them. */
 function buildHills(kind: MapKind, seed: number, valleys: Valley[]): Hill[] {
+  if (kind === 'neon') return placeMountains(neonPlan(seed), seeded(seed ^ 0x5bd1e995), HALF - HILL_EDGE);
   const rises = RISES[kind];
   if (rises) return buildRises(rises, seed);
   const spec = HILLS[kind];
@@ -515,7 +533,8 @@ function keepsOut(hill: Hill, hills: Hill[], v: Valley): boolean {
 /** The highest the ground gets, found by looking all over the map, with a little to spare. */
 function peakOf(a: Ground): number {
   if (a.hills.length === 0) return 0;
-  let top = 0;
+  // A mountain's sharp top could be between the places it looks.
+  let top = Math.max(0, ...a.hills.map((hill) => (hill.corners ? hill.h : 0)));
   for (let x = -HALF; x <= HALF; x += 2) for (let z = -HALF; z <= HALF; z += 2) top = Math.max(top, groundAt(a, x, z));
   return top + 0.5;
 }
@@ -560,9 +579,9 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, valleys, peak: 0,
   };
   a.peak = peakOf(a);
-  /** The lowest and highest ground under a rectangle: its corners and middle, and in the Forest, where it bends the other way too, all over. */
+  /** The lowest and highest ground under a rectangle: its corners and middle, and in the Forest and Neon, where it bends the other way too, all over. */
   const groundUnder = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
-    if (valleys.length > 0) {
+    if (valleys.length > 0 || kind === 'neon') {
       let [low, high] = [Infinity, -Infinity];
       for (let i = 0; i <= 4; i++) {
         for (let k = 0; k <= 4; k++) {
@@ -653,6 +672,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
 
   if (kind === 'city') buildCity(a, random, box, tree, crate);
   else if (kind === 'suburbs') buildSuburbs(a, random, box, tree);
+  else if (kind === 'neon') buildNeon(a, random, box, tree, crate, rock);
   else if (kind === 'forest') {
     // A clearing in the middle and four more further out, so there's somewhere open to fight.
     const turn = random() * Math.PI * 2;
@@ -980,6 +1000,130 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
   a.strips.push({ x0: -HALF, x1: HALF, z0: -HALF, z1: HALF, look: 'lawn' });
   // The lawn goes underneath the roads.
   a.strips.unshift(a.strips.pop()!);
+}
+
+/** How far back from the middle of the main road Neon's two rows of buildings start, and how deep they are. The alley between them is 6 wide. */
+const ROWS = [{ from: 12, deep: 13 }, { from: 31, deep: 12 }] as const;
+/** The alleys between buildings beside each other, and the biggest lot. */
+const ALLEY = 4.2;
+const LOT = 15;
+/** Each of the steps up to a low roof is this much higher than the last, which is as far as people can jump. They're this wide. */
+const STEP = 1.45;
+const STEP_WIDE = 1.7;
+/** Change these to tune how much cover there is out on the open grid. */
+export const NEON_COVER = { pyramids: 34, cubes: 46, walls: 46, rocks: 44, crates: 60, cars: 16, palms: 190 };
+/** Nowhere out there is further than about this from something to hide behind. */
+const NEON_GAP = 13;
+
+function buildNeon(a: Arena, random: () => number, box: Place, tree: Plant, crate: (x: number, z: number) => boolean, rock: (x: number, z: number) => boolean) {
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const { turned, crossings } = neonPlan(a.seed);
+  // It's laid out along the main road (`u`) and across it (`v`), whichever way that runs.
+  const at = (u: number, v: number): [number, number] => (turned ? [v, u] : [u, v]);
+  const put = (u: number, v: number, long: number, wide: number, h: number, look: Look, gap = 0) => (
+    turned ? box(v, u, wide, long, h, look, gap) : box(u, v, long, wide, h, look, gap)
+  );
+  const strip = (u0: number, u1: number, v0: number, v1: number, look: Strip['look']) => {
+    a.strips.push(turned ? { x0: v0, x1: v1, z0: u0, z1: u1, look } : { x0: u0, x1: u1, z0: v0, z1: v1, look });
+  };
+  strip(-HALF, HALF, -MAIN_ROAD, MAIN_ROAD, 'road');
+  for (const c of crossings) {
+    const reach = c.through ? HALF : TOWN.wide + 2;
+    strip(c.at - CROSS_ROAD, c.at + CROSS_ROAD, -reach, reach, 'road');
+  }
+
+  // Parked cars along the curbs of the main road first, so there's always room for them.
+  for (let i = 0, cars = 0; i < 300 && cars < 22; i++) {
+    const u = between(-HALF + 8, HALF - 8);
+    if (crossings.some((c) => Math.abs(c.at - u) < 10)) continue;
+    if (put(u, (random() < 0.5 ? -1 : 1) * (MAIN_ROAD - 1.5), 4.6, 2.2, 1.5, 'car', 5)) cars++;
+  }
+
+  // The town: blocks between the roads across, each with two rows of buildings on both sides of the main road.
+  const edges = [-TOWN.long, ...crossings.flatMap((c) => [c.at - CROSS_ROAD, c.at + CROSS_ROAD]), TOWN.long];
+  for (let i = 0; i < edges.length; i += 2) {
+    const [u0, u1] = [edges[i]!, edges[i + 1]!];
+    for (const side of [-1, 1]) {
+      const [near, far] = [side * MAIN_ROAD, side * TOWN.wide];
+      strip(u0, u1, Math.min(near, far), Math.max(near, far), 'sidewalk');
+      for (const row of ROWS) {
+        const room = u1 - u0 - 4;
+        const count = Math.max(1, Math.ceil((room + ALLEY) / (LOT + ALLEY)));
+        const wide = (room - ALLEY * (count - 1)) / count;
+        for (let n = 0; n < count; n++) {
+          const u = u0 + 2 + wide / 2 + n * (wide + ALLEY);
+          const v = side * (row.from + row.deep / 2);
+          if (random() < (row === ROWS[0] ? 0.1 : 0.24)) {
+            // An empty lot, with a few things to duck behind.
+            put(u + between(-2, 2), v, 2.4, 2.4, between(1.6, 2.2), 'cube', 2);
+            for (let k = 0; k < 2; k++) tree(...at(u + between(-wide / 2, wide / 2), v + between(-5, 5)), between(0.9, 1.2), 'palm', 4);
+            for (let k = 0; k < 3; k++) crate(...at(u + between(-wide / 2, wide / 2), v + between(-5, 5)));
+            continue;
+          }
+          if (random() < 0.4) {
+            // A low one, with steps up to its roof from the alley between the rows.
+            const steps = random() < 0.6 ? 2 : 3;
+            if (!put(u, v, wide, row.deep, (steps + 1) * STEP, 'building')) continue;
+            const wall = side * (row === ROWS[0] ? row.from + row.deep + STEP_WIDE / 2 + 0.01 : row.from - STEP_WIDE / 2 - 0.01);
+            const way = random() < 0.5 ? -1 : 1;
+            for (let k = 0; k < steps; k++) put(u + way * (k - 1) * (STEP_WIDE + 0.01), wall, STEP_WIDE, STEP_WIDE, (k + 1) * STEP, 'cube');
+          } else {
+            // Taller toward the middle of town.
+            put(u, v, wide, row.deep, between(6.5, 13) * (1.45 - Math.abs(u) / 260), 'building');
+          }
+        }
+      }
+    }
+  }
+  // Something on the sidewalks here and there.
+  for (let i = 0; i < 34; i++) crate(...at(between(-TOWN.long, TOWN.long), (random() < 0.5 ? -1 : 1) * between(9.5, 11)));
+  for (let i = 0; i < 40; i++) tree(...at(between(-TOWN.long, TOWN.long), (random() < 0.5 ? -1 : 1) * 9.6), between(0.9, 1.2), 'palm', 14);
+
+  // The open grid, all over the rest of the map.
+  const inTown = (x: number, z: number) => Math.abs(turned ? x : z) < TOWN.wide + 2 && Math.abs(turned ? z : x) < TOWN.long + 2;
+  const roads = a.strips.filter((s) => s.look === 'road');
+  const onRoad = (x: number, z: number, room: number) => roads.some((s) => x > s.x0 - room && x < s.x1 + room && z > s.z0 - room && z < s.z1 + room);
+  const pyramid = (x: number, z: number) => {
+    const wide = between(4.6, 6.4);
+    return box(x, z, wide, wide, 0.9, 'pyramid', 2.8);
+  };
+  const cube = (x: number, z: number) => {
+    const wide = between(1.9, 3.4);
+    return box(x, z, wide, wide, between(1.5, 3.2), 'cube', 2.8);
+  };
+  const wall = (x: number, z: number) => {
+    const long = between(4.5, 7.5);
+    return random() < 0.5 ? box(x, z, long, 0.7, 1.25, 'wall', 2.8) : box(x, z, 0.7, long, 1.25, 'wall', 2.8);
+  };
+  const car = (x: number, z: number) => (random() < 0.5 ? box(x, z, 4.6, 2.2, 1.5, 'car', 2.8) : box(x, z, 2.2, 4.6, 1.5, 'car', 2.8));
+  const palm = (x: number, z: number) => tree(x, z, between(0.9, 1.3), 'palm', 5);
+  const scatter = (count: number, room: number, place: (x: number, z: number) => boolean) => {
+    for (let i = 0, placed = 0; i < count * 30 && placed < count; i++) {
+      const [x, z] = [between(-HALF + 6, HALF - 6), between(-HALF + 6, HALF - 6)];
+      if (!inTown(x, z) && !onRoad(x, z, room) && place(x, z)) placed++;
+    }
+  };
+  scatter(NEON_COVER.pyramids, 5, pyramid);
+  scatter(NEON_COVER.cubes, 3, cube);
+  scatter(NEON_COVER.walls, 4, wall);
+  scatter(NEON_COVER.rocks, 3, rock);
+  scatter(NEON_COVER.cars, 3, car);
+  scatter(NEON_COVER.crates, 2, crate);
+  scatter(NEON_COVER.palms, 2, palm);
+
+  // Then the gaps are filled in, so there's never a long run without something to hide behind.
+  const hides = (x: number, z: number) => (
+    a.boxes.some((b) => Math.hypot(x - clamp(x, b.x0, b.x1), z - clamp(z, b.z0, b.z1)) < NEON_GAP) || a.trees.some((t) => Math.hypot(t.x - x, t.z - z) < NEON_GAP)
+  );
+  const fillers = [cube, wall, rock, crate, palm];
+  for (let x = -HALF + 12; x <= HALF - 12; x += 6) {
+    for (let z = -HALF + 12; z <= HALF - 12; z += 6) {
+      for (let i = 0; i < 12 && !hides(x, z); i++) {
+        const [px, pz] = [x + between(-5, 5), z + between(-5, 5)];
+        if (!onRoad(px, pz, 2)) fillers[Math.floor(random() * fillers.length)]!(px, pz);
+      }
+    }
+  }
 }
 
 // --- Bumping into things ---

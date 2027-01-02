@@ -60,6 +60,7 @@ export const manifest: GameManifest = {
         { value: 'island', label: 'Island' },
         { value: 'suburbs', label: 'Suburbs' },
         { value: 'forest', label: 'Forest' },
+        { value: 'neon', label: 'Neon' },
       ],
     },
     {
@@ -227,7 +228,7 @@ export const manifest: GameManifest = {
     { action: 'Open or close the dance wheel', keys: 'B', pad: 'D-pad ↑ (opens)', touch: '💃 button (shows while you can dance)' },
     { action: 'Pick a dance (wheel open)', keys: '1–4 (Q and E pick 4 and 2)', pad: 'D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2)', touch: 'Tap or click a dance' },
     { action: 'Map vote: move along the maps', keys: '← and →, or Q and E', pad: 'L1 (LB) and R1 (RB), or d-pad ← and →' },
-    { action: 'Map vote: vote', keys: 'Enter or Space for the one picked, or 1–5 for that map', pad: '✕ (A)', touch: 'Tap or click a map card' },
+    { action: 'Map vote: vote', keys: 'Enter or Space for the one picked, or 1–6 for that map', pad: '✕ (A)', touch: 'Tap or click a map card' },
     { action: 'Watch someone else (knocked out in a solo game)', keys: 'Space, E, F or Enter', pad: '✕ (A), R1 (RB), d-pad → or R2 (RT)', touch: 'Jump button, or fire' },
     { action: 'Ghost: float around', keys: 'WASD or arrows', pad: 'Left stick', touch: 'Left-half thumb joystick' },
     { action: 'Ghost: look around', pad: 'Right stick', touch: 'Mouse (locked) or drag' },
