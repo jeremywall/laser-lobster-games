@@ -66,6 +66,8 @@ const BEFORE: Record<MapKind, Made> = {
   island: { solid: '6eeb7d08d282dfa3', triangles: 432676, draws: 127 },
   suburbs: { solid: '8f9c155f9cf30006', triangles: 671272, draws: 269 },
   forest: { solid: 'eca375f30483358b', triangles: 773274, draws: 186 },
+  // New in 1.21.0.
+  neon: { solid: '?', triangles: 0, draws: 0 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 

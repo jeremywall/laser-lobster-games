@@ -32,15 +32,17 @@ export const NEON = {
   /** Each building's edges are one of these. */
   trims: [0x2fe0ff, 0xff5a8c, 0x5a86ff, 0xff8a3c],
   cube: { body: 0x1f1b46, edge: 0x2fe0ff }, pyramid: { body: 0x2f1a47, edge: 0xff5a8c }, wall: { body: 0x1c2450, edge: 0x5a86ff }, crate: { body: 0x9a86e0, edge: 0xff9a3c },
-  rock: { body: 0x4b3c72, edge: 0x8f6fd8 }, car: 0x2fe0ff, curb: 0x1ba6c4, lane: 0xf0c84a,
+  rock: { body: 0x4b3c72, edge: 0x7c5fc4 }, car: 0x2fe0ff, curb: 0x1ba6c4, lane: 0xf0c84a,
   /** A mountain's edges, from its foot to its top, and the canyon's. */
   mountain: { foot: 0xb02ac0, top: 0xffa052 }, canyon: { floor: 0x2a6cff, rim: 0x2fe0ff },
   leaves: [0xff5fae, 0x38d6e8], bark: [0.4, 0.32, 0.72] as const,
   /** The light round the edges of people, so nobody vanishes against dark ground. */
   rim: 0xb9a4ff,
 } as const;
-/** How much brighter everything that glows is with bloom on, so it's over what bloom picks out (see finish.ts), and without it. */
-const GLOWS = { bloom: 2.7, plain: 1.15 } as const;
+/** How much brighter everything that glows is with bloom on (High), and without it. */
+const GLOWS = { bloom: 1.75, plain: 1.15 } as const;
+/** High: how much wider than a glowing line the soft glow round it is, and how bright. Most of these colors aren't what bloom calls bright (see finish.ts), so they have their own. */
+const HALO = { wider: 7, strength: 0.34 } as const;
 /** How wide one square of the grid is, and how much of it its line is. */
 const GRID = { cell: 4, line: 0.03 } as const;
 /** The grid's gone by this share of the way to where the fog's thickest, having started to go at the first. */
@@ -52,12 +54,30 @@ const SUN = { up: 0.17, wide: 0.19, light: 0.62 } as const;
 
 /** Everything the map's shaders share. */
 const uniforms = {
-  neonTime: { value: 0 }, neonGlow: { value: 1 }, neonSun: { value: new THREE.Vector3(1, 0, 0) },
+  neonTime: { value: 0 }, neonGlow: { value: 1 }, neonHaze: { value: new THREE.Color() }, neonSun: { value: new THREE.Vector3(1, 0, 0) },
   neonLand: { value: null as THREE.DataTexture | null }, neonFronts: { value: null as THREE.Texture | null },
   /** Which way the strip runs (1, 0) or (0, 1), and how far it reaches from the middle. */
   neonStrip: { value: new THREE.Vector3(1, 0, 100) },
 };
 const color = (hex: number) => new THREE.Color(hex);
+/**
+ * three.js mixes fog in after it's mapped colors to the screen, when it draws straight to that (below High): so the haze comes out just as it's written, where
+ * everything else comes out darker. This is the color that comes out as \`hex\`, for the sky and the far mountains to meet the fog without a seam. It undoes \`ACESFilmicToneMapping\`.
+ */
+function unmapped(hex: number): THREE.Color {
+  const exposure = 1.05 / 0.6;
+  const into = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777);
+  const out = new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
+  const c = new THREE.Vector3(...color(hex).toArray()).applyMatrix3(out.invert());
+  // y = (x (x + a) - b) / (x (d x + e) + g), the other way round.
+  const undo = (y: number) => {
+    const [a, b, d, e, g] = [0.0245786, 0.000090537, 0.983729, 0.432951, 0.238081];
+    const [p, q, r] = [1 - d * y, a - e * y, -b - g * y];
+    return (-q + Math.sqrt(q * q - 4 * p * r)) / (2 * p);
+  };
+  const v = new THREE.Vector3(undo(c.x), undo(c.y), undo(c.z)).applyMatrix3(into.invert()).divideScalar(exposure);
+  return new THREE.Color(Math.max(0, v.x), Math.max(0, v.y), Math.max(0, v.z));
+}
 /** A color as a shader has it, which is how bright it really is and not what's sent to the screen. */
 const glsl = (hex: number) => `vec3( ${color(hex).toArray().map((n) => n.toFixed(5)).join(', ')} )`;
 const f = (n: number) => n.toFixed(4);
@@ -112,6 +132,7 @@ export function createNeonSky(strip: NeonStrip): THREE.Mesh {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 neonSun;
+      uniform vec3 neonHaze;
       uniform float neonGlow;
       varying vec3 vAt;
       ${SKY}
@@ -125,22 +146,23 @@ export function createNeonSky(strip: NeonStrip): THREE.Mesh {
         vec3 off = way * 70.0 - cell - 0.5;
         c += vec3( 0.8, 0.75, 1.0 ) * step( 0.9955, star ) * smoothstep( 0.2, 0.05, length( off ) ) * smoothstep( 0.16, 0.45, way.y );
         // The sun: where this is on it, from -1 to 1 across and up.
-        float ahead = dot( way.xz, neonSun.xz );
-        if ( ahead > 0.0 ) {
+        float toward = dot( way.xz, neonSun.xz ), ahead = max( toward, 0.2 );
+        {
           vec2 at = vec2( dot( way.xz, vec2( - neonSun.z, neonSun.x ) ), way.y ) / ahead;
           at = ( at - vec2( 0.0, ${f(SUN.up)} ) ) / ${f(SUN.wide)};
-          float out1 = length( at ), edge = fwidth( out1 );
-          c += ${glsl(NEON.sun.bottom)} * 0.5 * exp( - 2.4 * max( out1 - 0.9, 0.0 ) );
+          // Only in front of it: behind you there'd be another.
+          float out1 = length( at ) + 50.0 * step( toward, 0.3 ), edge = min( fwidth( out1 ), 0.1 );
+          c += ${glsl(NEON.sun.bottom)} * 0.42 * neonGlow * exp( - 2.4 * max( out1 - 0.9, 0.0 ) );
           vec3 disc = mix( mix( ${glsl(NEON.sun.bottom)}, ${glsl(NEON.sun.middle)}, smoothstep( -0.9, 0.0, at.y ) ), ${glsl(NEON.sun.top)}, smoothstep( -0.05, 0.75, at.y ) ) * mix( 1.15, neonGlow, 0.5 );
           // Dark stripes across it, thicker toward the bottom.
           float down = ( 0.34 - at.y ) * 5.2;
           float thick = clamp( 0.1 + ( 0.34 - at.y ) * 0.48, 0.0, 0.86 );
-          float soft = fwidth( down ) + 0.01;
+          float soft = min( fwidth( down ), 0.3 ) + 0.01;
           float stripe = step( 0.0, down ) * ( 1.0 - smoothstep( thick - soft, thick + soft, fract( down ) ) ) * smoothstep( 0.0, soft, fract( down ) );
           disc = mix( disc, mix( c, ${glsl(NEON.sun.stripes)}, 0.72 ), stripe );
           c = mix( c, disc, 1.0 - smoothstep( 1.0 - edge, 1.0 + edge, out1 ) );
         }
-        c = mix( c, ${glsl(NEON.sky.haze)}, smoothstep( 0.012, -0.03, way.y ) );
+        c = mix( c, neonHaze, 1.0 - smoothstep( -0.03, 0.012, way.y ) );
         gl_FragColor = vec4( c, 1.0 );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -215,11 +237,11 @@ export class Bars {
   }
 }
 
-/** The glowing lines' material. Far off they're `haze` colored if they fade into the fog. */
-export function barMaterial(fog = true): THREE.MeshBasicMaterial {
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog });
-  change(material, 'bars', (shader) => {
-    shader.vertexShader = `attribute vec3 way;\nattribute vec2 edge;\nvarying float vDim;\n${shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+/** The glowing lines' material. With `fog` they fade into it far off. With `halo` it's the soft glow round them instead, which goes over them. */
+export function barMaterial(fog = true, halo = false): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog, ...(halo && { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }) });
+  change(material, `bars${halo ? ' halo' : ''}`, (shader) => {
+    shader.vertexShader = `attribute vec3 way;\nattribute vec2 edge;\nvarying float vDim;\nvarying vec2 vAcross;\n${shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
       {
         vec3 along = way;
         #ifdef USE_INSTANCING
@@ -227,19 +249,25 @@ export function barMaterial(fog = true): THREE.MeshBasicMaterial {
         #endif
         along = normalize( ( modelViewMatrix * vec4( along, 0.0 ) ).xyz );
         float off = length( mvPosition.xyz );
-        float wide = abs( edge.x );
+        float wide = abs( edge.x )${halo ? ` * ${f(HALO.wider)}` : ''};
+        vAcross = vec2( sign( edge.x ), length( mvPosition.xyz ) );
         // About a pixel and a bit across at least, on a screen 800 high.
         float least = off * 0.0014 / projectionMatrix[ 1 ][ 1 ];
         float drawn = max( wide, wide > 0.0 ? least : 0.0 );
         vDim = wide > 0.0 ? mix( 1.0, wide / drawn, 0.55 ) : 0.0;
         vec3 side = cross( along, mvPosition.xyz );
-        mvPosition.xyz += normalize( side + vec3( 0.0, 1e-5, 0.0 ) ) * sign( edge.x ) * drawn + along * edge.y;
+        mvPosition.xyz += normalize( side + vec3( 0.0, 1e-5, 0.0 ) ) * sign( edge.x ) * drawn + along * edge.y${halo ? ' * 0.0' : ''};
         gl_Position = projectionMatrix * mvPosition;
         // A little nearer as far as what hides what goes, so it's never half in the wall it's on.
-        vec4 near = projectionMatrix * vec4( mvPosition.xyz * max( 0.5, 1.0 - ( wide * 1.5 + 0.002 * off ) / off ), 1.0 );
+        vec4 near = projectionMatrix * vec4( mvPosition.xyz * max( 0.5, 1.0 - ( ${halo ? '0.15' : 'wide * 1.5'} + 0.002 * off ) / off ), 1.0 );
         gl_Position.z = near.z / near.w * gl_Position.w;
       }`)}`;
-    shader.fragmentShader = `uniform float neonGlow;\nvarying float vDim;\n${shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= neonGlow * vDim;')}`;
+    shader.fragmentShader = `uniform float neonGlow;\nvarying float vDim;\nvarying vec2 vAcross;\n${shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.rgb *= neonGlow * vDim;${halo ? `
+  float across = 1.0 - abs( vAcross.x );
+  diffuseColor.rgb *= ${f(HALO.strength)} * across * across;` : ''}`)
+      // Added to what's behind it, fog would only make it brighter.
+      .replace('#include <fog_fragment>', halo ? '#ifdef USE_FOG\n  gl_FragColor.rgb *= 1.0 - smoothstep( fogNear, fogFar, vFogDepth );\n#endif' : '#include <fog_fragment>')}`;
   });
   return material;
 }
@@ -627,7 +655,7 @@ function createSigns(arena: Arena, fronts: readonly Front[], sheet: HTMLCanvasEl
     shader.vertexShader = `attribute vec2 pulse;\nuniform float neonTime;\nvarying float vPulse;\n${shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   // Slowly up and down, each in its own time.
   vPulse = pulse.y * ( 1.0 + ${f(SIGN_PULSE.by)} * sin( neonTime * ${f((Math.PI * 2) / SIGN_PULSE.seconds)} + pulse.x ) );`)}`;
-    shader.fragmentShader = `uniform float neonGlow;\nvarying float vPulse;\n${shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vPulse * neonGlow;')}`;
+    shader.fragmentShader = `uniform float neonGlow;\nvarying float vPulse;\n${shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vPulse * mix( 1.0, neonGlow, 0.5 );')}`;
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'neon signs';
@@ -682,7 +710,8 @@ function createRange(arena: Arena): THREE.Group {
     const face = (spots: readonly Vec[], light: number) => {
       for (const [x, y, z] of spots) {
         at.push(x, y, z);
-        c.copy(haze).lerp(lit, light * THREE.MathUtils.clamp(y / high, 0, 1)).toArray(colors, colors.length);
+        // The last number is how much of it isn't haze.
+        colors.push(lit.r, lit.g, lit.b, light * THREE.MathUtils.clamp(y / high, 0, 1));
       }
     };
     for (let k = 0; k < sides; k++) {
@@ -703,9 +732,13 @@ function createRange(arena: Arena): THREE.Group {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
   const group = new THREE.Group();
-  const peaks = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+  change(material, 'range', (shader) => {
+    shader.fragmentShader = `uniform vec3 neonHaze;\n${shader.fragmentShader.replace('#include <color_fragment>', '  diffuseColor.rgb = mix( neonHaze, vColor.rgb, vColor.a );')}`;
+  });
+  const peaks = new THREE.Mesh(geometry, material);
   peaks.name = 'far mountains';
   group.add(peaks, ...bars.meshes(barMaterial(false), () => 'all'));
   return group;
@@ -719,8 +752,8 @@ export interface NeonLook {
   signs: THREE.Mesh;
   /** Puts out a building's sign if a rocket hit it. */
   dim(index: number, spots: readonly { at: Vec; reach: number }[]): void;
-  /** Medium and High have shiny ground and glass (`fine`), and High has bloom, which needs everything that glows to be brighter. */
-  setLook(fine: boolean, bloom: boolean): void;
+  /** Medium and High have shiny ground and glass (`fine`), and High has bloom, with everything that glows a bit brighter, and maps its colors to the screen at the very end (`finish`). */
+  setLook(fine: boolean, bloom: boolean, finish: boolean): void;
   update(time: number): void;
   /** Keeps a material changing along with the rest. */
   follows<M extends THREE.Material>(material: M): M;
@@ -749,7 +782,8 @@ export function createNeonLook(arena: Arena): NeonLook {
   };
   return {
     group, signs: mesh, dim,
-    setLook(fine, bloom) {
+    setLook(fine, bloom, finish) {
+      uniforms.neonHaze.value.copy(finish ? color(NEON.sky.haze) : unmapped(NEON.sky.haze));
       uniforms.neonGlow.value = bloom ? GLOWS.bloom : GLOWS.plain;
       if (fine === isFine) return;
       isFine = fine;
@@ -797,7 +831,7 @@ export function creaseLines(arena: Arena, bars: Bars, drawn: (x: number, z: numb
     const folds = (hill.big ?? hill.valley)?.folds ?? [];
     const [low, high] = hill.valley ? [color(NEON.canyon.floor), color(NEON.canyon.rim)] : [color(NEON.mountain.foot), color(NEON.mountain.top)];
     const tint = (y: number) => tone.copy(low).lerp(high, THREE.MathUtils.clamp(hill.valley ? 1 - y / hill.h : y / 24, 0, 1)).getHex();
-    const wide = hill.valley ? 0.06 : 0.06 + Math.min(0.06, hill.h * 0.003);
+    const wide = hill.valley ? 0.06 : 0.045 + Math.min(0.05, hill.h * 0.002);
     for (const [x0, y0, z0, x1, y1, z1] of folds) {
       // In short pieces, as the ground's drawn a little over a crease that goes in.
       const pieces = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 4));

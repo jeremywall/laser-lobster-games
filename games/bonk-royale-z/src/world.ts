@@ -720,7 +720,7 @@ const BITTEN: ReadonlySet<Prop3D> = new Set<Prop3D>(['houseWalls', 'houseRoof', 
 /** Neon: how wide a crate's glowing edges are, how long each piece of a building's is, how sharp one of a rock's has to be to be lit, in degrees, and how much leaves glow. */
 const CRATE_EDGE = 0.05;
 const EDGE_PIECE = 1.3;
-const ROCK_EDGES = 24;
+const ROCK_EDGES = 36;
 const LEAVES_LIT = 0.55;
 /** How much further round a hit a building's edges are broken than its other trim is missing. */
 const EDGES_BREAK = 1.7;
@@ -1748,6 +1748,7 @@ export function createWorld(arena: Arena, rung: number): World {
 
   // --- Neon's glowing edges, signs and sky ---
   /** Each building's edges, in pieces: where each is, and how to put it out. */
+  const [barMeshes, halos]: [THREE.Mesh[], THREE.Mesh[]] = [[], []];
   const edgePieces = new Map<number, { at: Vec; out: () => void }[]>();
   if (neon) {
     for (const mesh of bars.meshes(barMaterial(), chunkOf, ({ at, id }, out) => {
@@ -1756,8 +1757,25 @@ export function createWorld(arena: Arena, rung: number): World {
       const list = edgePieces.get(id);
       if (list) list.push({ at, out });
       else edgePieces.set(id, [{ at, out }]);
-    })) addPart(mesh);
+    })) {
+      addPart(mesh);
+      barMeshes.push(mesh);
+    }
     world.add(neon.signs, neon.group);
+  }
+  /** High: the soft glow round the lines, made the first time it's wanted. It's the same lines again, drawn wider. */
+  function setHalos(on: boolean) {
+    if (on && halos.length === 0) {
+      const material = barMaterial(true, true);
+      for (const { geometry } of barMeshes) {
+        const halo = new THREE.Mesh(geometry, material);
+        halo.name = 'neon glow';
+        halo.renderOrder = 1;
+        addPart(halo);
+        halos.push(halo);
+      }
+    }
+    for (const part of parts) if (halos.includes(part.mesh)) part.range = on ? mood.fogFar : -Infinity;
   }
   /** Breaks a building's edges, and its sign, round where rockets hit it. */
   function breakEdges(index: number, gone: readonly { at: Vec; reach: number }[]) {
@@ -2177,7 +2195,8 @@ export function createWorld(arena: Arena, rung: number): World {
     // These can come and go at any time.
     setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
     // Neon's sky is the same at every level, and it has no clouds.
-    neon?.setLook(on('materials'), on('finish') && on('bloom'));
+    neon?.setLook(on('materials'), on('finish') && on('bloom'), on('finish'));
+    setHalos(on('finish') && on('bloom'));
     if (neon) return;
     if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
     if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));

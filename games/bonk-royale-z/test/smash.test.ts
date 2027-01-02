@@ -387,7 +387,7 @@ test('nothing is left of it to see, at Low or at High, and everything else is ju
   for (const level of ['low', 'high'] as const) for (const kind of MAP_KINDS) {
     const match = fight(kind);
     const { arena, world } = browser(match, level);
-    const looks = { city: ['crate', 'bench', 'trashcan'], island: ['crate', 'tree'], suburbs: ['fence', 'shed', 'hedge', 'bush', 'tree'], forest: ['log', 'crate', 'bush', 'tree'] }[kind];
+    const looks = { city: ['crate', 'bench', 'trashcan'], island: ['crate', 'tree'], suburbs: ['fence', 'shed', 'hedge', 'bush', 'tree'], forest: ['log', 'crate', 'bush', 'tree'], neon: ['crate', 'tree'] }[kind];
     for (const look of looks) {
       const ids = ['bush', 'trashcan', 'tree'].includes(look) ? breakables(arena, (k) => k === look) : ofLook(arena, look);
       /** How far each way it reaches from its middle. */

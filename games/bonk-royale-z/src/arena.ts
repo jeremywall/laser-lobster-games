@@ -685,7 +685,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
 
   if (kind === 'city') buildCity(a, random, box, tree, crate);
   else if (kind === 'suburbs') buildSuburbs(a, random, box, tree);
-  else if (kind === 'neon') buildNeon(a, HALF, { random, down, box, tree, floorSpot: (hill) => floorSpot(hill.valley!, down) });
+  else if (kind === 'neon') buildNeon(a, HALF, { random, down, box, tree, ground: (x, z) => groundAt(a, x, z), floorSpot: (hill) => floorSpot(hill.valley!, down) });
   else if (kind === 'forest') {
     // A clearing in the middle and four more further out, so there's somewhere open to fight.
     const turn = random() * Math.PI * 2;

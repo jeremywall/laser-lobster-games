@@ -46,6 +46,8 @@ const CELL = 4;
 const EDGE = 12;
 /** Anywhere on open ground further than this from cover gets some. */
 const LONELY = 10;
+/** How far from straight the ground under a low wall can be. */
+const CREASE = 0.05;
 
 const range = (from: number, to: number, by: number) => Array.from({ length: Math.ceil((to - from) / by) }, (_, i) => from + i * by);
 
@@ -146,12 +148,14 @@ interface Builder {
   down: () => number;
   box(x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number): boolean;
   tree(x: number, z: number, size: number, kind: Tree['kind'], spacing: number): boolean;
+  /** How high the ground is. */
+  ground(x: number, z: number): number;
   /** Somewhere on a valley's floor. */
   floorSpot(hill: Hill): readonly [number, number];
 }
 
 /** Builds the strip, and puts cover all over the rest. */
-export function buildNeon(a: Arena, half: number, { random, down, box, tree, floorSpot }: Builder): void {
+export function buildNeon(a: Arena, half: number, { random, down, box, tree, ground, floorSpot }: Builder): void {
   const strip = a.strip!;
   const { alongX, crossings, reach } = strip;
   const between = (min: number, max: number, roll = random) => min + roll() * (max - min);
@@ -228,7 +232,11 @@ export function buildNeon(a: Arena, half: number, { random, down, box, tree, flo
   };
   const wall = (x: number, z: number) => {
     const long = between(4.5, 7.5);
-    return random() < 0.5 ? box(x, z, long, 0.7, 1.3, 'wall', 2.5) : box(x, z, 0.7, long, 1.3, 'wall', 2.5);
+    const [dx, dz] = random() < 0.5 ? [long / 2, 0] : [0, long / 2];
+    // One's too long to lie across a crease.
+    const [from, to] = [ground(x - dx, z - dz), ground(x + dx, z + dz)];
+    if ([0.25, 0.5, 0.75].some((t) => Math.abs(ground(x + dx * (t * 2 - 1), z + dz * (t * 2 - 1)) - from - (to - from) * t) > CREASE)) return false;
+    return dx ? box(x, z, long, 0.7, 1.3, 'wall', 2.5) : box(x, z, 0.7, long, 1.3, 'wall', 2.5);
   };
   const crate = (x: number, z: number) => box(x, z, 1.5, 1.5, 1.5, 'crate', 1.5);
   const scatter = (count: number, tries: number, place: (x: number, z: number) => boolean) => {
