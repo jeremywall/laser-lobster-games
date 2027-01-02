@@ -22,7 +22,7 @@ function seeded(seed: number) {
 function treeField(kind: Tree['kind'], size = 1): { a: Arena; tree: Tree } {
   const a = buildArena('forest', 1);
   const tree: Tree = { x: 0, z: 0, y: 0, size, kind };
-  Object.assign(a, { boxes: [], hills: [], pads: [], trees: [tree] });
+  Object.assign(a, { boxes: [], hills: [], valleys: [], pads: [], trees: [tree] });
   return { a, tree };
 }
 
@@ -125,7 +125,7 @@ test('loot dropped onto a tree keeps falling to the ground, where people can rea
   const match = new Match(['a'], seeded(3));
   match.useMap('forest', 4);
   const arena = match.arena!;
-  Object.assign(arena, { boxes: [], hills: [], pads: [], trees: [{ x: 0, z: 0, y: 0, size: 1, kind: 'round' }] });
+  Object.assign(arena, { boxes: [], hills: [], valleys: [], pads: [], trees: [{ x: 0, z: 0, y: 0, size: 1, kind: 'round' }] });
   while (match.phase !== 'play') match.tick();
   match.drops.push({ id: 999, kind: 'health', x: 0.2, y: 20, z: 0, vx: 0, vy: 0, vz: 0, until: Infinity });
   for (let i = 0; i < 100; i++) match.tick();

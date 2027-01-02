@@ -31,7 +31,7 @@ function fight(teams: string[][], limited: 'limited' | 'endless' = 'limited') {
   teams.forEach((ids, team) => { for (const id of ids) who(match, id).team = team; });
   match.useMap('city', 7);
   match.ufoAt = match.chickenAt = match.discoAt = match.lowGravityAt = match.pigeonAt = match.zooAt = Infinity;
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], loot: [], pads: [] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], loot: [], pads: [] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   giveGuns(match.players);

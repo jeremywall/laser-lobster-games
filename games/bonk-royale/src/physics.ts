@@ -77,9 +77,7 @@ export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, 
   // Walking down a slanted roof or a hill follows it, rather than dropping off every step.
   if (standing && !glide) {
     const down = roofBelow(a, b.x, b.z, b.y);
-    const slope = down >= 0 ? -1 : slopeBelow(a, b.x, b.z, b.y);
-    if (down >= 0) b.y = down;
-    else if (slope >= 0) b.y = slope;
+    b.y = down ?? slopeBelow(a, b.x, b.z, b.y) ?? b.y;
   }
   const floor = floorAt(a, b.x, b.z, b.y, crowns);
   b.vy -= GRAVITY * gravity * dt;

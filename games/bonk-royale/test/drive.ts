@@ -27,7 +27,7 @@ export function fight({ ids = ['a', 'b', 'c'], kind = 'kart', map = 'city', team
   for (const at of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'nightAt', 'mushroomAt', 'discoAt', 'lowGravityAt'] as const) {
     match[at] = Infinity;
   }
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [], loot: [], vehicles: [{ kind, x: 0, y: 0, z: 0, yaw: 0 }] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], pads: [], loot: [], vehicles: [{ kind, x: 0, y: 0, z: 0, yaw: 0 }] });
   match.vehicles = [newVehicle(0, match.arena!.vehicles[0]!)];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
@@ -64,5 +64,5 @@ export function drive(arena: Arena, kind: VehicleKind, d: Drive, seconds: number
 }
 export const still = (x = 0, z = 0, yaw = 0, y = 0): Drive => ({ x, y, z, yaw, vx: 0, vy: 0, vz: 0 });
 export function field(kind: MapKind = 'city', boxes: Box[] = []): Arena {
-  return { ...buildArena(kind, 7), boxes, trees: [], hills: [], pads: [], loot: [], pickups: [] };
+  return { ...buildArena(kind, 7), boxes, trees: [], hills: [], valleys: [], pads: [], loot: [], pickups: [] };
 }

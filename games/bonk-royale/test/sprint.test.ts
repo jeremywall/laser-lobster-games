@@ -28,6 +28,7 @@ function fight(...ids: string[]) {
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.hills = [];
+  match.arena!.valleys = [];
   match.arena!.pickups = [];
   match.arena!.loot = [];
   match.arena!.pads = [];
@@ -189,6 +190,7 @@ test('your own browser sprints the same as the server, and agrees with it', () =
   arena.boxes = [];
   arena.trees = [];
   arena.hills = [];
+  arena.valleys = [];
   arena.pads = [];
   const self = new Self(arena, view);
   for (let i = 0; i < 40; i++) {

@@ -23,7 +23,7 @@ function field(...ids: string[]) {
   match.ufoAt = match.chickenAt = Infinity;
   match.squatchAt = Infinity;
   const arena = match.arena!;
-  Object.assign(arena, { boxes: [], trees: [], hills: [], pickups: [], pads: [{ x: 0, z: 0 }] });
+  Object.assign(arena, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], pads: [{ x: 0, z: 0 }] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   giveGuns(match.players);
@@ -105,7 +105,7 @@ test('you can steer a long way while gliding down from a bounce, and land with n
 
 test('landing back on a pad waits a second before it throws you again', () => {
   const arena = buildArena('city', 5);
-  Object.assign(arena, { boxes: [], trees: [], hills: [], pads: [{ x: 0, z: 0 }] });
+  Object.assign(arena, { boxes: [], trees: [], hills: [], valleys: [], pads: [{ x: 0, z: 0 }] });
   const b: Body = { x: 0, y: 3, z: 0, vy: -GLIDE_FALL };
   const f: Flight = { gliding: true, rising: false, padReady: 0 };
   let now = 0;
@@ -128,7 +128,7 @@ test('landing back on a pad waits a second before it throws you again', () => {
 
 test('pads do nothing before the fight starts, or to anyone already in the air', () => {
   const arena = buildArena('city', 5);
-  Object.assign(arena, { boxes: [], trees: [], hills: [], pads: [{ x: 0, z: 0 }] });
+  Object.assign(arena, { boxes: [], trees: [], hills: [], valleys: [], pads: [{ x: 0, z: 0 }] });
   const b: Body = { x: 0, y: 0, z: 0, vy: 0 };
   const f: Flight = { gliding: false, rising: false, padReady: 0 };
   assert.equal(stepFlight(arena, b, f, 0, 0, 0.05, 1, false), -1);

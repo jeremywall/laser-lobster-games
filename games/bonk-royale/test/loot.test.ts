@@ -32,7 +32,7 @@ function fight(ids: string[], mode?: AmmoMode, kind: MapKind = 'city') {
   for (const at of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'nightAt', 'mushroomAt', 'discoAt', 'lowGravityAt'] as const) {
     match[at] = Infinity;
   }
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [], loot: [{ x: 0, y: 0, z: 2, yaw: 0 }] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], pads: [], loot: [{ x: 0, y: 0, z: 2, yaw: 0 }] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   match.players.forEach((p, i) => put(match, p.id, i * 60, i * 60));

@@ -35,7 +35,7 @@ function clearing(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('forest', 11);
   for (const key of ['ufoAt', 'squatchAt', 'lowGravityAt', 'chickenAt', 'discoAt', 'nightAt', 'mushroomAt'] as const) match[key] = Infinity;
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [] });
+  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], valleys: [], pickups: [], pads: [] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') tick(match);
   for (const p of match.players) Object.assign(p, { gliding: false, rising: false });
