@@ -3307,7 +3307,8 @@ Pictures at Low, before and after: `stills/low.jpg`.
 - **Nightfall** has been checked by tests, typechecking and the build, and drawn in a headless browser (software graphics) at dusk and at night, which is how its colors were picked. It
   hasn't been played, heard or seen on a real device. The frame rate on a phone or a Chromebook at Low hasn't been measured with the beta FPS counter; the fireflies and their glow are one draw each, and Low already leaves out the glow on the ground. Whether bots seeing 70% as far is
   fair, whether the night is too dark or not dark enough on a dim screen, and the owl and cricket
-  sound are untried.
+  sound are untried. People having no glow (#597) was looked at as still frames at every level, in 1st and 3rd person: someone 5 away is plain to see, someone 20 away
+  is a dark shape that's easy to miss against trees, and someone 50 away is only given away by their name tag. Whether that's fun in a real fight is untried.
 - **The magic mushroom ring** has been checked by tests (when it comes, the test option, sprouting
   and shrinking, the bounce and your browser's matching bounce, eating, both sizes' hit box,
   speed and damage, wearing off, sounds and bots), typechecking and the build. It hasn't been
