@@ -43,6 +43,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Lawn Time Ago](#lawn-time-ago)
+- [Neon Wreckers](#neon-wreckers)
 - [Paper Pilots](#paper-pilots)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
@@ -382,7 +383,7 @@ aren't made here. T is taken here too, so push-to-talk is only the 🗣️ butto
 | Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
 | Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
 | Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
-| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Map vote: vote | Enter or Space for the one picked, or 1–6 for that map | ✕ (A) | Tap or click a map card |
 | Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
 | Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
 | Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
@@ -506,6 +507,21 @@ the history book (tap or click it), which also turns by itself.
 | Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
 | Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
 | Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
+
+## Neon Wreckers
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the car drives itself; the
+buttons show once you touch the screen and hide if you press a key or use a controller. The weapon button always shows what
+you're holding, and how many uses are left.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Steer | A and D, or ← and → | Left stick, or d-pad ← and → (full lock) | ◀ and ▶ buttons |
+| Gas | W or ↑ | R2 (RT), by how far it’s squeezed, or ✕ (A) | Automatic on touch |
+| Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed, or ○ (B) | Brake button |
+| Turbo (hold) | Shift | R1 (RB) | Turbo button |
+| Drift (hold while steering) | Space | □ (X) | Drift button |
+| Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button, which shows what you have |
 
 ## Paper Pilots
 

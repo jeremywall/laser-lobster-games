@@ -19,15 +19,18 @@ const at = (n: number) => SIZE / 2 - n * SCALE;
 const COLORS: Record<string, string> = {
   building: '#6d6a66', house: '#9a5b48', cabin: '#6b4a32', hut: '#b98b5a', tower: '#d8312a', shed: '#8f6a48',
   crate: '#c79a62', rock: '#8a8a86', car: '#3b6fa8', fence: '#eeeeee', hedge: '#2f6a32', log: '#6e4a2e',
-  fountain: '#7fd0ee', bench: '#8a5a36',
+  fountain: '#7fd0ee', bench: '#8a5a36', cube: '#2fe0ff', pyramid: '#ff5a8c', wall: '#5a86ff',
 };
 const STRIPS = { road: '#4a4d52', sidewalk: '#b4b0a6', lawn: '#6fa84f', sand: '#e3cf98', path: '#9c8a6a' };
-const GROUND = { city: '#8a8578', island: '#7fb85a', suburbs: '#7d8f5a', forest: '#3f5233' };
+const GROUND = { city: '#8a8578', island: '#7fb85a', suburbs: '#7d8f5a', forest: '#3f5233', neon: '#1a0f30' };
+/** Neon's own colors for things other maps have too: dark buildings with the strip's road and sidewalks between them, mountains lit from their feet to their tops, and palms in pink and cyan. */
+const NEON = { looks: { building: '#8d7bd6', crate: '#ff9a3c', rock: '#5b4a8a', car: '#3b6fa8', bench: '#8a5a36' } as Record<string, string>, strips: { road: '#0a0612', sidewalk: '#123a52' } as Record<string, string>, high: '255, 110, 190', edge: '#ffb06a', palms: ['#ff5fae', '#38d6e8'] };
 
 export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   canvas.width = canvas.height = SIZE;
   const g = canvas.getContext('2d')!;
 
+  const neon = arena.kind === 'neon';
   const base = document.createElement('canvas');
   base.width = base.height = SIZE;
   const b = base.getContext('2d')!;
@@ -64,13 +67,24 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           continue;
         }
         if (height < 0.3) continue;
-        b.fillStyle = `rgba(255, 248, 214, ${(0.55 * Math.sqrt(Math.min(1, height / arena.peak))).toFixed(3)})`;
+        b.fillStyle = `rgba(${neon ? NEON.high : '255, 248, 214'}, ${(0.55 * Math.sqrt(Math.min(1, height / arena.peak))).toFixed(3)})`;
         b.fillRect(px, pz, cell, cell);
       }
     }
   }
+  // Neon's mountains are all creases, so those show too.
+  b.lineWidth = 0.8;
+  for (const hill of neon ? arena.hills : []) {
+    b.strokeStyle = hill.valley ? '#2f8fe0aa' : `${NEON.edge}88`;
+    b.beginPath();
+    for (const [x0, , z0, x1, , z1] of (hill.big ?? hill.valley)?.folds ?? []) {
+      b.moveTo(at(hill.x + x0), at(hill.z + z0));
+      b.lineTo(at(hill.x + x1), at(hill.z + z1));
+    }
+    b.stroke();
+  }
   for (const s of arena.strips) {
-    b.fillStyle = STRIPS[s.look];
+    b.fillStyle = (neon && NEON.strips[s.look]) || STRIPS[s.look];
     rect(Math.max(s.x0, -HALF), Math.min(s.x1, HALF), Math.max(s.z0, -HALF), Math.min(s.z1, HALF));
   }
   /** The ground on its own, for painting over what's been destroyed. */
@@ -84,14 +98,14 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     for (const t of arena.trees) {
       const [x, y, r] = [at(t.x), at(t.z), sizeOf(t)];
       if (!touches(x - r, x + r, y - r, y + r)) continue;
-      b.fillStyle = t.kind === 'pine' ? '#24502c' : '#3f8a3a';
+      b.fillStyle = neon ? NEON.palms[Math.abs(Math.floor(t.x)) % 2]! : t.kind === 'pine' ? '#24502c' : '#3f8a3a';
       b.beginPath();
       b.arc(x, y, r, 0, Math.PI * 2);
       b.fill();
     }
     for (const box of arena.boxes) {
       if (!touches(at(box.x1), at(box.x0), at(box.z1), at(box.z0))) continue;
-      b.fillStyle = COLORS[box.look] ?? '#777';
+      b.fillStyle = (neon && NEON.looks[box.look]) || (COLORS[box.look] ?? '#777');
       rect(box.x0, box.x1, box.z0, box.z1);
     }
     // Bounce pads: a pink ring with a white middle, big enough to spot.

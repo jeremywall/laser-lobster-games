@@ -34,7 +34,7 @@ repository was public.
    a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
 5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
-   request.
+   request. A second comment says where the time went (see "Where the time goes").
 6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
    pushes them to the same branch.
 7. **It merges itself.** When `checks.yml` passes on the pull request, `harness-automerge.yml`
@@ -155,6 +155,20 @@ what's left, and `.github/scripts/save-work.sh` pushes it. The `save` job is sep
 Claude works in never has a workflow token that can write to the repository. The finishing session was
 tried out on GitHub with #478.
 
+### Where the time goes
+
+Claude Code keeps a record of each session on the build's machine, with the time of every step. After the
+sessions, "Report where the time went" reads it with `tools/session-times` and puts a table on the run's page
+and on the issue: thinking and writing, running tests, typecheck and build, pictures and other scripts,
+git, and files, with the five slowest commands. A finishing session gets its own table.
+
+- **Thinking and writing** is all the time no command was running, so it includes waiting for Claude's answers.
+- **A command that does several things** counts as one kind, tests first. When two run at once, the time counts once.
+- **It works for a session that was cut off,** because the record is written step by step.
+- **Only totals and plain command names are shown,** never what a command printed, as the record holds everything
+  Claude saw and the repository is public. It's gone when the machine is.
+- **Left out:** the session that sorts out a conflict, which comes later. If the report fails, the build carries on.
+
 ## Versions
 
 Every pull request the harness opens bumps the version of what it changes, so beta and prod
@@ -190,12 +204,16 @@ approve, because `github-actions[bot]` opens them, and showed an "Approve workfl
 
 **Keeping checks quick.** `checks.yml` runs only on pull requests, not again on the push to
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
-use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's, Bonk
-Royale X's and Bonk Royale Z's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
-touch them checks in well under a minute. Claude does the same before it opens the pull request, with
-`pnpm test --changed`, so a small change doesn't wait for every game's tests. That also counts
-files not committed yet. The list of root setup files is in both `checks.yml` and
-`tools/test-runner/src/changed.ts`; keep the two the same.
+use them (`pnpm test --changed`), unless the root setup changed. Bonk Royale Z's tests take
+about 7 minutes, Bonk Royale's about 3, Bonk Royale X's about 2 and the rest a few seconds, so a pull
+request that doesn't touch them checks in well under a minute. Claude runs the same command before it
+opens the pull request, which also counts files not committed yet.
+
+The root setup is the root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `tsconfig.json`. Two
+changes to it don't test everything, because they can't break another game: a new site version, and a game
+or package added to the lockfile, or asking for something else, when nothing else in it changes. So a new
+game tests itself, the site and the server. A new or updated library does test everything. The rules are in
+`tools/test-runner/src/changed.ts`. Checks are stopped after 30 minutes, and then the pull request can't merge.
 
 **Following the tests in a log.** Every finished test's line says how far along the run is, such as
 `[ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)`, the same in a harness run, in
@@ -337,6 +355,7 @@ merging, keeps its label.
 | `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
+| `tools/session-times` | Says where a build's time went; `harness.yml` fetches it from `main` |
 | `tools/test-runner` | What `pnpm test` runs: counts the tests, runs them and prints how far along it is |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 
@@ -366,6 +385,7 @@ Done once, by the repo owner:
 | Claude's session | 90 min, 200 turns | `harness.yml` |
 | Finishing session | 25 min, 80 turns | `harness.yml` |
 | Unpushed work kept on the run's page | 14 days | `harness.yml` |
+| Checks on a pull request | 30 min | `checks.yml` |
 | Daily look for work | 09:17 UTC | `harness-next.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |

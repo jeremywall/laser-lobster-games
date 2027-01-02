@@ -38,7 +38,7 @@ sequenceDiagram
       Note over H: Claude builds it on harness/issue-n<br/>and runs typecheck, the tests of what changed and build
       Note over H: Bring in the latest main
       H->>P: Push the branch and open the pull request
-      H->>I: Label harness:pr-review-ready
+      H->>I: Label harness:pr-review-ready,<br/>and say where the time went
       P->>C: Starts the checks
       C-->>A: Passed
       A->>M: Merge the pull request

@@ -8,6 +8,7 @@ import { SQUARE_FULL_RANGE, SQUARE_LIGHTER_RANGE, squareDetailAt, TREE_FULL_FADE
 import * as foliage from '../src/foliage.ts';
 import { GOOD_NAMES, goodMesh, lootBody, lootLid, mushroomGills, padFrame, padMat } from '../src/goods.ts';
 import { createLootBox, createMushroom, createPad, createPickup, detailPickup } from '../src/models.ts';
+import { NEON } from '../src/neonlook.ts';
 import { LEVELS } from '../src/quality.ts';
 import { PROP_NAMES, propShape } from '../src/scenery.ts';
 import type { Prop3D } from '../src/scenery.ts';
@@ -66,6 +67,8 @@ const BEFORE: Record<MapKind, Made> = {
   island: { solid: '6eeb7d08d282dfa3', triangles: 432676, draws: 127 },
   suburbs: { solid: '8f9c155f9cf30006', triangles: 671272, draws: 269 },
   forest: { solid: 'eca375f30483358b', triangles: 773274, draws: 186 },
+  // New in 1.21.0.
+  neon: { solid: '94386c9eaee97422', triangles: 315942, draws: 210 },
 };
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 
@@ -110,7 +113,8 @@ test('close up High draws much more than Low, Medium something between, and turn
     const world = worldOf(kind, 'medium');
     world.setRung(LEVELS.low);
     world.follow(40, 40);
-    world.group.traverseVisible((o) => assert.ok(!o.name, `${kind}: ${o.name} is still drawn`));
+    // Neon's own sky, ground and glowing edges are the same at every level.
+    world.group.traverseVisible((o) => assert.ok(!o.name || (kind === 'neon' && /^(neon|far) /.test(o.name)), `${kind}: ${o.name} is still drawn`));
     const plain = worldOf(kind, 'low');
     plain.follow(40, 40);
     assert.deepEqual(drawn(world), drawn(plain), kind);
@@ -189,7 +193,7 @@ test('whatever stops a shot is drawn, in every version, and right where the shot
       assert.ok(sight !== null && Math.abs(sight - 0.8) < 0.32 * t.size, `${kind}: a ${t.kind} trunk is seen at ${sight}, and stops a shot at 0.8`);
     }
   }
-  for (const look of ['building', 'house', 'shed', 'crate', 'rock', 'car', 'fence', 'hedge', 'hut', 'cabin', 'log', 'fountain', 'bench']) assert.ok(looks.has(look), look);
+  for (const look of ['building', 'house', 'shed', 'crate', 'rock', 'car', 'fence', 'hedge', 'hut', 'cabin', 'log', 'fountain', 'bench', 'cube', 'pyramid', 'wall']) assert.ok(looks.has(look), look);
   assert.deepEqual([...versions].sort(), ['full', 'lighter', 'simple']);
 });
 
@@ -215,7 +219,7 @@ test('every thing on the map is drawn once: high poly or simple, never both and 
       });
       // Anything past the fog isn't drawn, so count what's been left out of the simple trees instead.
       world.group.traverse((o) => {
-        if (o instanceof THREE.InstancedMesh && !o.name && o.frustumCulled && (o.material as THREE.MeshStandardMaterial).color.getHex() === 0x8a6a4e) simpleTrunks += o.count;
+        if (o instanceof THREE.InstancedMesh && !o.name && o.frustumCulled && (o.material as THREE.MeshStandardMaterial).color.getHex() === (kind === 'neon' ? NEON.trunk : 0x8a6a4e)) simpleTrunks += o.count;
       });
       const away = arenas[kind].trees.map((t) => Math.hypot(t.x - x, t.z - z));
       assert.equal(simpleTrunks, away.filter((far) => far > TREE_LIGHTER_FADE[0] - 0.5).length, `${kind}: simple trees`);
@@ -229,7 +233,7 @@ test('every thing on the map is drawn once: high poly or simple, never both and 
         return Array.from({ length: steps }, (_, i) => ({ ...b, z0: b.z0 + ((b.z1 - b.z0) * i) / steps, z1: b.z0 + ((b.z1 - b.z0) * (i + 1)) / steps }));
       }).filter(upClose).length;
       assert.ok((fine.fencePiece ?? 0) >= pieces, `${kind}: ${fine.fencePiece ?? 0} of ${pieces} pieces of fence`);
-      for (const [look, name] of [['crate', 'crate'], ['car', 'car'], ['fence', 'fence'], ['log', 'log'], ['bench', 'bench'], ['house', 'houseWalls'], ['cabin', 'cabinWalls'], ['hut', 'hutTrim'], ['hedge', 'hedge']] as const) {
+      for (const [look, name] of [['crate', 'crate'], ['car', 'car'], ['fence', 'fence'], ['log', 'log'], ['bench', 'bench'], ['house', 'houseWalls'], ['cabin', 'cabinWalls'], ['hut', 'hutTrim'], ['hedge', 'hedge'], ['cube', 'neonCube'], ['wall', 'neonWall'], ['pyramid', 'neonPyramid']] as const) {
         // Squares that were just left hold on a bit longer, so there can be a few more.
         assert.ok((fine[name] ?? 0) >= close(look), `${kind}: ${fine[name] ?? 0} of ${close(look)} ${look}`);
       }
@@ -252,7 +256,7 @@ test('squares near you are full, then lighter, then simple, and far up everythin
 /** How big each thing is on the map: half its width, its height, half its depth. */
 const SIZES: Partial<Record<Prop3D, [number, number, number]>> = {
   crate: [0.75, 1.5, 0.75], fence: [0.15, 1.25, 5], bench: [1.5, 0.6, 0.4], log: [3, 0.9, 0.45], car: [1.1, 1.5, 2.3], trashcan: [0.42, 1.15, 0.42],
-  houseWalls: [5, 6.6, 5], houseRoof: [5.6, 6.6, 5.6], cabinWalls: [4, 4, 3], cabinRoof: [4.7, 6.2, 3.7], hutTrim: [3.9, 6, 3.9], shedTrim: [1.7, 2.55, 1.7], fountainTrim: [2.5, 1, 2.5],
+  houseWalls: [5, 6.6, 5], houseRoof: [5.6, 6.6, 5.6], cabinWalls: [4, 4, 3], cabinRoof: [4.7, 6.2, 3.7], hutTrim: [3.9, 6, 3.9], shedTrim: [1.7, 2.55, 1.7], fountainTrim: [2.5, 1, 2.5], neonCube: [0.5, 1, 0.5], neonWall: [0.5, 1, 0.5], neonPyramid: [0.5, 2.55, 0.5],
 };
 
 test('every prop has a full and a lighter version, about the size of what it stands for', () => {

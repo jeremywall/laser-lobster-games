@@ -254,8 +254,9 @@ test('roads, sidewalks, lawns and paint lie just over the ground everywhere, and
     if (a.strips.length === 0) continue;
     const world = createWorld(a, LEVELS.high);
     const sheet = sheetOf(world);
-    assert.equal(!!sheet, a.hills.length > 0);
-    const ground = sheet ? drawnAt(sheet.geometry) : () => -0.02;
+    // Neon's is in chunks, and says itself how high it's drawn.
+    assert.equal(!!sheet, a.hills.length > 0 && a.kind !== 'neon');
+    const ground = sheet ? drawnAt(sheet.geometry) : a.kind === 'neon' ? (x: number, z: number) => groundAt(a, x, z) + world.lies(x, z) : () => -0.02;
     const flat = world.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && !o.castShadow && o.geometry.getAttribute('position').count > 0 && o !== sheet
       && !(o.material as THREE.Material).transparent && o.userData.runs !== undefined);
     const random = seeded(8);
@@ -282,7 +283,8 @@ test('roads, sidewalks, lawns and paint lie just over the ground everywhere, and
         assert.equal(world.bumpMost(x, z), 0, 'and no rough ground pokes through it');
       }
     }
-    if (a.strips.some((s) => s.look === 'road')) assert.ok(painted > 10, `${name}: ${painted}`);
+    // Neon's lines are glowing edges instead, which test/neon.test.ts looks at.
+    if (a.kind !== 'neon' && a.strips.some((s) => s.look === 'road')) assert.ok(painted > 10, `${name}: ${painted}`);
     disposeAll(world.group);
   }
 });
@@ -291,7 +293,7 @@ test('marks, rings and glows lie over everything that is drawn on the ground', (
   for (const { name, a } of laid) {
     const world = createWorld(a, LEVELS.low);
     const sheet = sheetOf(world);
-    const ground = sheet ? drawnAt(sheet.geometry) : () => 0;
+    const ground = sheet ? drawnAt(sheet.geometry) : (x: number, z: number) => groundAt(a, x, z) + world.lies(x, z);
     const surface = (x: number, z: number) => ground(x, z) + raiseAt(a, x, z);
     const v = new THREE.Vector3();
     const check = (mesh: THREE.Mesh, what: string, most = 0.16) => {
@@ -308,7 +310,7 @@ test('marks, rings and glows lie over everything that is drawn on the ground', (
     for (let i = 0; i < 60; i++) {
       const [x, z] = [(random() - 0.5) * 2 * 140, (random() - 0.5) * 2 * 140];
       layDown(marker, a, world, x, groundAt(a, x, z), z);
-      for (const mesh of marker.group.children as THREE.Mesh[]) check(mesh, 'a marker', 0.3);
+      for (const mesh of marker.group.children as THREE.Mesh[]) check(mesh, 'a marker', a.kind === 'neon' ? 0.4 : 0.3);
     }
     for (const p of a.pickups) {
       const model = createPickup('health');

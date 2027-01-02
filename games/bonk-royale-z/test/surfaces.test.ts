@@ -169,7 +169,8 @@ test('all the materials fit on the graphics card: about 100 MB at High on every 
   for (const kind of MAP_KINDS) {
     const world = createWorld(buildArena(kind, 5), LEVELS.high);
     const { names } = facingsNow();
-    assert.ok(names.length >= 5, `${kind} has only ${names}`);
+    // Neon draws its own ground and walls.
+    assert.ok(names.length >= (kind === 'neon' ? 3 : 5), `${kind} has only ${names}`);
     const full = surfaceBytes(names, 'full') + libraryBytes('full');
     const light = surfaceBytes(names, 'light') + libraryBytes('light');
     assert.ok(full < 100e6, `${kind}: ${full}`);

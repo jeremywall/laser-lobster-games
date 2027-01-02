@@ -1,0 +1,85 @@
+/** Every number that changes how the game plays. Units are roughly half a meter; speeds are units a second. */
+
+// --- Time ---
+export const TICK_MS = 50;
+/** Driving runs in steps this long or shorter, on the server and in the browser. */
+export const STEP_S = 1 / 60;
+export const READY_SECONDS = 4;
+export const PLAY_SECONDS = 240;
+export const DONE_SECONDS = 8;
+/** Wrecks count double once this much time or less is left. */
+export const DOUBLE_SECONDS = 30;
+
+// --- Driving ---
+export const TOP_SPEED = 32;
+export const TURBO_SPEED = 46;
+export const REVERSE_SPEED = 13;
+export const GAS = 26;
+export const TURBO_GAS = 60;
+export const BRAKE = 55;
+export const REVERSE_GAS = 20;
+/** Turning, in radians a second, standing still and at turbo speed. */
+export const TURN_SLOW = 2.7;
+export const TURN_FAST = 1.8;
+/** You turn this much quicker while drifting. */
+export const DRIFT_TURN = 1.4;
+/** How quickly sideways sliding stops, per second. */
+export const GRIP = 9;
+export const DRIFT_GRIP = 2.2;
+/** Turning in the air, in radians a second. It only points the car; it doesn't change where it's flying. */
+export const AIR_TURN = 1.3;
+export const GRAVITY = 30;
+/** How much of gravity pulls a car down a slope. */
+export const SLOPE_PULL = 0.5;
+/** Cars climb steps lower than this, so a ramp's low end never stops them. */
+export const STEP_UP = 1;
+/** A car stays on the ground over a crest unless it would leave it upward faster than this. */
+export const LAUNCH = 11;
+
+// --- Turbo ---
+export const TURBO_MAX = 100;
+export const TURBO_FROM = 50;
+/** Needed to start a turbo; once going, it runs until it's empty. */
+export const TURBO_NEEDED = 8;
+export const TURBO_USE = 30;
+export const TURBO_FILL = 5;
+export const TURBO_DRIFT_FILL = 16;
+export const TURBO_AIR_FILL = 20;
+/** Sliding sideways at least this fast counts as drifting. */
+export const DRIFT_SLIDE = 4;
+
+// --- Tumbling ---
+/** A crash closing at least this fast flips the car that was hit. */
+export const FLIP_HIT = 36;
+/** Seconds lying on the roof before the car flips itself back. */
+export const ROOF_SECONDS = 0.9;
+export const ROOF_HOP = 7;
+
+// --- Cars and ramming ---
+export const CAR_RADIUS = 1.7;
+export const CAR_HEIGHT = 1.6;
+export const HEALTH = 100;
+/** Closing slower than this does nothing. */
+export const GENTLE = 9;
+export const RAM_DAMAGE = 1.2;
+/** The most one crash can take. */
+export const RAM_MAX = 75;
+export const TURBO_RAM = 1.35;
+/** The share of the damage a car takes when it did all the driving into the other. */
+export const RAMMER_SHARE = 0.15;
+/** A car that did at least this much of the closing gets the credit for the other's damage. */
+export const CREDIT_SHARE = 0.3;
+/** The same two cars can't hurt each other again for this long. */
+export const RAM_GAP = 0.4;
+export const BOUNCE = 0.45;
+/** Cars that touch always part at least this fast, so nobody sticks. */
+export const PART_SPEED = 4;
+
+// --- Wrecks ---
+export const BACK_SECONDS = 3;
+export const SAFE_SECONDS = 2;
+export const CREDIT_SECONDS = 8;
+
+// --- Pads ---
+export const PAD_REACH = 3.2;
+export const PAD_REFILL = 6;

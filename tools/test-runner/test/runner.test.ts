@@ -5,6 +5,7 @@ import { globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changedFilters } from '../src/changed.ts';
 import { countTests } from '../src/count.ts';
 
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url));
@@ -166,6 +167,59 @@ test('--changed tests everything when the root setup changes, and says so when i
   asMain(root);
   writeFileSync(path.join(root, 'tsconfig.json'), '{}');
   assert.deepEqual(tested((await runTests(root, '--changed')).lines), ['golf', 'planes', 'site']);
+});
+
+test('--changed knows a new site version or a new game from a real change to the root setup', (t) => {
+  const lock = (packages: string, three = '1.0.0', root = '1'): string => `---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    packageManagerDependencies:
+      pnpm:
+        version: ${root}
+
+packages:
+
+  pnpm@1: {}
+
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .: {}
+
+${packages}
+packages:
+
+  three@${three}: {}
+`;
+  const entry = (game: string, three = '1.0.0'): string => `  games/${game}:\n    dependencies:\n      three:\n        version: ${three}\n\n`;
+  const root = workspace(t, WITH_SITE);
+  const put = (file: string, text: string): void => writeFileSync(path.join(root, file), text);
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as object;
+  const old = lock(entry('golf') + entry('site'));
+  put('pnpm-lock.yaml', old);
+  asMain(root);
+  // Asked directly, as pnpm won't read a lockfile as small as these.
+  const now = (): string[] | 'all' => changedFilters(root, 'origin/main');
+
+  put('package.json', JSON.stringify({ ...manifest, version: '1.2.0' }));
+  assert.deepEqual(now(), [], 'only the version');
+  put('pnpm-lock.yaml', lock(entry('golf') + entry('planes') + entry('site')));
+  assert.deepEqual(now(), ['...{./games/planes}'], 'a game new to the lockfile');
+  put('pnpm-lock.yaml', lock(entry('golf', '1.1.0') + entry('site')));
+  assert.deepEqual(now(), ['...{./games/golf}'], 'what one game asks for');
+
+  put('pnpm-lock.yaml', lock(entry('golf') + entry('site'), '1.1.0'));
+  assert.equal(now(), 'all', 'a version that is installed');
+  put('pnpm-lock.yaml', lock(entry('golf') + entry('site'), '1.0.0', '2'));
+  assert.equal(now(), 'all', 'what the root folder asks for');
+  put('pnpm-lock.yaml', old);
+  put('package.json', JSON.stringify({ ...manifest, version: '1.2.0', type: 'module' }));
+  assert.equal(now(), 'all', 'anything else in the root package.json');
 });
 
 test('in a package folder, it counts just that package', async (t) => {

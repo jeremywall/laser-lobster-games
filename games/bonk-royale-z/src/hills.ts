@@ -12,6 +12,8 @@
  * and the rest is only adding, multiplying, dividing and square roots, which are the same everywhere.
  */
 
+import type { Fold } from './mountains.ts';
+
 /** Change these to tune the big hills: how high the tallest on a map is, and the others. */
 export const BIG_TALLEST: [number, number] = [22.5, 25];
 export const BIG_HEIGHT: [number, number] = [16, 18.5];
@@ -37,8 +39,8 @@ const CREST = 3;
 const BLEND = 3;
 const FOOT = 3;
 
-/** A big hill's shape: `heights` on a grid one unit apart, `half` out from its middle each way, x along each row. */
-export interface BigShape { half: number; heights: Float32Array }
+/** A big hill's shape: `heights` on a grid one unit apart, `half` out from its middle each way, x along each row. Neon's have `folds`, which glow (see mountains.ts). */
+export interface BigShape { half: number; heights: Float32Array; folds?: readonly Fold[] }
 
 /** Rounded, so that numbers that came out a hair different end up the same. */
 export const exact = (n: number): number => Math.round(n * 1e6) / 1e6;

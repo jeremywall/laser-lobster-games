@@ -22,7 +22,7 @@ const pen = new Proxy({}, {
 (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
-const KINDS = { city: 'building', suburbs: 'house', forest: 'cabin', island: 'hut' } as const;
+const KINDS = { city: 'building', suburbs: 'house', forest: 'cabin', island: 'hut', neon: 'building' } as const;
 const EVENTS = ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'discoAt', 'lowGravityAt', 'nightAt', 'mushroomAt'] as const;
 
 /** A fight on a real map with no surprises, and everyone well out of the way. */
