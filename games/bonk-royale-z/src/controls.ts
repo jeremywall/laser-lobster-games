@@ -24,9 +24,9 @@ import type { PadState } from './gamepad.ts';
  * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `disguise` turns you into the disguise you carry (T, see disguise.ts). `gift` drops a ghost's gift (while you're in, holding the same key is Use). `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
  * dance (see dances.ts); otherwise down is `disguise`. `sprint` is a controller's L3, which turns sprinting on (see sprint.ts). `quality` steps the Quality setting on to the next one (a controller's
- * Share button).
+ * Share button). `auto` switches it to Auto, only while "Try Auto quality" shows (Y, or a controller's Options; see tip.ts).
  */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'shoulder' | 'quality' | 'disguise' | 'gift' | 'emote' | 'up' | 'down' | 'sprint' | number;
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'shoulder' | 'quality' | 'auto' | 'disguise' | 'gift' | 'emote' | 'up' | 'down' | 'sprint' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -72,7 +72,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 /** What each key does when it goes down. The numbers pick a map in the vote, and a weapon after it. */
 export const PRESSES: Record<string, Press> = {
-  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyX: 'shoulder', KeyG: 'gift', KeyB: 'emote', KeyT: 'disguise',
+  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyX: 'shoulder', KeyG: 'gift', KeyB: 'emote', KeyT: 'disguise', KeyY: 'auto',
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);

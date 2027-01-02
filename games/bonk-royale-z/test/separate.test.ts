@@ -19,7 +19,7 @@ test('it only uses its own code, so a change to Bonk Royale cannot change it', (
 
 test('every setting it saves on the device is its own, not Bonk Royale\'s', () => {
   const keys = [...read('client.ts').matchAll(/const (\w+_KEY) = '([^']+)'/g)];
-  assert.equal(keys.length, 4);
+  assert.equal(keys.length, 5);
   for (const [, name, key] of keys) assert.ok(key!.startsWith(`${manifest.id}-`), `${name} is ${key}`);
   for (const f of files) {
     for (const [, key] of read(f).matchAll(/localStorage\.\w+\(([^,)]+)/g)) {

@@ -24,7 +24,7 @@ test('every control has an action and at least one input', () => {
 });
 
 test('the beta-only games are test-only', () => {
-  for (const id of ['bonk-city', 'bonk-hide-seek', 'bubble-zap', 'diner-rush', 'iceberg-sumo', 'turd-toss', 'input-test', 'input-test-3d', 'statue-sneak', 'shadow-tag', 'yesterdays-ghost', 'boo-patrol', 'grandmas-purse', 'reverse-zoo', 'tiny-kaiju', 'lawn-time-ago', 'haunted-burrito', 'snack-bombers', 'paper-pilots', 'bonk-royale-x', 'bonk-royale-z', 'neon-wreckers']) {
+  for (const id of ['bonk-city', 'bonk-hide-seek', 'bubble-zap', 'diner-rush', 'iceberg-sumo', 'turd-toss', 'input-test', 'input-test-3d', 'statue-sneak', 'shadow-tag', 'yesterdays-ghost', 'boo-patrol', 'grandmas-purse', 'reverse-zoo', 'tiny-kaiju', 'lawn-time-ago', 'haunted-burrito', 'snack-bombers', 'paper-pilots', 'bonk-royale-x', 'bonk-royale-z', 'neon-wreckers', 'dogfight-club']) {
     assert.equal(byId(id)?.testOnly, true, `${id} should be testOnly`);
   }
 });

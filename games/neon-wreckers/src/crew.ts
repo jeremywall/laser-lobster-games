@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const WHITE = new THREE.Color('#ffffff');
+export const WHITE = new THREE.Color('#ffffff');
 
 /** Many copies of one shape, drawn together and filled again every frame. */
 export class Crew {
@@ -21,10 +21,12 @@ export class Crew {
     this.n = 0;
   }
 
-  add(at: THREE.Matrix4, color: THREE.Color = WHITE): void {
-    if (this.n >= this.most) return;
+  /** Returns which one it is, or -1 if there's no room. */
+  add(at: THREE.Matrix4, color: THREE.Color = WHITE): number {
+    if (this.n >= this.most) return -1;
     this.mesh.setMatrixAt(this.n, at);
-    this.mesh.setColorAt(this.n++, color);
+    this.mesh.setColorAt(this.n, color);
+    return this.n++;
   }
 
   finish(): void {
