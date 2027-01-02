@@ -219,7 +219,8 @@ export function groundAt(x: number, z: number, y: number): Ground {
   const out: Ground = { y: bowlAt(r), gx: 0, gz: 0 };
   if (r > FLAT_RADIUS) {
     // Only ever the bowl out here.
-    if (r > RIM_RADIUS) return { ...out, y: NOTHING };
+    // A hair of slack, as places are rounded on their way to browsers.
+    if (r > RIM_RADIUS + 0.05) return { ...out, y: NOTHING };
     const slope = bowlSlope(r);
     out.gx = (x / r) * slope;
     out.gz = (z / r) * slope;

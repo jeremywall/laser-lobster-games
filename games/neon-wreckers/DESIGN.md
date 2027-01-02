@@ -201,8 +201,8 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
   By the rim it never goes further out than 181. It looks down on the car on the way up, swings round with it, and goes up over it instead of back through the rim on the way down.
 - **On the beta site** the line under the frame counter shows draws, triangles and the game's own milliseconds a frame (moving everything and giving it to the graphics chip).
 
-With 8 cars fighting for 80 s at 1280 by 720, that line said 11 to 19 draws, 18,600 to 20,100 triangles and usually 1.3 ms (0.9 to 6.1) on the build machine, which has no graphics chip. Those are
-the numbers for stage 4 to stay within. The smaller arena measured the same way was 10 to 18 draws, 11,400 to 13,500 triangles and usually 1.1 ms.
+With 8 cars fighting for 80 s at 1280 by 720, that line said 11 to 19 draws, 18,600 to 21,100 triangles and usually 1.2 to 1.3 ms (0.9 to 8.8) on the build machine, which has no graphics chip. Those are
+the numbers for stage 4 to stay within. The smaller arena measured the same way was 10 to 18 draws, 11,400 to 13,500 triangles and usually 1.1 ms (0.9 to 6.6).
 
 ## Known issues
 

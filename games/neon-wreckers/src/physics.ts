@@ -324,8 +324,8 @@ function land(b: Body, rise: number): void {
     const { rx, rz, sin, cos } = tip;
     const out = b.vx * rx + b.vz * rz;
     const along = out * cos + b.vy * sin;
-    const least = along > 0 ? Math.max(0.92 * out, SLOPE_KEEP * sin * Math.hypot(out, b.vy)) : SLOPE_KEEP * sin * Math.hypot(out, b.vy);
-    const keeps = (along > 0 ? 1 : -1) * Math.max(Math.abs(along), least);
+    const least = SLOPE_KEEP * sin * Math.hypot(out, b.vy);
+    const keeps = along > 0 ? Math.max(along, least, 0.92 * out) : Math.min(along, -least);
     [b.vx, b.vy, b.vz] = tipUp(tip, b.vx + rx * (keeps - out), b.vz + rz * (keeps - out));
   }
   if (Math.cos(b.roll) < 0.25) b.roof = ROOF_SECONDS;

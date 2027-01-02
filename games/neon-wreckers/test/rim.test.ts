@@ -156,6 +156,10 @@ test('cars ram each other on the slope and over the rim, one above the other too
   assert.ok(down.y - up.y > 3.2);
   // Far enough apart along the slope, they miss.
   assert.equal(collide(standing(0, RIM_RADIUS - 0.5, 0, 30), standing(0, RIM_RADIUS - 0.5, 0, 36)), null);
+  // A car right at the edge that's pushed outward stays on the slope.
+  const edge = standing(0.5, RIM_RADIUS - 0.01, 0);
+  collide(standing(0.5, RIM_RADIUS - 0.8, 0), edge);
+  assert.ok(from(edge) < RIM_RADIUS + 0.01 && edge.y > RIM_HEIGHT - 1, `at ${from(edge)}, ${edge.y}`);
   // In a match, the one that's hit is hurt.
   const m = playing();
   const [c, d] = [m.car('a')!, m.car('b')!];
