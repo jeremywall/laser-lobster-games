@@ -8,13 +8,14 @@ export const manifest: GameManifest = {
   tagline: 'Puppies in goggles fly chubby little planes round sunny islands, with dog bones to shoot and rubber ducks that chase. Most takedowns wins!',
   emoji: '🐶',
   about:
-    'Fly a chubby little plane with a puppy at the controls, over a sea full of islands, and shoot spinning dog bones at your friends. They take a moment to get there, so aim at the ring in front of a plane. Get enough hits and it bursts into confetti, while its puppy floats down under a parachute and pops into a new one. Shoot for too long and your guns get too hot, so let them cool. Keep somebody in front of you for a moment to lock on, and launch a rubber duck on a little rocket that chases them. When one’s after you, roll just before it gets there, turn hard, or dodge behind a hill. Boost away, brake to turn tighter, do a barrel roll, or loop right over and come out behind whoever was chasing you. Most takedowns in 4 minutes wins. For up to 8.',
+    'Fly a chubby little plane with a puppy at the controls, over a sea full of islands, and shoot spinning dog bones at your friends. They take a moment to get there, so aim at the ring in front of a plane. Get enough hits and it bursts into confetti, while its puppy floats down under a parachute and pops into a new one. Shoot for too long and your guns get too hot, so let them cool. Keep somebody in front of you for a moment to lock on, and launch a rubber duck on a little rocket that chases them. When one’s after you, roll just before it gets there, turn hard, or dodge behind a hill. Boost away, brake to turn tighter, do a barrel roll, or loop right over and come out behind whoever was chasing you. Most takedowns in 4 minutes wins. For up to 8, with bots to fill in.',
   tags: ['Action'],
   colors: ['#7fd0ff', '#2f9e4a'],
   added: '2027-01-02',
   testOnly: true,
   minPlayers: 1,
   maxPlayers: 8,
+  bots: true,
   controls: [
     { action: 'Fly', keys: 'WASD or arrow keys', pad: 'Left stick', touch: 'Thumb joystick (appears where you touch, on the left)' },
     { action: 'Shoot (hold)', keys: 'Space', pad: 'R2 (RT)', touch: 'Shoot button' },

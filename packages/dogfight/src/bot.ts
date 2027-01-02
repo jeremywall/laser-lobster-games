@@ -1,7 +1,6 @@
 import { angleTo, clamp, noseOf, TRICK } from './flight.ts';
 import type { Trick } from './flight.ts';
 import { aimFrom, angleBetween, gap, Gun, leadSpot, muzzleOf, spotOf, unit } from './guns.ts';
-import type { Target } from './guns.ts';
 import type { Match } from './match.ts';
 import { arrives, inSight } from './missiles.ts';
 import { HELD } from './shared.ts';
@@ -16,9 +15,12 @@ import type { Obstacle, Spot, World } from './world.ts';
  * radar, and the warnings. Each has its own skill, and they all aim loosely and get things wrong.
  */
 
-/** From 0 (clumsy) to 1 (sharp), spread out evenly, and shuffled so they aren't in order in the lobby. */
+/**
+ * From 0 (clumsy) to 1 (sharp), spread out evenly, and shuffled so they aren't in order in the lobby. A few bots are all
+ * nearer the middle.
+ */
 export const spreadSkills = (many: number): number[] =>
-  Array.from({ length: many }, (_, i) => (many === 1 ? 0.5 : ((i * (many % 3 === 0 ? 5 : 3)) % many) / (many - 1)));
+  Array.from({ length: many }, (_, i) => (many === 1 ? 0.5 : 0.5 + (((i * (many % 3 === 0 ? 5 : 3)) % many) / (many - 1) - 0.5) * Math.min(1, (many - 1) / 4)));
 
 const TRICK_HELD: Record<Trick, number> = { [TRICK.none]: 0, [TRICK.left]: HELD.left, [TRICK.right]: HELD.right, [TRICK.loop]: HELD.loop };
 const wayOf = (yaw: number, pitch: number): Spot => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
@@ -29,7 +31,7 @@ const offRadar = (p: PlaneView, to: { x: number; z: number }): number => Math.ab
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Whether a plane looks like it's chasing somebody: close, and heading for them. */
-const looksAfter = (p: PlaneView, it: PlaneView): boolean => p !== it && p.out === 0 && flat(p, it) < BOT.behind && offRadar(p, it) < BOT.pointed;
+const looksAfter = (p: PlaneView, it: PlaneView, within: number = BOT.behind): boolean => p !== it && p.out === 0 && flat(p, it) < within && offRadar(p, it) < BOT.pointed;
 
 /** Where it wants to go. */
 interface Want {
@@ -42,8 +44,8 @@ interface Want {
   hard?: number;
 }
 
-/** Something it does for a while to get away from somebody behind it. */
-interface Escape { how: 'turn' | 'weave' | 'dash' | 'loop'; way: number; left: number; pitch: number }
+/** Something it does for a while to get away from somebody behind it, or to leave a fight that's going nowhere. */
+interface Escape { how: 'turn' | 'weave' | 'dash' | 'loop' | 'leave'; way: number; left: number; pitch: number }
 
 /** What it means to do about a missile. `at` is how far off it'll be, in seconds. */
 interface Plan { how: 'roll' | 'turn' | 'nothing'; at: number }
@@ -69,6 +71,8 @@ export class Bot {
   private patience = 0;
   /** When it last stopped chasing each of the others, so it goes for somebody else next. */
   private had = new Map<string, number>();
+  /** Until when it's leaving somebody be. */
+  private spared = new Map<string, number>();
   private chooseIn = 0;
   private time = 0;
   /** How far off it's aiming, and where that's drifting to. */
@@ -88,6 +92,14 @@ export class Bot {
   private fleeing = 0;
   private fled = false;
   private homing = false;
+  /** Where it was when it last got anywhere, and how long ago that was. */
+  private from: { x: number; z: number } = { x: 0, z: 0 };
+  private stayed = 0;
+  /** Seconds of hardly moving, up against something, and left of turning right round to get out of it. */
+  private stuck = 0;
+  private backing = 0;
+  /** Which way it's leaving, when it is. */
+  private leaving = 0;
   private roam = 0;
   /** Which way it last went round something, and the steering it's holding. */
   private side = 1;
@@ -137,8 +149,9 @@ export class Bot {
     const old = this.seen[0]!;
     const others = old.planes.filter((p) => p.id !== this.id && p.out === 0).map((p) => this.ahead(p, (now.at - old.at) / 1000));
     this.aimLoosely(dt);
+    this.moveOn(me, dt);
     const target = this.choose(me, others, dt);
-    const want = this.goHome(me) ?? this.dodge(me, old.missiles) ?? this.getAway(me, others, target, dt) ?? this.flee(me, others, dt) ?? this.chase(me, target) ?? this.fly(me, dt);
+    const want = this.goHome(me) ?? this.dodge(me, old.missiles) ?? this.getAway(me, others, dt) ?? this.flee(me, others, dt) ?? this.chase(me, target) ?? this.fly(me, dt);
     this.press(me, want, this.launches(me, others, old.missiles, dt), match, dt);
     this.shoot(me, others, now.at, match, dt);
   }
@@ -148,7 +161,7 @@ export class Bot {
     this.drop();
     this.escape = null;
     this.plans.clear();
-    this.chasedFor = this.escapeIn = this.fleeing = this.burst = this.locked = this.steer = 0;
+    this.chasedFor = this.escapeIn = this.fleeing = this.burst = this.locked = this.steer = this.stayed = this.stuck = this.backing = 0;
     this.fled = this.homing = false;
   }
 
@@ -176,9 +189,28 @@ export class Bot {
     this.on = null;
   }
 
+  /** Two planes can go round and round after each other all day. After a while it flies off and finds somebody else. */
+  private moveOn(me: PlaneView, dt: number): void {
+    this.stayed += dt;
+    if (flat(me, this.from) > BOT.round) {
+      this.from = { x: me.x, z: me.z };
+      this.stayed = 0;
+    }
+    if (this.stayed < this.by(BOT.bored)) return;
+    this.stayed = 0;
+    this.drop();
+    this.escape = { how: 'leave', way: this.side, left: this.some(BOT.leaves), pitch: clamp((75 - me.y) / 100, -0.3, 0.3) };
+    // Mostly the way it's going, and a bit toward the middle.
+    const home = Math.atan2(-me.x, -me.z);
+    this.leaving = me.yaw + angleTo(me.yaw, home) * 0.3;
+  }
+
   private choose(me: PlaneView, others: readonly PlaneView[], dt: number): PlaneView | null {
-    const crowd = (it: PlaneView) => others.filter((o) => looksAfter(o, it) && flat(o, it) < flat(me, it)).length;
+    const crowd = (it: PlaneView) => others.filter((o) => looksAfter(o, it, BOT.queues) && flat(o, it) < flat(me, it)).length;
+    if (this.escape?.how === 'leave') return null;
     const now = others.find((o) => o.id === this.on);
+    // Once they're down it leaves them be for a bit, so nobody's shot down again and again by the same bot.
+    if (this.on && !now) this.spared.set(this.on, this.time + this.some(BOT.spares));
     if (now) {
       this.onFor += dt;
       const inFront = angleBetween(noseOf(me), wayTo(spotOf(me), spotOf(now))) < BOT.front && gap(spotOf(me), spotOf(now)) < BOT.reach;
@@ -188,15 +220,19 @@ export class Bot {
     }
     this.drop();
     this.chooseIn -= dt;
-    if (this.chooseIn > 0) return null;
+    if (this.chooseIn > 0 || this.escape) return null;
     this.chooseIn = this.some(BOT.chooses);
+    const most = Math.max(1, ...others.map((o) => o.score));
     const cost = (it: PlaneView) => {
       const far = gap(spotOf(me), spotOf(it));
       const again = Math.max(0, 1 - (this.time - (this.had.get(it.id) ?? -Infinity)) / BOT.again);
       const edge = Math.hypot(it.x, it.z) > this.world.radius - EDGE.band ? 1 : 0;
-      return far * (1 + angleBetween(noseOf(me), wayTo(spotOf(me), spotOf(it))) * 0.5) + (crowd(it) + again * 2 + edge) * BOT.shy + this.random() * BOT.whim;
+      return far * (1 + angleBetween(noseOf(me), wayTo(spotOf(me), spotOf(it))) * 0.5) + (crowd(it) + again * 2 + edge) * BOT.shy + (1 - it.score / most) * BOT.easy + this.random() * BOT.whim;
     };
-    const best = others.filter((o) => o.safe === 0 && gap(spotOf(me), spotOf(o)) < BOT.sees && crowd(o) < BOT.crowd)
+    // Anybody beating it is fair game.
+    const spared = (it: PlaneView) => it.score <= me.score && this.time < (this.spared.get(it.id) ?? 0);
+    // Somebody near, who's doing well, and who nobody's after.
+    const best = others.filter((o) => o.safe === 0 && !spared(o) && gap(spotOf(me), spotOf(o)) < BOT.sees && crowd(o) < BOT.crowd)
       .map((it) => ({ it, cost: cost(it) })).sort((a, b) => a.cost - b.cost)[0]?.it;
     if (!best) return null;
     this.on = best.id;
@@ -238,12 +274,13 @@ export class Bot {
   }
 
   /** Loops, turns, weaves or dashes off when somebody's behind it. */
-  private getAway(me: PlaneView, others: readonly PlaneView[], target: PlaneView | null, dt: number): Want | null {
+  private getAway(me: PlaneView, others: readonly PlaneView[], dt: number): Want | null {
     const e = this.escape;
     if (e) {
       e.left -= dt;
       if (e.left > 0) {
         if (e.how === 'loop') return { yaw: me.yaw, pitch: 0, trick: me.trick === TRICK.none && me.rest === 0 ? TRICK.loop : TRICK.none };
+        if (e.how === 'leave') return { yaw: this.leaving, pitch: e.pitch, boost: true };
         if (e.how === 'turn') return { yaw: me.yaw, pitch: e.pitch, hard: e.way, brake: true };
         if (e.how === 'weave') return { yaw: me.yaw, pitch: e.pitch, hard: Math.sin(e.left * 4) * e.way > 0 ? 1 : -1 };
         return { yaw: me.yaw + Math.sin(e.left * 2) * 0.5 * e.way, pitch: e.pitch, boost: true };
@@ -257,7 +294,7 @@ export class Bot {
     this.chasedFor = chaser ? this.chasedFor + dt : 0;
     if (!chaser || this.chasedFor < this.by(BOT.notices) || this.escapeIn > 0) return null;
     // About to hit somebody, it may risk it.
-    if (target && this.random() > this.by(BOT.careful)) {
+    if (this.on && this.random() > this.by(BOT.careful)) {
       this.escapeIn = 1.5;
       return null;
     }
@@ -265,8 +302,12 @@ export class Bot {
     const how = flat(chaser, me) < BOT.loopNear && luck < 0.45 && me.y + 30 < this.world.ceiling ? 'loop' : luck < 0.7 ? 'turn' : luck < 0.85 || me.boost < 40 ? 'weave' : 'dash';
     // Toward whoever's behind, so they fly past.
     const way = angleTo(me.yaw, Math.atan2(chaser.x - me.x, chaser.z - me.z)) > 0 ? -1 : 1;
+    // After a loop they're right in front. After anything else it looks round again.
+    this.on = how === 'loop' ? chaser.id : null;
+    this.onFor = this.lost = 0;
+    this.patience = this.some(BOT.patience);
     this.escape = { how, way, left: how === 'loop' ? 0.3 : this.some(BOT.escapes), pitch: (this.random() - 0.4) * 0.7 };
-    return this.getAway(me, others, target, 0);
+    return this.getAway(me, others, 0);
   }
 
   /** Hurt, it heads away from everybody for a while. Once for each time it's hurt. */
@@ -316,6 +357,20 @@ export class Bot {
   // --- Hands ---
 
   private press(me: PlaneView, want: Want, launch: boolean, match: Match, dt: number): void {
+    // Wedged in between things, there's no good way on, so it goes round one way until it's out.
+    this.stuck = me.touch > 0 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+    this.backing = Math.max(0, this.backing - dt);
+    if (this.stuck > BOT.wedged) {
+      this.stuck = 0;
+      this.backing = BOT.backs;
+      this.side = -this.side;
+    }
+    if (this.backing > 0) {
+      // Up and over, if it can't turn round.
+      if (me.touch > 0) this.backing = BOT.backs;
+      match.steer(this.id, this.side, me.y < this.world.ceiling - 50 ? 1 : -1, HELD.brake, ++this.presses);
+      return;
+    }
     const hard = want.hard ?? 0;
     const [yaw, pitch, clear] = this.roundThings(me, hard ? me.yaw - hard * 1.5 : want.yaw, want.pitch, want.brake === true);
     // Hard means all the way, unless there's something there.
@@ -400,7 +455,7 @@ export class Bot {
     }
     if (this.burst < -BOT.pause) this.burst = this.some(BOT.bursts);
     if (this.burst <= 0 || !this.gun.fire()) return;
-    const { from: start, way } = aimFrom(me, others.filter((o) => o.safe === 0) as readonly Target[], AIM_HELP.other);
+    const { from: start, way } = aimFrom(me, others.filter((o) => o.safe === 0), AIM_HELP.other);
     match.shoot(this.id, [...start, ...way, at]);
   }
 }

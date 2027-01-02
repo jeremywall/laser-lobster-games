@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { Bot, spreadSkills } from '../src/bot.ts';
 import { Match } from '../src/match.ts';
 import { EDGE, TICK_MS } from '../src/tuning.ts';
@@ -32,6 +33,8 @@ export interface Flown {
 export interface Played {
   flown: Flown[];
   takedowns: number;
+  /** The last of it was a missile. */
+  byMissile: number;
   /** Nobody got these. */
   nobody: number;
   /** How long each chase lasted. */
@@ -54,7 +57,7 @@ export function play(seed: number, bots: number, world: World, people: readonly 
   const minds = people.map((p) => (p === TOURIST ? null : new Pretend(p, world, roll)));
   const skills = spreadSkills(bots);
   const robots = skills.map((s, i) => new Bot(`bot-${i + 1}`, s, world, roll));
-  const out: Played = { flown: [], takedowns: 0, nobody: 0, chases: [], shots: 0, hits: 0, launched: 0, landed: 0, matchMs: 0, botsMs: 0, winners: [] };
+  const out: Played = { flown: [], takedowns: 0, byMissile: 0, nobody: 0, chases: [], shots: 0, hits: 0, launched: 0, landed: 0, matchMs: 0, botsMs: 0, winners: [] };
   const logs = new Map(ids.map((id) => [id, { downs: 0, circled: 0, edge: 0, chased: 0, crowded: 0, at: [0, 0], since: 0, edged: 0, crowd: 0 }]));
   const chasing = robots.map(() => ({ on: null as string | null, for: 0 }));
   let ticks = 0;
@@ -77,13 +80,15 @@ export function play(seed: number, bots: number, world: World, people: readonly 
     out.matchMs += performance.now() - b;
     ticks++;
     const view = m.view();
-    for (const n of view.news) {
+    for (const [i, n] of view.news.entries()) {
       if (n.what === 'shot') out.shots++;
       else if (n.what === 'hit') out.hits++;
       else if (n.what === 'launch') out.launched++;
       else if (n.what === 'pop' && n.hit) out.landed++;
       else if (n.what === 'down') {
         out.takedowns++;
+        const last = view.news[i - 1];
+        if (last?.what === 'pop' && last.hit && last.on === n.on) out.byMissile++;
         if (n.by === null) out.nobody++;
         logs.get(n.on)!.downs++;
       }
@@ -135,7 +140,27 @@ export function describe(games: readonly Played[]): string {
   const long = [...chases].sort((a, b) => a - b);
   const of = (k: 'shots' | 'hits' | 'launched' | 'landed') => sum(games.map((g) => g[k]));
   const worst = (k: 'circled' | 'edge' | 'crowded') => Math.max(...all.map((f) => f[k])).toFixed(1);
-  return `${games.map((g) => g.takedowns).join(', ')} takedowns (${sum(games.map((g) => g.nobody))} to nobody); chases ${middle(chases).toFixed(1)} s in the middle, ${long[Math.floor(long.length * 0.9)]?.toFixed(1)} s at 90%, ${long.at(-1)?.toFixed(1)} s at most; `
+  return `${games.map((g) => g.takedowns).join(', ')} takedowns (${Math.round((sum(games.map((g) => g.byMissile)) / sum(games.map((g) => g.takedowns))) * 100)}% by missile); chases ${middle(chases).toFixed(1)} s in the middle, ${long[Math.floor(long.length * 0.9)]?.toFixed(1)} s at 90%, ${long.at(-1)?.toFixed(1)} s at most; `
     + `${Math.round((of('hits') / of('shots')) * 100)}% of shots hit, ${of('landed')} of ${of('launched')} missiles; ${(sum(all.map((f) => f.bumps)) / games.length).toFixed(0)} bumps a game; `
     + `at most ${worst('circled')} s in one place, ${worst('edge')} s at the edge, ${worst('crowded')} s with over 3 after one; bots take ${(sum(games.map((g) => g.botsMs)) / games.length).toFixed(3)} ms of each 50, the rest ${(sum(games.map((g) => g.matchMs)) / games.length).toFixed(3)}`;
+}
+
+/** What has to be so in any world, in whole games of 8 bots. */
+export function checkGames(games: readonly Played[]): void {
+  for (const g of games) {
+    assert.ok(g.winners.length > 0, 'nobody won');
+    assert.ok(g.takedowns >= 8, `only ${g.takedowns} takedowns`);
+    for (const f of g.flown) {
+      assert.ok(f.circled < 20, `${f.id} stayed in one place for ${f.circled.toFixed(1)} s`);
+      assert.ok(f.edge < 8, `${f.id} was at the edge for ${f.edge.toFixed(1)} s`);
+      assert.ok(f.crowded < 10, `more than 3 chased ${f.id} for ${f.crowded.toFixed(1)} s`);
+      assert.ok(f.bumps < 8, `${f.id} ran into things ${f.bumps} times`);
+    }
+    // It's far less, but tests share the computer.
+    assert.ok(g.botsMs < TICK_MS / 20, `the bots take ${g.botsMs} ms a tick`);
+  }
+  const all = games.flatMap((g) => g.chases);
+  assert.ok(middle(all) > 2 && middle(all) < 12, `chases last ${middle(all)} s`);
+  const landed = sum(games.map((g) => g.landed)) / sum(games.map((g) => g.launched));
+  assert.ok(landed > 0.2 && landed < 0.6, `${landed} of missiles hit`);
 }
