@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { kindOf, plainName, readSession, report, timeByKind } from '../src/main.ts';
+import { findSessions, kindOf, plainName, readSession, report, seconds, timeByKind } from '../src/main.ts';
 
 const T0 = Date.parse('2027-01-02T00:00:00Z');
 const at = (seconds: number): string => new Date(T0 + seconds * 1000).toISOString();
@@ -26,9 +26,11 @@ test('names show only plain words, never values, quotes or long codes', () => {
   assert.equal(plainName('Bash', 'cd games/x && pnpm test --changed 2>&1 | tail -5'), 'pnpm test --changed');
   assert.equal(plainName('Bash', 'cd x; S=/tmp/y; export A=b\nnode shot.cjs > /tmp/out'), 'node shot.cjs');
   assert.equal(plainName('Bash', 'pnpm typecheck && pnpm test --changed'), 'pnpm test --changed');
+  assert.equal(plainName('Bash', 'ls src test; cat a.ts; node shot.cjs low'), 'node shot.cjs low');
+  assert.equal(plainName('Bash', 'cat tools/test-runner/src/main.ts; git status'), 'git status');
   const secret = plainName('Bash', `curl -H "Authorization: Bearer abc" TOKEN=hunter2 ghp_${'a'.repeat(36)} https://user:pass@example.com/x /root/.ssh/id`);
   assert.equal(secret, 'curl -H');
-  assert.equal(plainName('Bash', 'echo `id` | $(x)'), 'echo');
+  assert.equal(plainName('Bash', 'echo `id` | $(x)'), 'x');
 });
 
 test('every moment counts once, and the gaps are thinking', () => {
@@ -51,12 +53,14 @@ test('a session that was cut off counts the command it was on, up to when it sto
 test('each session gets a table in order, with nothing it saw in it, and no record is no error', (t) => {
   const folder = mkdtempSync(path.join(tmpdir(), 'session-times-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  assert.match(report(folder, 0, T0), /no record/);
-  assert.match(report(path.join(folder, 'nowhere'), 0, T0), /no record/);
+  assert.match(report(findSessions(folder, 0, T0)), /no record/);
+  assert.match(report(findSessions(path.join(folder, 'nowhere'), 0, T0)), /no record/);
   mkdirSync(path.join(folder, 'project'));
   writeFileSync(path.join(folder, 'project/b.jsonl'), record(said(0), ran(60, 'a', 'pnpm test --changed')));
   writeFileSync(path.join(folder, 'project/a.jsonl'), record(said(400), ran(410, 'a', 'node --test x.test.ts'), done(470, 'a')));
-  const out = report(folder, (T0 + 360_000), T0 + 999_000);
+  const sessions = findSessions(folder, T0 + 360_000, T0 + 999_000);
+  const out = report(sessions);
+  assert.deepEqual(seconds(sessions).map((each) => each['Running tests']), [300, 60]);
   assert.match(out, /Claude's session: 6\.0 min[\s\S]*\| Running tests \| 5\.0 min \| 83% \| 1 \|[\s\S]*5\.0 min: `pnpm test --changed` \(cut off\)[\s\S]*Session 2, finishing the job: 1\.2 min/);
   assert.doesNotMatch(out, /secret output/);
 });

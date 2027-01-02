@@ -47,6 +47,7 @@ sequenceDiagram
       A->>R: Start it
       Note over R: Open or update<br/>"Release to prod"
       Note over H: Wait for the merge,<br/>up to 20 minutes
+      Note over H: Log the build for the dashboard<br/>(harness-data branch)
       H->>N: Pick the next issue
       Note over N: Wait for the merge and<br/>release jobs to finish
     end
