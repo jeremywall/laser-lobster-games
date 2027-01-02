@@ -73,7 +73,15 @@
 .nw[data-using='touch'] .nw-banner { top: 30%; }
 @media (orientation: portrait) {
   .nw[data-using='touch'] .nw-bars { top: auto; bottom: 212px; width: 70%; }
-  .nw[data-using='touch'] .nw-help { top: auto; bottom: 272px; max-width: calc(100% - 40px); }
+  .nw[data-using='touch'] .nw-help { top: 222px; max-width: calc(100% - 40px); }
+  .nw[data-using='touch'] .nw-banner { top: 42%; }
+  /* Two thumbs side by side on a phone held upright. */
+  .nw-btn.is-left, .nw-btn.is-right, .nw-btn.is-turbo { width: 72px; height: 72px; }
+  .nw-btn.is-left { left: 10px; }
+  .nw-btn.is-right { left: 88px; }
+  .nw-btn.is-turbo { right: 96px; }
+  .nw .nw-btn.is-fire { right: 10px; width: 78px; height: 78px; }
+  .nw-btn.is-brake { right: 100px; }
 }
 /* Phones on their side. */
 @media (max-height: 480px) {
@@ -88,4 +96,9 @@
   .nw-board { gap: 2px; width: 112px; }
   .nw-row { padding-block: 0; font-size: 0.68rem; line-height: 1.2; }
   .nw-line { font-size: 0.7rem; }
+}
+/* Narrow windows: the bars sit beside the weapon instead of under it. */
+@media (max-width: 620px) {
+  .nw:not([data-using='touch']) .nw-bars { left: 14px; translate: none; width: calc(100% - 134px); }
+  .nw:not([data-using='touch']) .nw-help { bottom: 122px; }
 }

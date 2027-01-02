@@ -6,8 +6,14 @@ import type { Body } from './physics.ts';
 
 const BACK = 9.5;
 const UP = 4.1;
+/** The closest it comes in when there's a wall behind. It goes up as it does, to look over the car instead of into it. */
+const CLOSE = 3.6;
+const LIFT = 2.4;
 /** It looks at a point this far ahead of the car. */
 const AHEAD = 8;
+
+/** How far above the car's wheels it is, this far back. */
+const heightAt = (back: number, far: number) => 1.6 + ((UP - 1.6) * back) / far + LIFT * (1 - back / far);
 
 export class Chase {
   x = 0;
@@ -46,12 +52,12 @@ export class Chase {
     // Come in closer rather than go through a wall, a pillar or the loop road.
     const far = BACK + Math.min(1, speed / 46) * 2.5;
     let clear = far;
-    for (let d = 2.5; d <= far; d += 0.75) {
+    for (let d = CLOSE; d <= far; d += 0.75) {
       const x = c.x - sx * d;
       const z = c.z - sz * d;
-      const y = this.height + 1.6 + ((UP - 1.6) * d) / far;
+      const y = this.height + heightAt(d, far);
       if (Math.hypot(x, z) < WALL_RADIUS - 0.5 && !solidAt(x, Math.min(y, ceilingAt(x, z, c.y) - 0.5), z)) continue;
-      clear = Math.max(2.5, d - 0.75);
+      clear = Math.max(CLOSE, d - 0.75);
       break;
     }
     // In at once, and back out gently.
@@ -59,7 +65,7 @@ export class Chase {
     this.x = c.x - sx * this.back;
     this.z = c.z - sz * this.back;
     const roof = ceilingAt(this.x, this.z, c.y) - 0.5;
-    const want = Math.max(bowlAt(Math.hypot(this.x, this.z)) + 1.2, this.height + 1.6 + ((UP - 1.6) * this.back) / far);
+    const want = Math.max(bowlAt(Math.hypot(this.x, this.z)) + 1.2, this.height + heightAt(this.back, far));
     const y = Math.min(want, roof);
     this.y = first || y < this.y && roof < this.y ? y : this.y + (y - this.y) * (1 - Math.exp(-dt * 12));
     this.lookX = c.x + sx * AHEAD;
