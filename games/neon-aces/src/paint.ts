@@ -295,7 +295,7 @@ export function createSky(): THREE.Mesh {
         vec2 s = vec2(dot(d, vec3(way.z, 0.0, -way.x)), d.y - ${SUN_AT.high.toFixed(3)}) / ${SUN_AT.size.toFixed(3)};
         if (dot(d, way) > 0.0) {
           float far = length(s);
-          c += sunGlow * 0.55 * exp(-max(far - 1.0, 0.0) * 2.6);
+          c += sunGlow * exp(-max(far - 1.0, 0.0) * 2.6);
           float soft = max(fwidth(far), 1e-4);
           float disk = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, far);
           // Gaps across its lower half, wider further down.

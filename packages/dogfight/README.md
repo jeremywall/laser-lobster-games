@@ -8,7 +8,7 @@ issue #622.
 either one. The rules and numbers are the same in both, so neither is easier.
 
 Built so far: flying round (stage 1, #623), guns, takedowns and a whole game (stage 2, #624), seeking
-missiles (stage 3, #625), and bots (stage 4, #626). Sounds come in a later stage.
+missiles (stage 3, #625), and bots (stage 4, #626). Both games are on it (Neon Aces since stage 7, #629). Sounds come in a later stage.
 
 ## What a game brings
 

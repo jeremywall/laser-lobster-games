@@ -32,6 +32,7 @@
 /* Yellow buttons and labels need dark words. */
 .neon-aces .df-btn:is(.is-down, .is-ready):not(.is-shoot, .is-boost) { color: #0a0424; --ink: #0a0424; }
 .neon-aces .df-btn { border-color: var(--tube); box-shadow: 0 0 10px #2f9bff66; }
-.neon-aces .df-btn.is-launch.is-ready .df-pip.is-full { background: #0a0424; }
+.neon-aces .df-btn.is-launch:is(.is-ready, .is-down) .df-pip.is-full { background: #0a0424; }
 .neon-aces .df-warn::before { color: #0a0424; }
 .neon-aces .df-warn[data-kind='away']::before { color: inherit; }
+.neon-aces .df-lock-text { color: #0a0424; }

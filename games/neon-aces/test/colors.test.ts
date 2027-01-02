@@ -12,6 +12,8 @@ const light = (c: string): Rgb => [1, 3, 5].map((i) => {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 }) as Rgb;
 
+const shown = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
 /** How colors look to people with each kind of color blindness, in full (Machado, Oliveira and Fernandes, 2009). */
 const EYES: Record<string, readonly Rgb[]> = {
   all: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
@@ -30,7 +32,9 @@ const contrast = (a: string, b: string, eyes: readonly Rgb[]): number => {
 };
 
 test('every player’s color is far brighter than the sky, the ground and the city, however you see colors', (t) => {
-  const behind = { ...SKY, glow: SUN.glow, ground: GROUND.base, far: GROUND.far, wall: CITY.wall, rock: CITY.rock, roof: CITY.roof, gate: CITY.gate };
+  // The sky's brightest right beside the sun, where its glow is added.
+  const beside = `#${light(SKY.low).map((v, i) => Math.round(255 * shown(v + light(SUN.glow)[i]!)).toString(16).padStart(2, '0')).join('')}`;
+  const behind = { ...SKY, beside, ground: GROUND.base, far: GROUND.far, wall: CITY.wall, rock: CITY.rock, roof: CITY.roof, gate: CITY.gate };
   let least = { much: Infinity, what: '' };
   for (const [kind, eyes] of Object.entries(EYES)) {
     for (const [name, color] of Object.entries(PLAYERS)) {

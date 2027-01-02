@@ -28,8 +28,8 @@ const MISSILE_TRAIL: RibbonLook = { wide: 0.5, lasts: 1.1, alpha: 0.95, rim: tru
 
 interface Spark { at: THREE.Vector3; v: THREE.Vector3; age: number; lasts: number; color: THREE.Color; wide: number; fall: number }
 
-/** One of a jet's pieces, tumbling away. */
-interface Piece { kind: number; at: THREE.Vector3; v: THREE.Vector3; turn: THREE.Quaternion; spin: THREE.Vector3; fast: number; age: number; color: THREE.Color }
+/** One of a jet's pieces, tumbling away. `id` is whose it was. */
+interface Piece { id: string; kind: number; at: THREE.Vector3; v: THREE.Vector3; turn: THREE.Quaternion; spin: THREE.Vector3; fast: number; age: number; color: THREE.Color }
 
 /** Many copies of one shape that glow, filled again every frame. */
 class Copies {
@@ -73,7 +73,7 @@ class Copies {
 
 export const look: Look = {
   skin: 'neon-aces',
-  colors: { ink: '#dff4ff', panel: '#140a38', boost: '#35b8ff', banner: '#ffe45c', health: '#3fdc86', heat: '#ff5b55' },
+  colors: { ink: '#dff4ff', panel: '#140a38', boost: '#1f86dd', banner: '#ffe45c', health: '#3fdc86', heat: '#f04a45' },
   words: { missile: 'Missile', missiles: 'Missiles' },
   create(scene, modest): Drawing {
     const jetPaint = createJetPaint();
@@ -96,6 +96,8 @@ export const look: Look = {
 
     let sparks: Spark[] = [];
     let pieces: Piece[] = [];
+    /** Where the engine has what's left of each jet, drifting down. The camera watches it, so its pieces go along with it. */
+    const wrecks = new Map<string, THREE.Vector3>();
     /** Each jet's two trails, each missile's, and ones that are fading with nothing ahead of them. */
     const tips = new Map<string, Ribbon[]>();
     const tails = new Map<number, Ribbon>();
@@ -174,14 +176,23 @@ export const look: Look = {
 
         // --- What's left of the ones who were shot down ---
         pieces = pieces.filter((p) => (p.age += dt) < PIECE_SECONDS);
+        for (const [id, was] of wrecks) {
+          const now = planes.find((d) => d.id === id && d.plane.out > 0)?.plane;
+          if (!now) {
+            wrecks.delete(id);
+            continue;
+          }
+          spot.set(now.x, now.y, now.z).sub(was);
+          was.add(spot);
+          for (const p of pieces) if (p.id === id) p.at.add(spot);
+        }
         for (const p of pieces) {
-          p.v.multiplyScalar(Math.exp(-1.1 * dt));
-          p.v.y -= 3.5 * dt;
+          p.v.multiplyScalar(Math.exp(-0.9 * dt));
           p.at.addScaledVector(p.v, dt);
           p.turn.premultiply(tumble.setFromAxisAngle(p.spin, p.fast * dt));
           const left = 1 - p.age / PIECE_SECONDS;
           const near = Math.min(1, Math.max(0.05, (eye.distanceTo(p.at) - 4) / 6));
-          pieceMeshes[p.kind]!.add(m.compose(p.at, p.turn, size.setScalar(near * Math.min(1, left * 4))), p.color, Math.min(1, left * 1.5));
+          pieceMeshes[p.kind]!.add(m.compose(p.at, p.turn, size.setScalar(near * Math.min(1, left * 4))), p.color, Math.min(1, left * 2.2));
         }
 
         // --- Missiles, and their ribbons ---
@@ -260,15 +271,15 @@ export const look: Look = {
       },
     };
 
-    /** The jet comes apart, and its pieces tumble off the way it was going. */
+    /** The jet comes apart, and its pieces tumble away from each other. */
     function breakUp(d: DrawnPlane): void {
-      const { x, y, z, yaw } = d.plane;
-      turned.copy(d.at);
-      facing.setFromRotationMatrix(turned);
+      const { x, y, z } = d.plane;
+      wrecks.set(d.id, new THREE.Vector3(x, y, z));
+      facing.setFromRotationMatrix(d.at);
       PIECES.forEach(({ at }, kind) => {
         const out = new THREE.Vector3(...at).applyQuaternion(facing);
-        const v = out.clone().normalize().multiplyScalar(5.5).add(way.set(Math.sin(yaw) * 9 + some(3), 3 + some(3), Math.cos(yaw) * 9 + some(3)));
-        pieces.push({ kind, at: out.add(spot.set(x, y, z)), v, turn: facing.clone(), spin: new THREE.Vector3(some(1), some(1), some(1)).normalize(), fast: 1.6 + Math.random() * 1.8, age: 0, color: d.color });
+        const v = out.clone().normalize().multiplyScalar(4).add(way.set(some(3), 1 + some(3), some(3)));
+        pieces.push({ id: d.id, kind, at: out.add(spot.set(x, y, z)), v, turn: facing.clone(), spin: new THREE.Vector3(some(1), some(1), some(1)).normalize(), fast: 1.6 + Math.random() * 1.8, age: 0, color: d.color });
       });
       scatter([x, y, z], d.color, modest ? 14 : 34, 16, 1.5, 5);
     }
