@@ -636,10 +636,12 @@ export function createWorld(arena: Arena, rung: number): World {
   const raise = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
   const shades = arena.strips.map(() => 0.95 + random() * 0.1);
+  // In a valley the ground bends more, so there the clearings lie a little further over it, or it would poke through.
+  const over = arena.valleys.length > 0 ? 0.09 : 0.05;
   if (isGentle(arena)) drawLand();
   else arena.strips.forEach((s, n) => {
     ground[s.look].setColor(STRIPS[s.look], shades[n]);
-    if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + 0.05, s.z0, s.z1, tile[s.look], height);
+    if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + over, s.z0, s.z1, tile[s.look], height);
     else ground[s.look].top(s.x0, s.x1, raise[s.look], s.z0, s.z1, tile[s.look]);
   });
   /** The City's and the Suburbs' ground: one sheet over the gentle rises, in a mesh for each kind of ground in each chunk (see land.ts). */

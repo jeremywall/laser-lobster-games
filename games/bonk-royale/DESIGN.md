@@ -146,7 +146,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   show, and nothing bumps into them, until the gnome uprising. About half the houses (`BUSH_SHARE`) have a
   bush or two against the wall, front or back, also just for show.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out, all over rolling hills (see "Hills"). There are 130 bushes
+  middle and four smaller ones further out, all over rolling hills with 2 or 3 long valleys between them (see "Hills" and "Valleys"). There are 130 bushes
   (`BUSH_COUNT`) too, just for show.
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
@@ -162,6 +162,20 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
   point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them.
+- **Valleys:** every Forest has 2 or 3 (`VALLEYS`), from its seed with their own random numbers, differently every game. They're long
+  dips to sneak along, drive through and fight across. No other map has any, and there the ground is never below 0.
+  - **Shape** (`Valley`, `asideOf` and `groundAt` in `arena.ts`): 92–148 from end to end, 51–70 from rim to rim, and 5.2–7.5 below the flat ground, along a
+    line that winds to one side and then the other (`VALLEY_WIND`) and bows a little (`VALLEY_BOW`). The floor is 10–13 across. The deeper one is, the
+    longer and wider it has to be.
+  - **Gentle sides,** rounded at the rim and at the floor, and never steeper than 23.5 degrees (`VALLEY_STEEPEST`), even where a hill leans in.
+    The two ends slope up more gently still (`VALLEY_END`, about 14 degrees at most). You can walk and drive up anywhere.
+  - **Where:** at least 24 from the middle of the map (`VALLEY_MIDDLE`), 8 from each other (`VALLEY_APART`) and 12 from the edge. They're placed before the
+    hills, which then keep out of their way: the foot of a hill can lean over a valley's rim, but never more than 0.5 up on its floor (`VALLEY_HILLS`),
+    so no hill is cut in half. There are still 16 hills.
+  - **Cover both ways:** standing on the floor you can't see anyone back from the rim, nor they you, and from the rim you look down in. On top of the trees, rocks and
+    logs scattered all over, each valley gets 7 rocks and 4 logs of its own (`VALLEY_ROCKS`, `VALLEY_LOGS`) along the floor and the foot of its sides.
+  - **A clear way along:** nothing solid stands within 2.8 of the line down the middle (`VALLEY_LANE`), so you can always run or drive from one end to the other.
+  - **A reason to go in:** one of the map's 12 loot boxes is always on the floor of each.
 - **Gentle rises:** the City and the Suburbs go gently up and down, differently every game, so you
   notice a street climbing or dipping rather than a hill. Each has up to 8 rises (`RISES`; fewer if they
   don't fit), 60–110 across their radius and 1.5–4 high. The first is always a big one (`RISE_FIRST`),
@@ -219,7 +233,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   still they breathe. In the air, the legs tuck up instead.
 - **Hills:** you walk up and down them at the same speed as on the flat, with your feet on the
   ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
-  people behind them, so the top of one sees further and the far side is cover.
+  people behind them, so the top of one sees further and the far side is cover. It's the same down into a valley and up out of it.
 - **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
 
 ### The pigeon ride
@@ -1441,7 +1455,8 @@ here is the fairy-tale kind: a fairy ring of bouncy, glowing toadstools, nothing
 - **Where:** one fairy ring, 9 units across from the middle to each mushroom (`RING_RADIUS`), in a
   clearing inside the safe zone. The server tries 60 spots and picks the one where the most
   mushrooms have room (nothing solid within 1.2), then the one furthest from
-  people, up to 25 units (`RING_AWAY`). Any mushroom that would still land on a trunk or a wall is left out.
+  people, up to 25 units (`RING_AWAY`). It keeps to fairly level ground if it can, no more than 2 higher on one side than the other
+  (`RING_LEVEL`), so it's hardly ever on the side of a valley or a hill. Any mushroom that would still land on a trunk or a wall is left out.
   Round the ring, 6 big mushrooms and 6 small ones take turns (`CAP_COUNT`, `SMALL_COUNT`).
 - **Heads-up:** everyone hears a run of soft pops, low to high, under a twinkle of bells, and
   sees "🍄 Mushrooms are sprouting!" and a sparkle over each one. While they're up, a purple
@@ -2300,6 +2315,11 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `RISE_STEEPEST` / `RISE_FIRST` / `RISE_APART` | 0.06 / the first at least 88 wide and 2.9 high / middles at least 0.45 of their radii added together apart |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
 | `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the edge of the other maps |
+| `arena.ts` | `VALLEYS` (how many / long / wide / deep / floor) | Forest 2–3 / 92–148 / 51–70 / 5.2–7.5 / 10–13 |
+| `arena.ts` | `VALLEY_SIDE` / `VALLEY_END` / `VALLEY_STEEPEST` | how steep at most: the sides 0.4 / the ends 0.25 / anywhere, with the hills, 0.435 |
+| `arena.ts` | `VALLEY_WIND` / `VALLEY_BOW` | winds 6–11 to each side / bows up to 8 |
+| `arena.ts` | `VALLEY_MIDDLE` / `VALLEY_APART` / `VALLEY_HILLS` | 24 from the middle of the map / 8 from the next / hills reach at most 0.5 up on the floor, 1.5 halfway up and 3.5 at the rim |
+| `arena.ts` | `VALLEY_LANE` / `VALLEY_ROCKS` / `VALLEY_LOGS` | 2.8 clear each side of the middle / 7 / 4 |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
@@ -2420,7 +2440,7 @@ which is dropped last, to the top, which is dropped first:
 | `nightfall.ts` | `NIGHT_SIGHT` | 0.7 (bots notice people about 52 away, not 75) |
 | `mushrooms.ts` | `MUSHROOM_CHANCE` / `MUSHROOM_WINDOW` | 1 in 3 Forest games / 30–200 s into the fight |
 | `mushrooms.ts` | `MUSHROOM_SPROUT` / `MUSHROOM_LASTS` / `MUSHROOM_SHRINK` | 1 s to pop up / 90 s from sprouting / 2 s to shrink away |
-| `mushrooms.ts` | `RING_RADIUS` / `CAP_COUNT` / `SMALL_COUNT` / `RING_AWAY` | 9 / 6 big / 6 small / 25 from people if there's room |
+| `mushrooms.ts` | `RING_RADIUS` / `CAP_COUNT` / `SMALL_COUNT` / `RING_AWAY` / `RING_LEVEL` | 9 / 6 big / 6 small / 25 from people if there's room / 2 up or down across it at most, if it can |
 | `mushrooms.ts` | `CAP_RADIUS` / `CAP_TOP` / `CAP_LAUNCH` | 1.8 / 1.4 high / 26 a second (about 14 up; a pad's is 36, about 27 up) |
 | `mushrooms.ts` | `EAT_REACH` / `SMALL_REGROW` / `SIZE_LASTS` | 1.6 / 20 s / 15 s |
 | `mushrooms.ts` | `SIZE_SCALE` | tiny 0.5 / giant 2 (hit box height and width, and eye height) |
@@ -2569,10 +2589,12 @@ which is dropped last, to the top, which is dropped first:
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
-  hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
+  hills, the ground check (`groundHit`) steps along the part of the ray between the highest hilltop (`peak`) and the lowest valley floor (`lowestOf`),
   0.75 apart, and narrows down where it went in (over gentle rises it takes longer steps, as the ground can't come up to meet it fast); bots finding their way (`findWay`) leave the
   ground out, so a slope isn't a wall to them.
-- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
+- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough, less the valley you're in. So down in a valley it's
+  below 0, and so are the people, boxes, drops and everything else there. It's worked out with nothing but sums and
+  square roots, which come out exactly the same on the server and in every browser. `floorAt` starts
   from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
@@ -2880,8 +2902,8 @@ which is dropped last, to the top, which is dropped first:
   along the edges of every road, sidewalk and lawn. Each square is drawn once, as whatever's on top there, so no marking lies
   just over another and nothing can flicker or poke through, at any quality. The dashes down the roads lie 0.03 above it
   (`PAINT_ABOVE`), bent where it bends. It's within 0.02 of the ground people walk on (`groundAt`).
-- **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
-  over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
+- **Hills and valleys:** on the Forest the map is a grid of 3-unit squares raised or lowered to the ground's height,
+  with the flat ground only round the outside, so it never covers a valley. The zone's wall and a UFO's beam reach down to a valley's floor; on the Island the grass is a disc of rings raised the same way.
   The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
   flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
   round them so none float.
@@ -3002,7 +3024,7 @@ which is dropped last, to the top, which is dropped first:
   The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go, but not the City's and the Suburbs' gentle rises.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. The Forest's valleys are darker the deeper they go, so you can see where they run. Hills are shaded lighter the higher they go, but not the City's and the Suburbs' gentle rises.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -3261,6 +3283,10 @@ which is dropped last, to the top, which is dropped first:
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
+- **Valleys** have tests (how many, how deep and how steep, the same on the server and in browsers, nothing floating or buried, the clear way along, sight and shots,
+  people and every vehicle getting out from the bottom, the sasquatch, aliens, drops, bubbles and the mushroom ring down there, and bots finishing 20 whole games) and
+  have been drawn in a headless browser (`stills/valleys.jpg`), but haven't been played or tried on a phone or Chromebook. Whether they're deep enough to feel like cover is untried.
+  Bots don't know about valleys: they go down after people, loot and wherever they're heading, and out again, usually within a couple of seconds.
 - **Gentle rises** (the City and the Suburbs) have tests (how steep and how high, flat edges, nothing moved, foundations, everything on
   the ground with no gaps, the ground as it's drawn and its painted lines, walking, every vehicle's speed, and bots finishing whole games) and have been
   drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How high and how wide feels right is untried.
