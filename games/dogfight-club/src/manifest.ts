@@ -16,6 +16,7 @@ export const manifest: GameManifest = {
   minPlayers: 1,
   maxPlayers: 8,
   bots: true,
+  sound: true,
   controls: [
     { action: 'Fly', keys: 'WASD or arrow keys', pad: 'Left stick', touch: 'Thumb joystick (appears where you touch, on the left)' },
     { action: 'Shoot (hold)', keys: 'Space', pad: 'R2 (RT)', touch: 'Shoot button' },
@@ -25,5 +26,6 @@ export const manifest: GameManifest = {
     { action: 'Roll', keys: 'Q (left) and E (right)', pad: '□ (X) (left) and ○ (B) (right)', touch: 'Roll button, the way you’re steering' },
     { action: 'Loop', keys: 'R', pad: '△ (Y)', touch: 'Loop button' },
     { action: 'Turn up and down round', keys: 'I', pad: 'Share (View)', touch: '“Up climbs” button, top left (tap or click it)' },
+    { action: 'Music: normal, low or off', keys: 'N', pad: 'Click the right stick (R3)', touch: '“Music” button, top left' },
   ],
 };
