@@ -147,7 +147,7 @@ test('someone standing on a tree top can be seen, and a bot up there can find it
 });
 
 test('on every map with trees, a glide onto one lands on its top', () => {
-  for (const kind of ['forest', 'suburbs', 'city', 'island'] as const) {
+  for (const kind of ['forest', 'suburbs', 'city', 'island', 'neon'] as const) {
     let landed = 0;
     const a = buildArena(kind, 3);
     assert.ok(a.trees.length > 0, `${kind} has trees`);

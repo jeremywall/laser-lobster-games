@@ -451,7 +451,7 @@ test('a bot hops in with a teammate who is driving, shoots from there, and gets 
 test('over whole games bots do drive now and then, on every map, and are never left sitting in one going nowhere', () => {
   let trips = 0;
   let furthest = 0;
-  for (const [n, map] of (['city', 'suburbs', 'forest', 'island'] as const).entries()) {
+  for (const [n, map] of (['city', 'suburbs', 'forest', 'island', 'neon'] as const).entries()) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
     const match = new Match(ids, seeded(n * 13 + 2), { map }, 'limited', n % 2 ? 'pairs' : 'none', ids);
     const bots = ids.map((id, i) => new Bot(id, seeded(n * 40 + i + 20)));

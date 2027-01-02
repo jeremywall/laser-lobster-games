@@ -125,7 +125,7 @@ test('it can be forced soon in the Forest, or kept away, from the beta test opti
   assert.deepEqual(testPicks({ night: 'never' }), { night: false });
   assert.deepEqual(testPicks({ night: 'sometimes' }), {});
   assert.equal(new Match(['a'], seeded(1), { map: 'forest', night: true }).nightAt, TEST_SOON);
-  for (const map of ['city', 'island', 'suburbs'] as const) {
+  for (const map of ['city', 'island', 'suburbs', 'neon'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, night: true }).nightAt, Infinity, map);
   }
   for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a'], seeded(seed), { map: 'forest', night: false }).nightAt, Infinity);

@@ -5,6 +5,7 @@ import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import { layDashes, layLand } from './land.ts';
+import { drawCrate, drawEdge, drawNeon, glowLeaves, NEON, NEON_BLOOM, neonGlow, neonGround, neonMaterials, neonScenery, neonSigns, neonSky, neonSun, NeonFaces } from './neon.ts';
 import { has } from './quality.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -96,12 +97,27 @@ const centerOf = (g: THREE.BufferGeometry): [number, number] => {
   return [c.x, c.z];
 };
 
-export interface Mood { sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number }
+export interface Mood {
+  sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number;
+  /** The fog's color, if it isn't the horizon's. */
+  fog?: number;
+  /** How strong the sun and the light from the sky are, and that light's colors from above and below, if they aren't the usual. */
+  light?: { sun: number; sky: number; above: number; below: number };
+  /** High: how much of the picture blooms, if it isn't the usual (see finish.ts). */
+  bloom?: { threshold: number; strength: number };
+}
+/** How strong the sun and the light from the sky are, on most maps. */
+const LIGHT = { sun: 2.4, sky: 0.55 };
 export const MOODS: Record<MapKind, Mood> = {
   city: { sky: 0x5aa8e6, horizon: 0xcfe6f2, ground: 0x8a8578, sun: 0xfff1d6, fogNear: 70, fogFar: 260 },
   island: { sky: 0x3fa9f0, horizon: 0xd8f3ff, ground: 0xc9b98a, sun: 0xfff6e0, fogNear: 90, fogFar: 320 },
   suburbs: { sky: 0x6cb3e8, horizon: 0xf6e3c8, ground: 0x7d8f5a, sun: 0xffe2b8, fogNear: 80, fogFar: 280 },
   forest: { sky: 0x7fb0c9, horizon: 0xc4d9c4, ground: 0x4c5a3a, sun: 0xf3f0d2, fogNear: 35, fogFar: 170 },
+  // Everything big is so dark that people need a lot of light to stand out as well as they do by day.
+  neon: {
+    sky: NEON.overhead, horizon: NEON.low, ground: NEON.ground, sun: 0xffb8a8, fogNear: 90, fogFar: 280, fog: NEON.haze,
+    light: { sun: 2.3, sky: 2.5, above: 0xd4c4ff, below: 0xa878c8 }, bloom: NEON_BLOOM,
+  },
 };
 
 const BUILDING = [0xb5654a, 0xd8c7a6, 0x9aa3ab, 0x6f8f8a, 0xc98f5d, 0x8c6f63, 0xe0dccf];
@@ -475,11 +491,20 @@ export function createWorld(arena: Arena, rung: number): World {
   const random = seeded(arena.seed + 11);
   const pick = <T>(list: readonly T[], n: number) => list[n % list.length]!;
   const solid = (rough = 0.8, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
+  const neon = arena.kind === 'neon';
+  const painted = new Map<() => Surface, Surface>();
+  /** A surface, painted the first time it's asked for. Neon has next to none, so it loads quicker. */
+  const paint = (surface: () => Surface): Surface => {
+    let made = painted.get(surface);
+    if (!made) painted.set(surface, made = surface());
+    return made;
+  };
   const look = {
-    asphalt: surfaces.asphalt(), grass: surfaces.grass(), paving: surfaces.paving(), sand: surfaces.sand(),
-    gravel: surfaces.gravel(), dirt: surfaces.dirt(), office: surfaces.officeWall(), shop: surfaces.shopFront(),
-    siding: surfaces.siding(), shingles: surfaces.shingles(), crate: surfaces.crateWood(), bark: surfaces.bark(),
-    leaves: surfaces.leaves(), boards: surfaces.boards(),
+    get asphalt() { return paint(surfaces.asphalt); }, get grass() { return paint(surfaces.grass); }, get paving() { return paint(surfaces.paving); },
+    get sand() { return paint(surfaces.sand); }, get gravel() { return paint(surfaces.gravel); }, get dirt() { return paint(surfaces.dirt); },
+    get office() { return paint(surfaces.officeWall); }, get shop() { return paint(surfaces.shopFront); }, get siding() { return paint(surfaces.siding); },
+    get shingles() { return paint(surfaces.shingles); }, get crate() { return paint(surfaces.crateWood); }, get bark() { return paint(surfaces.bark); },
+    get leaves() { return paint(surfaces.leaves); }, get boards() { return paint(surfaces.boards); },
   };
 
   // Each sky is made the first time it's needed (see setRung).
@@ -502,7 +527,11 @@ export function createWorld(arena: Arena, rung: number): World {
     parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range, solid: range === mood.fogFar + 8 });
     world.add(mesh);
   };
-  const toSun = TO_SUN;
+  const toSun = neon ? neonSun(arena) : TO_SUN;
+  /** Neon: how bright its lines are, its sky, and its signs (see neon.ts). */
+  const glow = { value: 1 };
+  let eveningSky: THREE.Group | null = null;
+  const signs = neon ? neonSigns(arena, glow) : null;
   // Made in setRung.
   let clouds: THREE.Mesh | null = null;
   let cloudsLit = false;
@@ -526,7 +555,10 @@ export function createWorld(arena: Arena, rung: number): World {
   const wind: Wind = { time: { value: 0 }, strength: { value: 1 } };
   const clock = wind.time;
   const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
-  const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
+  const groundSurface = {
+    get base() { return baseGrass ? look.grass : look.dirt; }, get road() { return look.asphalt; }, get sidewalk() { return look.paving; },
+    get lawn() { return look.grass; }, get sand() { return look.sand; }, get path() { return look.gravel; },
+  };
   if (arena.round) {
     waterNormals = surfaces.waves();
     waterNormals.repeat.set(90, 90);
@@ -604,7 +636,7 @@ export function createWorld(arena: Arena, rung: number): World {
     base: new Faces(), road: new Faces(), sidewalk: new Faces(), lawn: new Faces(), sand: new Faces(), path: new Faces(),
     paint: new Faces(),
   };
-  if (!arena.round) {
+  if (!arena.round && !neon) {
     ground.base.setColor(mood.ground);
     const gentle = isGentle(arena);
     // On a gentle map the sheet below is all there is out to the edge, and a valley goes down under the flat ground, so this only goes round the outside.
@@ -638,7 +670,12 @@ export function createWorld(arena: Arena, rung: number): World {
   const shades = arena.strips.map(() => 0.95 + random() * 0.1);
   // In a valley the ground bends more, so there the clearings lie a little further over it, or it would poke through.
   const over = arena.valleys.length > 0 ? 0.09 : 0.05;
-  if (isGentle(arena)) drawLand();
+  const neonLooks = neon ? neonMaterials(arena, glow) : null;
+  if (neonLooks) {
+    const mesh = new THREE.Mesh(neonGround(arena, far), neonLooks.ground);
+    mesh.receiveShadow = true;
+    world.add(mesh, neonScenery(arena, glow));
+  } else if (isGentle(arena)) drawLand();
   else arena.strips.forEach((s, n) => {
     ground[s.look].setColor(STRIPS[s.look], shades[n]);
     if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + over, s.z0, s.z1, tile[s.look], height);
@@ -746,7 +783,13 @@ export function createWorld(arena: Arena, rung: number): World {
     return geometry;
   };
 
+  const neonFaces = new NeonFaces(CHUNK);
   for (const b of arena.boxes) {
+    if (neon) {
+      drawNeon(neonFaces, b, arena);
+      if (b.look === 'building' && b.tint % 7 === 0) duck((b.x0 + b.x1) / 2, b.h, (b.z0 + b.z1) / 2, 1.6, b.tint);
+      continue;
+    }
     // On a hill, it's drawn as if on flat ground, then lifted to where it stands.
     const y = b.y ?? 0;
     const lists = [rocks, logs, smooth, tires];
@@ -765,6 +808,15 @@ export function createWorld(arena: Arena, rung: number): World {
     const [mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
     const shift = new THREE.Matrix4().set(1, 0, 0, 0, sx, 1, sz, base - sx * mx - sz * mz, 0, 0, 1, 0, 0, 0, 0, 1);
     lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.applyMatrix4(shift)));
+  }
+  if (neonLooks) {
+    drawEdge(neonFaces);
+    for (const geometry of neonFaces.geometries()) {
+      const mesh = new THREE.Mesh(geometry, neonLooks.solid);
+      mesh.castShadow = mesh.receiveShadow = true;
+      addPart(mesh);
+    }
+    if (signs) addPart(signs.mesh);
   }
   /**
    * The stone under something level on a slope, `deep` from its floor down to the lowest ground round
@@ -995,37 +1047,36 @@ export function createWorld(arena: Arena, rung: number): World {
   const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 });
   const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2 });
   const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
-  // Seen from every side, so no roof is ever see-through.
-  const shingleMaterial = surfaceMaterial(look.shingles, 0.9);
-  shingleMaterial.side = THREE.DoubleSide;
-  // Kept even on a map with no crates left on it: a disguise could be one.
-  const crateMaterial = surfaceMaterial(look.crate, 0.85);
-  const meshes: [Faces, THREE.Material][] = [
-    [office, surfaceMaterial(look.office, 1)], [shops, surfaceMaterial(look.shop, 1)], [siding, surfaceMaterial(look.siding, 1)],
-    [roofs, shingleMaterial], [hedges, surfaceMaterial(look.leaves, 0.95)], [wood, surfaceMaterial(look.boards, 0.9)], [plain, solid(0.75)],
-    [crates, crateMaterial], [carPaint, glossy], [glass, shiny], [lamps, glowing],
+  const shingled = () => {
+    const material = surfaceMaterial(look.shingles, 0.9);
+    // Seen from every side, so no roof is ever see-through.
+    material.side = THREE.DoubleSide;
+    return material;
+  };
+  // Made even on a map with no crates left on it: a disguise could be one.
+  const crateMaterial = neonLooks?.solid ?? surfaceMaterial(look.crate, 0.85);
+  const meshes: [Faces, () => THREE.Material][] = [
+    [office, () => surfaceMaterial(look.office, 1)], [shops, () => surfaceMaterial(look.shop, 1)], [siding, () => surfaceMaterial(look.siding, 1)],
+    [roofs, shingled], [hedges, () => surfaceMaterial(look.leaves, 0.95)], [wood, () => surfaceMaterial(look.boards, 0.9)], [plain, () => solid(0.75)],
+    [crates, () => crateMaterial], [carPaint, () => glossy], [glass, () => shiny], [lamps, () => glowing],
   ];
   for (const [faces, material] of meshes) {
-    if (faces.empty) {
-      if (material !== crateMaterial) material.dispose();
-      continue;
-    }
-    for (const mesh of faces.meshes(material)) {
+    if (faces.empty) continue;
+    for (const mesh of faces.meshes(material())) {
       if (faces === lamps || faces === glass) mesh.castShadow = false;
       addPart(mesh);
     }
   }
-  const merged: [THREE.BufferGeometry[], THREE.Material][] = [
-    [rocks, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
-    [logs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: look.bark.map, bumpMap: look.bark.map, bumpScale: 2 })],
-    [smooth, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05 })],
-    [tires, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })],
+  const merged: [THREE.BufferGeometry[], THREE.MeshStandardMaterialParameters][] = [
+    [rocks, { roughness: 0.92, flatShading: true }],
+    [logs, { roughness: 0.9, bumpScale: 2 }],
+    [smooth, { roughness: 0.4, metalness: 0.05 }],
+    [tires, { roughness: 0.85 }],
   ];
-  for (const [list, material] of merged) {
-    if (list.length === 0) {
-      material.dispose();
-      continue;
-    }
+  for (const [list, options] of merged) {
+    if (list.length === 0) continue;
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, ...options });
+    if (list === logs) material.map = material.bumpMap = look.bark.map;
     for (const group of byChunk(list, centerOf)) {
       const mesh = new THREE.Mesh(mergeGeometries(group.map(unindexed)), material);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -1037,16 +1088,21 @@ export function createWorld(arena: Arena, rung: number): World {
   // --- Trees, one instanced mesh per part ---
   const spot = new THREE.Object3D();
   const color = new THREE.Color();
-  const barkMap = look.bark.map.clone();
-  barkMap.repeat.set(2, 2);
-  barkMap.needsUpdate = true;
-  const barkMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.95, map: barkMap, bumpMap: barkMap, bumpScale: 3 });
-  const leafMap = look.leaves.map.clone();
-  leafMap.repeat.set(3, 3);
-  leafMap.needsUpdate = true;
-  const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, map: leafMap, bumpMap: leafMap, bumpScale: 3 });
+  const barkMaterial = new THREE.MeshStandardMaterial({ color: neon ? NEON.trunk : 0x8a6a4e, roughness: 0.95 });
+  const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+  if (!neon) {
+    const barkMap = look.bark.map.clone();
+    barkMap.repeat.set(2, 2);
+    barkMap.needsUpdate = true;
+    barkMaterial.setValues({ map: barkMap, bumpMap: barkMap, bumpScale: 3 });
+    const leafMap = look.leaves.map.clone();
+    leafMap.repeat.set(3, 3);
+    leafMap.needsUpdate = true;
+    leafMaterial.setValues({ map: leafMap, bumpMap: leafMap, bumpScale: 3 });
+  }
   // High: tree tops sway in the wind; trunks stay put.
   if (built('wind')) sway(leafMaterial, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
+  if (neon) glowLeaves(leafMaterial);
   const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
   /** One piece of something there are lots of: its shape, its look, its colors if they vary, and its shadow if that sways. */
   interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null }
@@ -1117,7 +1173,7 @@ export function createWorld(arena: Arena, rung: number): World {
       ...fronds,
       ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => unindexed(new THREE.SphereGeometry(0.22, 8, 6).translate(0.5 + dx!, 5.85, dz!))),
     ]),
-    [0x4f9a3f, 0x5aa845]);
+    neon ? NEON.leaves : [0x4f9a3f, 0x5aa845]);
 
   // --- Bushes and trash cans, and whatever anyone in disguise has turned into ---
   /** A bush: a low heap of leafy clumps, about BUSH (in disguise.ts) in size. */
@@ -1147,7 +1203,10 @@ export function createWorld(arena: Arena, rung: number): World {
   const bushTints = arena.kind === 'forest' ? [0x3f7a34, 0x356b30, 0x4a8638] : [0x4f9a3f, 0x5fae48, 0x458f3c];
   costumes.set('bush', { size: 1, pieces: [{ shape: bush, material: leafMaterial, tints: bushTints }] });
   costumes.set('trashcan', { size: 1, pieces: [{ shape: trashcan, material: metal }] });
-  costumes.set('crate', { size: 1, pieces: [{ shape: mergeGeometries(crateFaces.meshes(crateMaterial).map((m) => m.geometry)), material: crateMaterial }] });
+  const neonCrate = new NeonFaces();
+  if (neon) drawCrate(neonCrate, 0, 0, 0, CRATE_SIZE);
+  const crateShape = mergeGeometries(neon ? neonCrate.geometries() : crateFaces.meshes(crateMaterial).map((m) => m.geometry));
+  costumes.set('crate', { size: 1, pieces: [{ shape: crateShape, material: crateMaterial }] });
 
   /** Copies of one piece, all with its look: `most` of them at once. */
   function copiesOf({ shape, material, shadow }: Piece, most: number): THREE.InstancedMesh {
@@ -1270,9 +1329,9 @@ export function createWorld(arena: Arena, rung: number): World {
 
   // --- Light ---
   // The sky lights things too (see environment()), so the sun and the fill light are a bit gentler.
-  const sun = new THREE.DirectionalLight(mood.sun, 2.4);
+  const sun = new THREE.DirectionalLight(mood.sun, mood.light?.sun ?? LIGHT.sun);
   sun.position.copy(toSun);
-  const hemi = new THREE.HemisphereLight(mood.horizon, mood.ground, 0.55);
+  const hemi = new THREE.HemisphereLight(mood.light?.above ?? mood.horizon, mood.light?.below ?? mood.ground, mood.light?.sky ?? LIGHT.sky);
   /** The shadows being cast now: none, normal or big. */
   let shadows: 'none' | 'normal' | 'big' = 'none';
   function setShadows(next: typeof shadows) {
@@ -1306,6 +1365,21 @@ export function createWorld(arena: Arena, rung: number): World {
     const on = (step: Parameters<typeof has>[1]) => has(now, step);
     // These can come and go at any time.
     setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
+    glow.value = neonGlow(on('bloom') && on('finish'));
+    if (neon) {
+      // Neon has one sky at every level, with no clouds in it.
+      if (!eveningSky) world.add(eveningSky = neonSky(arena, glow));
+    } else setSky(on);
+    // These switch off, but only come back on if the map was built with them.
+    wind.strength.value = on('wind') ? 1 : 0;
+    ripples.value = on('sea') ? 0.6 : 0;
+    if (foam) foam.visible = on('sea');
+    for (const t of tuftChunks) {
+      t.mesh.count = !thick || on('thickGrass') ? t.all : Math.round(t.all * THIN_TUFTS);
+      t.part.range = !on('tufts') ? -Infinity : thick && on('thickGrass') ? TUFT_RANGE : THIN_TUFT_RANGE;
+    }
+  }
+  function setSky(on: (step: Parameters<typeof has>[1]) => boolean) {
     if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
     if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));
     if (hdSky) hdSky.visible = on('hdSky');
@@ -1318,14 +1392,6 @@ export function createWorld(arena: Arena, rung: number): World {
     if (on('clouds') && !clouds) {
       cloudsLit = on('litClouds');
       world.add(clouds = createClouds(arena.seed + 12, cloudsLit));
-    }
-    // These switch off, but only come back on if the map was built with them.
-    wind.strength.value = on('wind') ? 1 : 0;
-    ripples.value = on('sea') ? 0.6 : 0;
-    if (foam) foam.visible = on('sea');
-    for (const t of tuftChunks) {
-      t.mesh.count = !thick || on('thickGrass') ? t.all : Math.round(t.all * THIN_TUFTS);
-      t.part.range = !on('tufts') ? -Infinity : thick && on('thickGrass') ? TUFT_RANGE : THIN_TUFT_RANGE;
     }
   }
   setRung(rung);
@@ -1396,10 +1462,10 @@ export function createWorld(arena: Arena, rung: number): World {
     if (sunGlow) sunGlow.material.opacity = 1 - Math.max(dark, sunset * 0.5);
     // The sun goes orange and low, then the moon takes over, dimmer and blue.
     sun.color.set(mood.sun).lerp(tint.set(NIGHT.sunset), sunset * 0.8).lerp(tint.set(NIGHT.moon), dark);
-    sun.intensity = 2.4 + (NIGHT.moonStrength - 2.4) * dark;
+    sun.intensity = LIGHT.sun + (NIGHT.moonStrength - LIGHT.sun) * dark;
     hemi.color.set(mood.horizon).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.3).lerp(tint.set(NIGHT.skyLight), dark);
     hemi.groundColor.set(mood.ground).lerp(tint.set(NIGHT.groundLight), dark);
-    hemi.intensity = 0.55 + (NIGHT.skyLightStrength - 0.55) * dark;
+    hemi.intensity = LIGHT.sky + (NIGHT.skyLightStrength - LIGHT.sky) * dark;
     // The clouds go pink at sunset, then dim to dark gray-blue.
     if (clouds) {
       const material = clouds.material as THREE.MeshStandardMaterial;
@@ -1434,6 +1500,7 @@ export function createWorld(arena: Arena, rung: number): World {
     },
     update(time) {
       clock.value = time;
+      signs?.update(time);
       if (water) water.position.y = -0.6 + Math.sin(time * 0.8) * 0.08;
       if (waterNormals) waterNormals.offset.set(time * 0.004, time * 0.0025);
       if (foam && foamMap) {
