@@ -10,14 +10,78 @@ import type { PadItem, WeaponId } from './weapons.ts';
 /**
  * Drives a car the way a player would: picks somebody to go for or a pad to fetch, steers round
  * what's in the way, and uses its weapon when it makes sense. It sends the same steering, gas and
- * buttons as a browser. Every bot is a little different.
+ * buttons as a browser. Every bot is a little different, and how good they are is the host's Bots
+ * option (`LEVELS`).
  */
 
 const DT = TICK_MS / 1000;
-/** Bots see the other cars this many ticks late, and guess where they've got to since. */
-const LATE = 5;
 /** How far off they can tell what's on a pad. */
 const PAD_SIGHT = 130;
+/** Seconds before a bot goes back to somebody it's given up on. */
+const GIVEN_UP = 6;
+
+export type Level = 'easy' | 'normal' | 'hard';
+
+/** What a number is for a level's best bot and for its worst. Each bot is somewhere between. */
+type Range = readonly [best: number, worst: number];
+
+interface Skill {
+  /** They see the other cars this many seconds late, and guess where they've got to since. */
+  late: Range;
+  /** How far to one side of somebody they can end up steering, in radians. Close up that's next to nothing. */
+  miss: Range;
+  /** How far round from dead ahead somebody can be when they shoot, times what it is on Hard. */
+  loose: Range;
+  /** Added to the time they take to notice a chance to use a weapon, and the gap they leave between two uses. */
+  slow: Range;
+  /** Seconds between picking a weapon up and using it. */
+  settle: Range;
+  /** How many chases they use turbo in, from 0 to 1. */
+  turbo: Range;
+  /** Seconds they'll chase the same car before giving up on it for a while. */
+  chase: Range;
+  /** How many bots go for the same person at once. */
+  most: number;
+  /** Seconds before they go for a person who's just back from a wreck, counted from when they're back. */
+  room: number;
+}
+
+/** How good the bots are at each level. Hard has no handicaps. */
+export const LEVELS: Record<Level, Skill> = {
+  easy: { late: [0.6, 0.9], miss: [0.1, 0.3], loose: [2, 3.5], slow: [0.2, 0.5], settle: [1, 2.5], turbo: [0.15, 0.05], chase: [4, 2.5], most: 2, room: 6 },
+  normal: { late: [0.35, 0.55], miss: [0.03, 0.12], loose: [1.3, 2], slow: [0.05, 0.2], settle: [0.6, 1.4], turbo: [0.7, 0.4], chase: [10, 6], most: 2, room: 4 },
+  hard: { late: [0.25, 0.25], miss: [0, 0], loose: [1, 1], slow: [0, 0], settle: [0, 0], turbo: [1, 1], chase: [Infinity, Infinity], most: Infinity, room: 0 },
+};
+
+/** The host's pick for the Bots option; Easy unless it's one of the others. */
+export const levelOf = (value: string | undefined): Level => (value === 'normal' || value === 'hard' ? value : 'easy');
+
+/** What the bots in a game tell each other: which cars are bots, and who each is going for, so they can leave people room. */
+export class Pack {
+  private bots: Set<string>;
+  private after = new Map<string, string>();
+
+  constructor(bots: Iterable<string>) {
+    this.bots = new Set(bots);
+  }
+
+  isBot(id: string): boolean {
+    return this.bots.has(id);
+  }
+
+  /** Says who a bot's going for now, if anybody. */
+  goFor(bot: string, id: string | null): void {
+    if (id === null) this.after.delete(bot);
+    else this.after.set(bot, id);
+  }
+
+  /** How many bots other than this one are going for somebody. */
+  others(bot: string, id: string): number {
+    let n = 0;
+    for (const [who, whom] of this.after) if (who !== bot && whom === id) n++;
+    return n;
+  }
+}
 
 /** Another car, as anybody can see it: no weapon, turbo or exact health, just how much it's smoking. */
 export interface Rival { id: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; safe: boolean; smoke: 0 | 1 | 2 }
@@ -166,13 +230,42 @@ export class Bot {
   private timid: number;
   private bold: number;
   private patience: number;
+  /** Its own numbers from its level (see Skill). */
+  private late: number;
+  private miss: number;
+  private loose: number;
+  private settle: number;
+  private eager: number;
+  private chase: number;
+  private level: Skill;
+  private pack: Pack;
+  /** How it's going about this chase: how far off it's steering, and whether it'll use turbo. */
+  private off = 0;
+  private rush = true;
+  /** Cars it's given up on, and when it'll go for them again. */
+  private leave = new Map<string, number>();
+  /** How many times it's picked on a person, less how many times on a bot. */
+  private onPeople = 0;
+  /** What the clock said when it last saw each car wrecked. */
+  private gone = new Map<string, number>();
 
-  constructor(id: string, random: () => number = Math.random) {
+  constructor(id: string, random: () => number = Math.random, level: Level = 'easy', pack = new Pack([id])) {
     this.id = id;
     this.random = random;
+    this.level = LEVELS[level];
+    this.pack = pack;
+    // Good or bad at everything, so some bots are easier to beat than others.
+    const knack = level === 'hard' ? 0 : random();
+    const own = ([best, worst]: Range) => (best === worst ? best : best + (worst - best) * knack);
+    this.late = Math.round(own(this.level.late) / DT);
+    this.miss = own(this.level.miss);
+    this.loose = own(this.level.loose);
+    this.settle = own(this.level.settle);
+    this.eager = own(this.level.turbo);
+    this.chase = own(this.level.chase);
     this.sway = 0.04 + random() * 0.06;
     this.phase = random() * 10;
-    this.react = 0.15 + random() * 0.3;
+    this.react = 0.15 + random() * 0.3 + own(this.level.slow);
     this.timid = 28 + random() * 20;
     this.bold = 20 + random() * 35;
     this.patience = 5 + random() * 5;
@@ -182,8 +275,10 @@ export class Bot {
   /** What it holds down this tick: steering, gas and the buttons, as a browser would send them. */
   think(state: State): [steer: number, gas: number, held: number] {
     const seen = look(state, this.id);
+    for (const c of state.cars) if (c.wrecked > 0) this.gone.set(c.id, state.clock);
     if (!seen) {
       this.goal = null;
+      this.pack.goFor(this.id, null);
       this.past = [];
       this.stuck = this.reverse = 0;
       return [0, 0, 0];
@@ -191,21 +286,22 @@ export class Bot {
     this.t += DT;
     const { me } = seen;
     this.past.push(seen.rivals);
-    if (this.past.length > LATE) this.past.shift();
+    if (this.past.length > this.late) this.past.shift();
     const late = (this.past.length - 1) * DT;
     // Cars that have gone since are gone at once, as everyone can see them burst.
     const rivals = this.past[0]!.filter((r) => seen.rivals.some((o) => o.id === r.id))
       .map((r) => ({ ...r, x: r.x + r.vx * late, z: r.z + r.vz * late }));
     const now: Sight = { ...seen, rivals };
 
-    this.choose(now);
+    this.choose(now, state.clock);
     const to = this.aim(now);
     const [dx, dz] = layFlat(tipOf(me), to.x - me.x, 0, to.z - me.z);
     const d = Math.hypot(dx, dz);
     // Nobody steers perfectly straight.
     // On top of a hump with the way on underneath: straight off it, rather than round and round.
     const above = d < 10 && me.y > 4 && !roadAt(me.x, me.z);
-    const want = (above ? me.yaw : Math.atan2(dx, dz)) + Math.sin(this.t * 1.9 + this.phase) * this.sway;
+    const miss = this.goal?.kind === 'car' ? this.off * Math.min(1, d / 12) : 0;
+    const want = (above ? me.yaw : Math.atan2(dx, dz) + miss) + Math.sin(this.t * 1.9 + this.phase) * this.sway;
     this.heading = this.around(now, want, d);
     const off = angleTo(me.yaw, this.heading);
     const speed = speedOf(me);
@@ -221,29 +317,47 @@ export class Bot {
       gas = -1;
       steer = this.reverseSteer;
     }
-    const held = (this.turbo(now, d, off) ? HELD.turbo : 0) + (Math.abs(off) > 1 && speed > 18 && gas > 0 ? HELD.drift : 0) + (this.fire(now) ? HELD.fire : 0);
+    const held = (this.turbo(now, d, off) ? HELD.turbo : 0) + (Math.abs(off) > 1 && speed > 18 && gas > 0 ? HELD.drift : 0) + (this.fire(now, state.clock) ? HELD.fire : 0);
     return [steer, gas, held];
   }
 
   // --- What to do ---
 
-  private choose(s: Sight): void {
+  private choose(s: Sight, clock: number): void {
     const { me, rivals } = s;
     this.held += DT;
     this.rethink -= DT;
     const g = this.goal;
     const done = !g || (g.kind === 'pad' && !this.wants(s, s.pads.find((p) => p.i === g.i)?.item)) || (g.kind === 'car' && !rivals.some((r) => r.id === g.id))
       || (g.kind === 'jump' && (me.air > 0.3 || this.held > 7)) || (g.kind === 'away' && (Math.hypot(g.x - me.x, g.z - me.z) < 15 || this.held > 4));
-    if (g?.kind === 'pad' && this.held > (PADS[g.i]!.y > 4 ? 14 : 9)) {
+    if (g?.kind === 'car' && this.held > this.chase) {
+      // Enough of that one.
+      this.leave.set(g.id, this.t + GIVEN_UP);
+    } else if (g?.kind === 'pad' && this.held > (PADS[g.i]!.y > 4 ? 14 : 9)) {
       // It can't get there, or keeps missing.
       this.skip.set(g.i, this.t + 8);
     } else if (!done && (this.rethink > 0 || g.kind === 'jump')) return;
     this.rethink = 0.5 + this.random() * 0.4;
 
-    const next = this.pick(s);
+    const next = this.pick(s, s.rivals.filter((r) => (this.leave.get(r.id) ?? 0) <= this.t && !this.spares(r, clock)));
     const same = g && next.kind === g.kind && (next.kind === 'pad' ? next.i === (g as { i: number }).i : next.kind === 'car' && next.id === (g as { id: string }).id);
-    if (!same) this.held = 0;
     this.goal = next;
+    this.pack.goFor(this.id, next.kind === 'car' ? next.id : null);
+    if (same) return;
+    this.held = 0;
+    if (next.kind !== 'car') return;
+    this.onPeople += this.pack.isBot(next.id) ? -1 : 1;
+    if (this.eager < 1) this.rush = this.random() < this.eager;
+    if (this.miss > 0) this.off = (this.random() * 2 - 1) * this.miss;
+  }
+
+  /**
+   * Whether it should leave somebody be: a person who's just back, or has enough bots after them
+   * already. One's enough for somebody badly hurt. Other bots are always fair game, and so is everybody on Hard.
+   */
+  private spares(r: Rival, clock: number): boolean {
+    if (this.level.most === Infinity || this.pack.isBot(r.id)) return false;
+    return (this.gone.get(r.id) ?? Infinity) - clock < this.level.room || this.pack.others(this.id, r.id) >= (r.smoke === 2 ? 1 : this.level.most);
   }
 
   private wants({ me }: Sight, item: PadItem | undefined): boolean {
@@ -251,7 +365,8 @@ export class Bot {
     return item === 'repair' ? me.health < HEALTH - 15 : item === 'turbo' ? me.turbo < TURBO_ENOUGH - 30 : me.weapon === null;
   }
 
-  private pick(s: Sight): Goal {
+  /** What to do next. `fair` are the rivals it may go for. */
+  private pick(s: Sight, fair: Rival[]): Goal {
     const { me, rivals } = s;
     const hurt = me.health < this.timid;
     /** How much driving it is to get there: further round and up on a road count as further. */
@@ -279,7 +394,10 @@ export class Bot {
     }
 
     let car: { id: string; cost: number } | null = null;
-    for (const r of rivals) {
+    // It picks on people no more often than on other bots, unless there's no other bot.
+    const bots = this.level.most < Infinity && this.onPeople >= 0 && rivals.some((r) => this.pack.isBot(r.id));
+    for (const r of fair) {
+      if (bots && !this.pack.isBot(r.id) && !(this.goal?.kind === 'car' && this.goal.id === r.id)) continue;
       const c = cost(r) - r.smoke * 12 + (r.safe ? 40 : 0) - (this.goal?.kind === 'car' && this.goal.id === r.id ? 12 : 0);
       if (!car || c < car.cost) car = { id: r.id, cost: c };
     }
@@ -321,8 +439,8 @@ export class Bot {
     // Something to drop, and they're right behind: carry on, and let them follow.
     if ((me.weapon === 'mine' || me.weapon === 'slick') && this.hadFor < this.patience && Math.hypot(r.x - me.x, r.z - me.z) < 35
       && Math.abs(angleTo(me.yaw, Math.atan2(r.x - me.x, r.z - me.z))) > 1.7) return { x: me.x + Math.sin(me.yaw) * 30, z: me.z + Math.cos(me.yaw) * 30 };
-    // Where they'll be by the time it gets there, and never up over the rim.
-    const t = Math.min(1, Math.hypot(r.x - me.x, r.z - me.z) / 45) * 0.8;
+    // Where they'll be by the time it gets there (or less far on, if it's misjudging it), and never up over the rim.
+    const t = Math.min(1, Math.hypot(r.x - me.x, r.z - me.z) / 45) * 0.8 * (1 - Math.abs(this.off) * 3);
     const [x, z] = [r.x + r.vx * t, r.z + r.vz * t];
     const back = Math.min(1, 172 / Math.max(1, Math.hypot(x, z)));
     return wayTo(me, { x: x * back, y: r.y > 4 && groundAt(r.x, r.z, r.y).y > 4 ? r.y : 0, z: z * back });
@@ -382,7 +500,7 @@ export class Bot {
     const g = this.goal!;
     const chased = rivals.some((r) => Math.hypot(r.x - me.x, r.z - me.z) < 30);
     const on = straight && this.reverse <= 0 && (
-      g.kind === 'car' ? d < 75 && (this.boosting || me.turbo > 30)
+      g.kind === 'car' ? this.rush && d < 75 && (this.boosting || me.turbo > 30)
         : g.kind === 'jump' ? d < 30 && me.turbo > 40
           : hunted || (me.health < this.timid && chased) || me.turbo > 95 || (this.boosting && me.turbo > 60));
     this.boosting = on;
@@ -391,13 +509,14 @@ export class Bot {
 
   // --- Weapons ---
 
-  private fire(s: Sight): boolean {
+  private fire(s: Sight, clock: number): boolean {
     const { weapon } = s.me;
     this.sinceShot += DT;
     this.hadFor = weapon === this.had ? this.hadFor + DT : 0;
     this.had = weapon;
     if (!weapon || this.reverse > 0) return false;
-    this.itching = this.wantsToFire(s, weapon) ? this.itching + DT : 0;
+    const ready = this.hadFor >= this.settle && this.wantsToFire({ ...s, rivals: s.rivals.filter((r) => !this.spares(r, clock)) }, weapon);
+    this.itching = ready ? this.itching + DT : 0;
     // It takes a moment to notice, and leaves a gap between two of anything but lasers.
     if (this.itching < this.react || (weapon !== 'laser' && this.sinceShot < 0.7 + this.react * 2)) return false;
     this.sinceShot = 0;
@@ -415,9 +534,9 @@ export class Bot {
       return d > from && d < to && Math.abs(angleTo(me.yaw + (back ? Math.PI : 0), Math.atan2(dx, dz))) < cone && sees(me, r);
     });
     switch (weapon) {
-      case 'laser': return someone(0, 70, 0.11);
-      case 'missile': return someone(12, MISSILE.range * 0.7, 0.35);
-      case 'magnet': return someone(10, MAGNET.range * 0.8, 0.4);
+      case 'laser': return someone(0, 70, 0.11 * this.loose);
+      case 'missile': return someone(12, MISSILE.range * 0.7, Math.min(MISSILE.cone, 0.35 * this.loose));
+      case 'magnet': return someone(10, MAGNET.range * 0.8, Math.min(MAGNET.cone, 0.4 * this.loose));
       case 'blast': return rivals.some((r) => !r.safe && Math.hypot(r.x - me.x, r.y - me.y, r.z - me.z) < 13);
       // Behind it for whoever's following, or else by a pad, where somebody will come.
       case 'mine':
