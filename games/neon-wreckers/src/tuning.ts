@@ -71,6 +71,16 @@ export const FLIP_HIT = 36;
 export const ROOF_SECONDS = 0.9;
 export const ROOF_HOP = 7;
 
+// --- Hairspray and magnets (the rest of the weapons' numbers are in weapons.ts) ---
+/** On hairspray the tires hold this little, and the engine pushes this much less. */
+export const SLIP_GRIP = 0.35;
+export const SLIP_GAS = 0.35;
+/** How far the nose swings, in radians a second, and how quickly it goes from side to side. */
+export const SLIP_SWAY = 3.4;
+export const SLIP_RATE = 9.5;
+/** How quickly a magnet gets a car moving. */
+export const PULL = 110;
+
 // --- Cars and ramming ---
 export const CAR_RADIUS = 1.7;
 export const CAR_HEIGHT = 1.6;

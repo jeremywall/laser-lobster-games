@@ -123,7 +123,7 @@ export const PILLARS: readonly Pillar[] = [
 ];
 
 const padsAt = (r: number, deg: number, y = bowlAt(r)) => fourTimes(r, deg).map((p) => ({ ...p, y }));
-/** Where weapon pads are. They're spread evenly, so there's always one about 26 units away. */
+/** Where pads are. They're spread evenly, so there's always one about 26 units away. */
 export const PADS: readonly { x: number; z: number; y: number }[] = [
   // In the tunnel, up on the loop road, past its ends, and by the hump.
   { x: 0, z: 0, y: 0 },

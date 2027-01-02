@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame } from '@lobster/game-sdk';
-import { PADS } from './arena.ts';
+import { groundAt, PADS } from './arena.ts';
 import { Chase } from './camera.ts';
 import { Garage, Pose } from './cars.ts';
 import { createControls } from './controls.ts';
@@ -8,17 +8,17 @@ import type { TouchButton } from './controls.ts';
 import { Crew } from './crew.ts';
 import { Effects } from './effects.ts';
 import { edgeSpot, outOfView } from './finder.ts';
-import { boltShape, PICKUPS } from './models.ts';
+import { boltShape, PICKUPS, puddleShape, ringShape } from './models.ts';
 import type { Body, Drive } from './physics.ts';
 import { between, Playback } from './playback.ts';
-import { createArena, createPads, createPaint, createSky, createTag, disposeAll } from './scene.ts';
+import { createArena, createPads, createPaint, createSky, createTag, disposeAll, NEON } from './scene.ts';
 import { Self } from './self.ts';
 import { HELD } from './shared.ts';
-import type { Action, CarView, State, Wreck } from './shared.ts';
+import type { Action, Boom, BoltView, CarView, State, Wreck } from './shared.ts';
 import { DOUBLE_SECONDS, GENTLE, HEALTH, PLAY_SECONDS, TURBO_MAX, TURBO_NEEDED } from './tuning.ts';
-import { boltHits, newBolt, stepBolt, WEAPON_IDS, WEAPONS } from './weapons.ts';
-import type { Bolt, WeaponId } from './weapons.ts';
-import { bannerText, clockText, helpText } from './words.ts';
+import { BLAST, boltHits, carAhead, MAGNET, MINE, MISSILE, newBolt, PAD_ITEMS, SLICK, stepBolt, WEAPONS } from './weapons.ts';
+import type { Bolt, PadItem, WeaponId } from './weapons.ts';
+import { bannerText, clockText, helpText, warningText } from './words.ts';
 import './style.css';
 
 /** The server ignores players who send too much, so space messages out. */
@@ -35,6 +35,17 @@ const AIM_AT = 26;
 /** The arrows at the edge of the screen are biggest for cars this close, and smallest this far off. */
 const ARROW_NEAR = 30;
 const ARROW_FAR = 250;
+/** A warning stays up this long, even if what it's about is over sooner. */
+const WARN_MS = 1000;
+/** How each weapon works shows for this long, the first two times you hold it. */
+const TEACH_MS = 5000;
+/** Seconds it takes for your own missiles to drop back from where your car is drawn to where the server has them. */
+const CATCH_UP = 0.7;
+/** How the cassette is turned on a pad, so its label faces you. The rest only lean a little. */
+const LEAN: Partial<Record<PadItem, number>> = { missile: 1.25, magnet: 1.1 };
+
+const LIME = new THREE.Color(NEON.lime);
+const CYAN = new THREE.Color(NEON.cyan);
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -57,6 +68,8 @@ interface Drawn {
   wrecked: boolean;
   crashes: number;
   shot: number;
+  health: number;
+  turbo: number;
   /** Smoke and sparks owed. */
   puff: number;
   spark: number;
@@ -91,6 +104,9 @@ export const game: ClientGame<State, Action> = {
     const board = el('nw-board', hud);
     const banner = el('nw-banner', hud);
     banner.setAttribute('role', 'status');
+    const warn = el('nw-warn', hud);
+    warn.setAttribute('role', 'status');
+    warn.hidden = true;
     const help = el('nw-help', hud);
     const aimHit = el('nw-hit', hud);
     aimHit.textContent = '✕';
@@ -148,14 +164,20 @@ export const game: ClientGame<State, Action> = {
     const garage = new Garage(paint);
     const effects = new Effects(paint, modest || small ? 90 : 180);
     const bolts = new Crew(new THREE.InstancedMesh(boltShape(), paint, 64));
-    const pickups = new Map<WeaponId, Crew>(WEAPON_IDS.map((id) => [id, new Crew(new THREE.InstancedMesh(PICKUPS[id](), paint, PADS.length))]));
+    /** On the pads, and the same shapes at work elsewhere: cassettes flying, mirror balls on the floor, and boomboxes and magnets on roofs. */
+    const shapes = Object.fromEntries(PAD_ITEMS.map((id) => [id, new Crew(new THREE.InstancedMesh(PICKUPS[id](), paint, PADS.length + 32))])) as Record<PadItem, Crew>;
+    const rings = new Crew(new THREE.InstancedMesh(ringShape(), paint, 96));
+    const puddles = new Crew(new THREE.InstancedMesh(puddleShape(), paint, 8 * SLICK.most));
     const aim = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.72, 4, 1),
       new THREE.MeshBasicMaterial({ color: '#b6ff3c', transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }),
     );
     aim.renderOrder = 4;
     aim.visible = false;
-    scene.add(createArena(paint), createSky(), pads.plates, pads.beams, ...garage.meshes, ...effects.meshes, bolts.mesh, ...[...pickups.values()].map((p) => p.mesh), aim);
+    scene.add(createArena(paint), createSky(), pads.plates, pads.beams, ...garage.meshes, ...effects.meshes, bolts.mesh, rings.mesh, puddles.mesh, ...Object.values(shapes).map((c) => c.mesh), aim);
+    /** Points at a missile that's after you while you can't see it. */
+    const missileArrow = el('nw-arrow is-missile', arrows);
+    missileArrow.hidden = true;
 
     const cars = new Map<string, Drawn>();
     function drawnFor(id: string): Drawn {
@@ -168,7 +190,7 @@ export const game: ClientGame<State, Action> = {
         arrow.style.setProperty('--player', colorOf(id));
         arrow.hidden = true;
       }
-      const d: Drawn = { color: new THREE.Color(colorOf(id)), pose: new Pose(), tag, arrow, wrecked: false, crashes: -1, shot: -1, puff: 0, spark: 0, body: null };
+      const d: Drawn = { color: new THREE.Color(colorOf(id)), pose: new Pose(), tag, arrow, wrecked: false, crashes: -1, shot: -1, health: HEALTH, turbo: TURBO_MAX, puff: 0, spark: 0, body: null };
       cars.set(id, d);
       return d;
     }
@@ -196,6 +218,17 @@ export const game: ClientGame<State, Action> = {
     const feedLines: { node: HTMLElement; until: number }[] = [];
     let landed = 0;
     let hitUntil = 0;
+    let boomsSeen = -1;
+    /** Blasts spreading out. */
+    let waves: { x: number; y: number; z: number; age: number; size: number; color: THREE.Color }[] = [];
+    /** When each missile, mine and puddle was first drawn. */
+    const firstSeen = new Map<number, number>();
+    let trail = 0;
+    let warnUntil = 0;
+    /** How many times you've held each weapon, and until when to say how this one works. */
+    const taught = new Map<WeaponId, number>();
+    let holding: WeaponId | null = null;
+    let teachUntil = 0;
 
     // --- Telling the server, and timing its answers ---
 
@@ -235,6 +268,39 @@ export const game: ClientGame<State, Action> = {
     const facing = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
     const driving = (s: State, c: CarView | undefined) => s.phase === 'play' && !!c && c.wrecked === 0;
+
+    const size = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    const SKY = new THREE.Vector3(0, 1, 0);
+    /** Something lying flat on whatever's under it there. */
+    function onFloor(x: number, y: number, z: number, wide: number, high = 1): THREE.Matrix4 {
+      const g = groundAt(x, z, y + 0.5);
+      return m.compose(spot.set(x, y + 0.03, z), turn.setFromUnitVectors(SKY, up.set(-g.gx, 1, -g.gz).normalize()), size.set(wide, high, wide));
+    }
+    const part = new THREE.Matrix4();
+    /** How long ago this was first drawn, in seconds. */
+    function ageOf(id: number, now: number): number {
+      if (!firstSeen.has(id)) firstSeen.set(id, now);
+      return (now - firstSeen.get(id)!) / 1000;
+    }
+    /** A shot part way between two states. One that wasn't there a moment ago starts where it is. */
+    function glide(a: BoltView | undefined, b: BoltView, t: number): [number, number, number] {
+      const mix = (k: 2 | 3 | 4) => b[k] + ((a?.[k] ?? b[k]) - b[k]) * (1 - t);
+      return [mix(2), mix(3), mix(4)];
+    }
+
+    function showBoom(b: Boom) {
+      const color = drawnFor(b.by).color;
+      const you = self?.body;
+      const far = you ? Math.hypot(you.x - b.x, you.y - b.y, you.z - b.z) : Infinity;
+      if (b.what === 'missile') {
+        effects.sparks(b.x, b.y, b.z, 12);
+        return;
+      }
+      waves.push({ x: b.x, y: b.y, z: b.z, age: 0, size: b.what === 'mine' ? MINE.radius : BLAST.radius, color });
+      if (b.what === 'mine') effects.disco(b.x, b.y + 0.8, b.z);
+      if (far < BLAST.radius) shake = Math.max(shake, 0.4);
+    }
 
     function addBolt(x: number, y: number, z: number, yaw: number, climb: number, color: THREE.Color) {
       bolts.add(m.compose(spot.set(x, y, z), turn.setFromEuler(way.set(-climb, yaw, 0, 'YXZ')), one), color);
@@ -310,6 +376,8 @@ export const game: ClientGame<State, Action> = {
             if (id === me) shake = 1;
           }
           d.wrecked = out;
+          d.health = HEALTH;
+          d.turbo = TURBO_MAX;
           d.pose.reset();
           if (id === me && !out) chase.reset();
         }
@@ -330,6 +398,12 @@ export const game: ClientGame<State, Action> = {
           if (id === me) shake = Math.max(shake, 0.2);
         }
         d.shot = c.shot;
+        // A repair kit or a turbo refill.
+        const { health: was, turbo: had } = d;
+        if (c.health > was + 4) effects.sparks(c.x, c.y + 1, c.z, 10, LIME);
+        if (c.turbo > had + 8) effects.sparks(c.x, c.y + 1, c.z, 10, CYAN);
+        d.health = c.health;
+        d.turbo = c.turbo;
         // Smoke from under the hood below 60 health, thicker and with sparks below 30.
         d.puff += c.health < 30 ? dt * 12 : c.health < 60 ? dt * 5 : 0;
         for (; d.puff >= 1; d.puff--) effects.smoke(c.x + Math.sin(c.yaw) * 1.5, c.y + 1, c.z + Math.cos(c.yaw) * 1.5, c.health < 30);
@@ -356,14 +430,8 @@ export const game: ClientGame<State, Action> = {
 
       // --- Shots ---
       bolts.start();
-      const old = new Map(shown.a.bolts.map((b) => [b[0], b]));
-      for (const [id, by, x, y, z, yaw, climb] of shown.b.bolts) {
-        if (by === me) continue;
-        // One that wasn't there a moment ago starts at its car's nose.
-        const a = old.get(id);
-        const back = a ? (1 - shown.t) : 0;
-        addBolt(x + ((a?.[2] ?? x) - x) * back, y + ((a?.[3] ?? y) - y) * back, z + ((a?.[4] ?? z) - z) * back, yaw, climb, drawnFor(by).color);
-      }
+      const old = new Map([...shown.a.bolts, ...shown.a.missiles].map((b) => [b[0], b as unknown as BoltView]));
+      for (const b of shown.b.bolts) if (b[1] !== me) addBolt(...glide(old.get(b[0]), b, shown.t), b[5], b[6], drawnFor(b[1]).color);
       fireWait -= dt;
       if (mine && now - usesAt > 300 + lag) usesLeft = mine.uses;
       if (self && mine?.weapon === 'laser' && (held & HELD.fire) !== 0 && fireWait <= 0 && usesLeft > 0 && self.body.roof === 0) {
@@ -386,19 +454,75 @@ export const game: ClientGame<State, Action> = {
       bolts.finish();
 
       // --- Pads ---
-      pads.show(state.pads.map((p) => p !== null));
+      pads.show(state.pads);
+      for (const crew of Object.values(shapes)) crew.start();
       camera.getWorldDirection(facing);
-      for (const [id, crew] of pickups) {
-        crew.start();
-        state.pads.forEach((p, i) => {
-          if (p !== id) return;
-          const at = PADS[i]!;
-          // Not the ones behind you.
-          if ((at.x - camera.position.x) * facing.x + (at.z - camera.position.z) * facing.z < -10) return;
-          crew.add(m.compose(spot.set(at.x, at.y + 1.9 + Math.sin(now / 700 + i) * 0.25, at.z), turn.setFromEuler(way.set(0.25, now / 900 + i, 0, 'YXZ')), one));
-        });
-        crew.finish();
+      state.pads.forEach((item, i) => {
+        if (item === null) return;
+        const at = PADS[i]!;
+        // Not the ones behind you.
+        if ((at.x - camera.position.x) * facing.x + (at.z - camera.position.z) * facing.z < -10) return;
+        shapes[item].add(m.compose(spot.set(at.x, at.y + 2 + Math.sin(now / 700 + i) * 0.25, at.z), turn.setFromEuler(way.set(LEAN[item] ?? 0.25, now / 900 + i, 0, 'YXZ')), size.setScalar(1.15)), LIME);
+      });
+
+      // --- Missiles, mines, puddles and blasts ---
+      rings.start();
+      puddles.start();
+      if (firstSeen.size > 200) firstSeen.clear();
+      trail += dt * 30;
+      const puffs = trail >= 1;
+      if (puffs) trail = 0;
+      let after: THREE.Vector3 | null = null;
+      for (const b of shown.b.missiles) {
+        const [id, by, , , , yaw, climb, target] = b;
+        let [x, y, z] = glide(old.get(id), b as unknown as BoltView, shown.t);
+        const age = ageOf(id, now);
+        if (by === me) {
+          // Yours starts from your car's nose, which is drawn ahead of where the server has it.
+          const ahead = Math.max(0, 1 - age / CATCH_UP) * Math.min(0.3, (playback.delay + lag) / 1000) * MISSILE.speed * 1.5;
+          x += Math.sin(yaw) * Math.cos(climb) * ahead;
+          y += Math.sin(climb) * ahead;
+          z += Math.cos(yaw) * Math.cos(climb) * ahead;
+        }
+        if (puffs) effects.smoke(x - Math.sin(yaw) * 1.2, y, z - Math.cos(yaw) * 1.2, false);
+        shapes.missile.add(m.compose(spot.set(x, y, z), turn.setFromEuler(way.set(-climb, yaw, Math.sin(age * 5) * 0.35, 'YXZ')), one), drawnFor(by).color);
+        if (target === me) after = new THREE.Vector3(x, y, z);
       }
+      for (const [id, by, x, y, z, ready] of state.mines) {
+        const grown = Math.min(1, ageOf(id, now) * 4);
+        shapes.mine.add(m.compose(spot.set(x, y + 0.95, z), turn.setFromEuler(way.set(0.2, now / 1100, 0, 'YXZ')), size.setScalar(grown)));
+        if (ready) rings.add(onFloor(x, y, z, MINE.trigger), drawnFor(by).color);
+      }
+      for (const [id, , x, y, z] of state.puddles) puddles.add(onFloor(x, y, z, SLICK.radius * Math.min(1, 0.3 + ageOf(id, now) * 2)));
+      waves = waves.filter((w) => {
+        w.age += dt;
+        const r = w.age * BLAST.speed;
+        // Three rings, one behind the other, each lower than the last.
+        for (let k = 0; k < 3; k++) if (r - k * 2.2 > 0.5) rings.add(onFloor(w.x, w.y, w.z, Math.min(w.size, r - k * 2.2), (5 - k * 1.5) * Math.max(0.1, 1 - r / (w.size + 5))), w.color);
+        return r < w.size + 4;
+      });
+      for (const [id, c] of places) {
+        if (c.wrecked > 0) continue;
+        const d = drawnFor(id);
+        if (c.charge > 0) {
+          shapes.blast.add(m.copy(d.pose.at).multiply(part.makeTranslation(0, 2.3, 0)).multiply(part.makeScale(1.1, 1.1, 1.1)));
+          // How far it'll reach.
+          rings.add(onFloor(c.x, groundAt(c.x, c.z, c.y).y, c.z, BLAST.radius), d.color);
+        }
+        const o = c.pulls === null ? undefined : places.get(c.pulls);
+        if (!o || o.wrecked > 0) continue;
+        shapes.magnet.add(m.copy(d.pose.at).multiply(part.makeTranslation(0, 2.3, 0.4)).multiply(part.makeRotationX(-0.7)));
+        // Hoops sliding along the line from the car it's pulling.
+        facing.set(c.x - o.x, c.y - o.y, c.z - o.z);
+        const long = Math.max(1, facing.length());
+        turn.setFromUnitVectors(SKY, facing.divideScalar(long));
+        for (let at = (now / 45) % 5; at < long - 1; at += 5) {
+          rings.add(m.compose(spot.set(o.x + facing.x * at, o.y + 1 + facing.y * at, o.z + facing.z * at), turn, size.set(1.5, 1.5, 1.5)), d.color);
+        }
+      }
+      for (const crew of Object.values(shapes)) crew.finish();
+      rings.finish();
+      puddles.finish();
 
       // --- The camera, and the aiming mark ---
       const you = places.get(me) ?? others[0];
@@ -415,8 +539,15 @@ export const game: ClientGame<State, Action> = {
         camera.fov += (wide - camera.fov) * (1 - Math.exp(-dt * 5));
         camera.updateProjectionMatrix();
       }
-      aim.visible = !!self && mine?.weapon === 'laser';
-      if (aim.visible && self) {
+      // On the car a missile or the magnet would go for, or else straight ahead.
+      const aims = mine?.weapon === 'missile' ? MISSILE : mine?.weapon === 'magnet' ? MAGNET : null;
+      const locked = self && aims ? carAhead({ ...self.body, id: me }, others, aims) : null;
+      aim.visible = !!self && (locked !== null || mine?.weapon === 'laser' || mine?.weapon === 'missile');
+      aim.scale.setScalar(locked ? 2.6 : 1);
+      if (locked) {
+        aim.position.set(locked.x, locked.y + 0.9, locked.z);
+        aim.quaternion.copy(camera.quaternion);
+      } else if (aim.visible && self) {
         const line = newBolt(0, me, { ...self.body, ...places.get(me)! });
         const far = AIM_AT / Math.hypot(line.vx, line.vy, line.vz);
         aim.position.set(line.x + line.vx * far, line.y + line.vy * far, line.z + line.vz * far);
@@ -442,6 +573,13 @@ export const game: ClientGame<State, Action> = {
         const at = edgeSpot(angle, page.w, page.h);
         const far = Math.max(0, Math.min(1, (d - ARROW_NEAR) / (ARROW_FAR - ARROW_NEAR)));
         arrow.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) rotate(${angle.toFixed(3)}rad) scale(${(1.25 - far * 0.5).toFixed(2)})`;
+      }
+      spot.copy(after ?? camera.position).applyMatrix4(camera.matrixWorldInverse);
+      const from = after && self ? outOfView(spot.x, spot.y, spot.z, tall * camera.aspect, tall) : null;
+      missileArrow.hidden = from === null;
+      if (from !== null) {
+        const at = edgeSpot(from, page.w, page.h);
+        missileArrow.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) rotate(${from.toFixed(3)}rad) scale(1.5)`;
       }
 
       paint.uniforms.time!.value = now / 1000;
@@ -490,7 +628,16 @@ export const game: ClientGame<State, Action> = {
       const text = bannerText(state, me, nameOf, news?.wreck ?? null);
       setText(banner, text);
       banner.hidden = text === '';
-      const hint = helpText(state, me, controls.using);
+      const now = performance.now();
+      // Your own car is where you have it, so mines are ahead of you and not of where you were.
+      const sees = self ? { ...state, cars: state.cars.map((c) => (c.id === me ? { ...c, ...self!.body } : c)) } : state;
+      const danger = warningText(sees, me, nameOf);
+      if (danger !== '') {
+        setText(warn, danger);
+        warnUntil = now + WARN_MS;
+      }
+      warn.hidden = now > warnUntil || !self;
+      const hint = helpText(state, me, controls.using, now < teachUntil);
       setText(help, hint);
       help.hidden = hint === '';
     }
@@ -512,6 +659,7 @@ export const game: ClientGame<State, Action> = {
         who(w.who);
         node.append(w.who === me ? ' wrecked yourself' : ' wrecked themselves');
       }
+      node.append(` ${w.how === 'ram' ? '💥' : WEAPONS[w.how].icon}`);
       if (w.by && w.worth > 1) node.append(' ×2');
       feedLines.push({ node, until: now + FEED_SECONDS * 1000 });
       if (feedLines.length > 4) feedLines.shift()!.node.remove();
@@ -534,6 +682,10 @@ export const game: ClientGame<State, Action> = {
           wrecksSeen = w.n;
         }
         wrecksSeen = Math.max(0, wrecksSeen);
+        for (const b of state.booms) {
+          if (boomsSeen >= 0 && b.n > boomsSeen) showBoom(b);
+        }
+        boomsSeen = Math.max(0, boomsSeen, ...state.booms.map((b) => b.n));
 
         const mine = state.cars.find((c) => c.id === me);
         if (mine) {
@@ -553,6 +705,12 @@ export const game: ClientGame<State, Action> = {
           if (self && mine.wrecked > 0) self = null;
           setBar(health, mine.health / HEALTH, String(mine.health));
           health.row.classList.toggle('is-low', mine.health < 30);
+          if (mine.weapon !== holding) {
+            holding = mine.weapon;
+            const times = holding ? taught.get(holding) ?? 0 : 2;
+            teachUntil = times < 2 ? now + TEACH_MS : 0;
+            if (holding) taught.set(holding, times + 1);
+          }
           setText(slotIcon, mine.weapon ? WEAPONS[mine.weapon].icon : '');
           setText(slotUses, mine.weapon ? String(mine.uses) : '');
           buttons.fire.classList.toggle('is-full', mine.weapon !== null);

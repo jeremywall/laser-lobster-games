@@ -60,6 +60,16 @@ export class Effects {
     this.add({ x: x + any(0.4), y, z: z + any(0.4), vx: any(0.8), vy: 2.5, vz: any(0.8), age: 0, lasts: 0.9, size: 0.4, color: SMOKE[dark ? 1 : 0], smoke: true, turn: any(2) });
   }
 
+  /** A mirror ball goes up in bits of every color. */
+  disco(x: number, y: number, z: number): void {
+    for (let i = 0; i < 26; i++) {
+      this.add({
+        x, y, z, vx: any(16), vy: 6 + Math.random() * 12, vz: any(16), age: 0, lasts: 0.8 + Math.random() * 0.7, size: 0.3 + Math.random() * 0.25,
+        color: [...SHARDS, SPARK][i % 4]!, smoke: false, turn: any(8),
+      });
+    }
+  }
+
   /** A car bursts into neon bits and bouncing tires, and its driver floats off. */
   burst(x: number, y: number, z: number, color: THREE.Color, vx: number, vz: number): void {
     for (let i = 0; i < 26; i++) {

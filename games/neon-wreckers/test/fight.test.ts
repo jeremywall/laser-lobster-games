@@ -73,9 +73,9 @@ test('the screen says what happened', () => {
   assert.equal(say({ clock: 0.5 }), 'GO!');
   const play = { phase: 'play', clock: 100 } as const;
   assert.equal(say(play), '');
-  assert.equal(say(play, { n: 1, who: 'ann', by: 'me', worth: 2 }), 'You wrecked Ann! ×2');
-  assert.equal(say(play, { n: 1, who: 'me', by: 'bob', worth: 1 }), 'Bob wrecked you!');
-  assert.equal(say(play, { n: 1, who: 'me', by: null, worth: 1 }), 'You wrecked yourself!');
+  assert.equal(say(play, { n: 1, who: 'ann', by: 'me', worth: 2, how: 'ram' }), 'You wrecked Ann! ×2');
+  assert.equal(say(play, { n: 1, who: 'me', by: 'bob', worth: 1, how: 'ram' }), 'Bob wrecked you!');
+  assert.equal(say(play, { n: 1, who: 'me', by: null, worth: 1, how: 'ram' }), 'You wrecked yourself!');
   assert.equal(say({ phase: 'play', clock: 29 }), 'Wrecks count double!');
   assert.equal(say({ phase: 'done', leaders: ['me'] }), 'You win!');
   assert.equal(say({ phase: 'done', leaders: ['bob'] }), 'Bob wins!');

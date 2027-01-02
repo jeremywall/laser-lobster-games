@@ -5,11 +5,11 @@ import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import { DONE_SECONDS, PLAY_SECONDS, READY_SECONDS } from '../src/tuning.ts';
 
-function start() {
+function start(bots = false) {
   let check = () => {};
   let winners: string[] | null = null;
   const ctx: GameContext = {
-    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }], hostId: 'a', testOptions: {}, options: {},
+    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f', isBot: bots }], hostId: 'a', testOptions: {}, options: {},
     sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish: (result) => { winners = result.winnerIds; },
   };
   const g = game.create(ctx);
@@ -51,4 +51,14 @@ test('it runs on the clock, drives where players steer, and ends with a winner',
   run(() => winners() !== null);
   assert.ok(Math.abs(now - (READY_SECONDS + PLAY_SECONDS + DONE_SECONDS) * 1000) < 200, `it ended at ${now}`);
   assert.deepEqual(winners(), ['a']);
+});
+
+test('bots drive themselves, and people are left to drive their own', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { check, view } = start(true);
+  const from = view().cars;
+  for (; now < (READY_SECONDS + 3) * 1000; now += 10) check();
+  const moved = view().cars.map((c, i) => Math.hypot(c.x - from[i]!.x, c.z - from[i]!.z));
+  assert.ok(moved[0]! < 1 && moved[1]! > 20, `they moved ${moved}`);
 });

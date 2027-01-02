@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { bowlAt, DECKS, FLAT_RADIUS, LOOP, PADS, PILLARS, RIM_HEIGHT, RIM_RADIUS, SLABS, TUNNEL } from './arena.ts';
 import { Build } from './shapes.ts';
 import { PAD_REACH } from './tuning.ts';
+import { isWeapon } from './weapons.ts';
+import type { PadItem } from './weapons.ts';
 
 /** Sunset Grid: the arena, the sky, and the one material everything solid is drawn with. */
 
@@ -227,8 +229,8 @@ export function createSky(): THREE.Mesh {
   return sky;
 }
 
-/** The glowing plates weapons sit on, and a soft column of light over the full ones. */
-export function createPads(paint: THREE.Material): { plates: THREE.InstancedMesh; beams: THREE.InstancedMesh; show(pads: readonly boolean[]): void } {
+/** The glowing plates things sit on, and a soft column of light over the full ones: green for weapons, white for repair kits, blue for turbo. */
+export function createPads(paint: THREE.Material): { plates: THREE.InstancedMesh; beams: THREE.InstancedMesh; show(pads: readonly (PadItem | null)[]): void } {
   const plate = new Build()
     .drum(0, 0, 0, PAD_REACH * 0.72, PAD_REACH * 0.66, 0.16, 8, '#2b1a55')
     .drum(0, 0.02, 0, PAD_REACH * 0.84, PAD_REACH * 0.8, 0.1, 8, '#ffffff', 'paintGlow').done();
@@ -237,30 +239,37 @@ export function createPads(paint: THREE.Material): { plates: THREE.InstancedMesh
   beam.translate(0, 3.5, 0);
   const light = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    vertexShader: 'varying float h; void main() { h = position.y / 7.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float h; void main() { gl_FragColor = vec4(vec3(0.45, 1.0, 0.12) * 0.3 * (1.0 - h) * (1.0 - h), 1.0); }',
+    vertexShader: 'varying float h; varying vec3 c; void main() { h = position.y / 7.0; c = instanceColor; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float h; varying vec3 c; void main() { gl_FragColor = vec4(c * 0.3 * (1.0 - h) * (1.0 - h), 1.0); }',
   });
   const beams = new THREE.InstancedMesh(beam, light, PADS.length);
   plates.frustumCulled = beams.frustumCulled = false;
   const m = new THREE.Matrix4();
   PADS.forEach((p, i) => plates.setMatrixAt(i, padPlace(p, m)));
-  const full = new THREE.Color(NEON.lime);
+  const weapon = new THREE.Color(NEON.lime);
+  const boosts = { repair: new THREE.Color(NEON.white), turbo: new THREE.Color(NEON.cyan) };
+  // Sets the beams' colors up before the first draw.
+  beams.setColorAt(0, weapon);
   const empty = new THREE.Color('#3b4a2c');
   let last = '';
   return {
     plates, beams,
     show(pads) {
-      const now = pads.map(Number).join('');
+      const now = pads.join();
       if (now === last) return;
       last = now;
       let n = 0;
-      pads.forEach((on, i) => {
-        plates.setColorAt(i, on ? full : empty);
-        if (on) beams.setMatrixAt(n++, m.makeTranslation(PADS[i]!.x, PADS[i]!.y, PADS[i]!.z));
+      pads.forEach((item, i) => {
+        const color = item === null ? empty : isWeapon(item) ? weapon : boosts[item];
+        plates.setColorAt(i, color);
+        if (item === null) return;
+        beams.setMatrixAt(n, m.makeTranslation(PADS[i]!.x, PADS[i]!.y, PADS[i]!.z));
+        beams.setColorAt(n++, color);
       });
       beams.count = n;
       beams.visible = n > 0;
       beams.instanceMatrix.needsUpdate = true;
+      beams.instanceColor!.needsUpdate = true;
       plates.instanceColor!.needsUpdate = true;
     },
   };

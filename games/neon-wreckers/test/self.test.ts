@@ -95,6 +95,29 @@ test('a knock the browser didn\'t see coming is caught up with', () => {
   assert.ok(last < 1, `${last} units off at the end`);
 });
 
+test('hairspray, a magnet and a boombox are caught up with too', () => {
+  const cruise = (): Drive => ({ steer: 0, gas: 1, turbo: false, drift: false });
+  const tricks: Record<string, (m: Match, t: number) => void> = {
+    slick: (m, t) => { if (t < 0.1) m.puddles = [{ id: 1, by: 'b', x: 50, y: 0, z: 10, age: 1 }]; },
+    magnet: (m, t) => {
+      if (t < 1 || t > 2.5) return;
+      const a = m.car('a')!;
+      Object.assign(put(m.car('b')!, a.x + 20, a.z + 10, 0), { pulls: 'a', pullLeft: 1 });
+    },
+    blast: (m, t) => { if (t > 1 && t < 1.05) Object.assign(put(m.car('b')!, 44, m.car('a')!.z, 0), { charge: 0.05 }); },
+  };
+  for (const [name, trick] of Object.entries(tricks)) {
+    let touched = false;
+    const { worst, last } = online(60, cruise, (m, t) => {
+      trick(m, t);
+      const a = m.car('a')!;
+      touched ||= a.slip > 0 || a.pullX !== 0 || a.shot > 0;
+    });
+    assert.ok(touched, `${name} never happened`);
+    assert.ok(worst < 9 && last < 2, `${name}: ${worst} units off at worst, and ${last} at the end`);
+  }
+});
+
 test('other cars glide between states, and a car that comes back doesn\'t slide across the arena', () => {
   const m = new Match(['a', 'b'], () => 0.5);
   const play = new Playback();

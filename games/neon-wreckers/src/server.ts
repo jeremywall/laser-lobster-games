@@ -1,5 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
+import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { TICK_MS } from './tuning.ts';
@@ -11,10 +12,15 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id));
+    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     const pace = new Pace(performance.now(), TICK_MS);
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {
         match.madeAt = pace.next();
+        if (bots.length > 0) {
+          const seen = match.view();
+          for (const bot of bots) match.drive(bot.id, ...bot.think(seen), 0);
+        }
         match.tick();
         // Send every tick, even when catching up, so browsers have each step to glide between.
         if (!match.finished) ctx.sync();

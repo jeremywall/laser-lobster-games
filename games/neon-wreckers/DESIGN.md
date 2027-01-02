@@ -6,11 +6,11 @@ The plan is issue #599, built in four stages:
 
 1. **Stage 1 (#600), built:** driving, ramming, the arena and a whole game, with the laser blaster.
    The arena was doubled and the bowl opened at the top after it (#609).
-2. **Stage 2 (#601):** the other weapons and pickups, and bots.
+2. **Stage 2 (#601), built:** the other weapons, repair kits and turbo refills, and bots.
 3. **Stage 3 (#602):** synthwave music made live in code, and the sounds.
 4. **Stage 4 (#603):** six cars, the full look, and polish.
 
-1 to 8 players, everyone for themselves. No bots yet, so the lobby's bots sit this one out. It's tagged Action and Racing (`src/manifest.ts`). It's 3D, drawn with
+1 to 8 players, everyone for themselves. The lobby's bots fill the empty places. It's tagged Action and Racing (`src/manifest.ts`). It's 3D, drawn with
 three.js, with the camera behind your car. How it stays smooth online follows [Road Rascals](../road-rascals/DESIGN.md), though games can't import from each other.
 
 **Beta only for now:** the manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless test tools are on (see the README).
@@ -73,25 +73,35 @@ The bowl works like a skate ramp: it gets steeper to the rim, and has no wall at
 
 ### Health, wrecks and coming back
 
-- **100 health.** It doesn't come back by itself (repair kits are stage 2). Cars smoke below 60, and smoke more, darker and with sparks below 30.
-- **Who gets the wreck:** whoever hurt the car last, within 8 s. That's 1 point, or 2 in the last 30 s.
-- **Wrecking yourself** takes 1 off your score, never below 0. That's when your own ram finishes you off and nobody else has hurt you for 8 s. What you take from a ram only
+- **100 health.** It doesn't come back by itself (grab a repair kit). Cars smoke below 60, and smoke more, darker and with sparks below 30.
+- **Who gets the wreck:** whoever hurt the car last, with anything, within 8 s. That's 1 point, or 2 in the last 30 s. The list of wrecks shows what did it.
+- **Wrecking yourself** takes 1 off your score, never below 0. That's when your own ram, mine or puddle finishes you off and nobody else has hurt you for 8 s. What you take from a ram only
   counts as the other car's doing if they brought at least 30% of the closing speed.
 - **Coming back:** after 3 s, at the start spot furthest from any other car, facing the middle, with full health and at least half a turbo meter.
-- **Safe:** you can't be hurt for 2 s, shown by a bubble, or until you attack (fire, or bring 30% or more of a crash).
+- **Safe:** you can't be hurt for 2 s, shown by a bubble, or until you attack (use a weapon, or bring 30% or more of a crash). Until then weapons don't aim at you, shove you or drag you, mines don't go off under you and puddles aren't slippery.
 
 ### Weapons and pads (`src/weapons.ts`)
 
 - **35 pads** (`PADS` in `src/arena.ts`), spread evenly so there's one about 24 units away on average: in the tunnels, up on the raised roads, on the flat, and up the bowl. Every start spot is 24 to 26
-  units from its nearest one. A full pad glows green with its weapon floating over it and a soft column of light, and an empty one is dark. It refills after 6 s.
-- **You hold one weapon at a time.** With one in hand you drive over pads without taking anything. You lose it when you're wrecked.
+  units from its nearest one. What's on a pad floats over it in a soft column of light: green for weapons, white for a repair kit and blue for a turbo refill. An empty pad is dark, and refills after 6 s.
+- **What's on each is random,** and each of the 8 things is as likely as the others, except that there are never more than 6 repair kits and 5 turbo refills out at once. Everyone can see what it is.
+- **You hold one weapon at a time.** With one in hand you drive over weapons without taking them. You lose it when you're wrecked.
+- **Repair kits (🔧)** give back 50 health and **turbo refills (⚡)** fill the meter. They work at once, whatever you're holding. If you don't need one (full health, or the meter at 90 or more) it stays there.
 
-| Weapon | What it does |
-|---|---|
-| 🔫 Laser blaster | 14 quick shots straight ahead, one every 0.16 s while you hold the button, 7 health each. They follow the slope you're on, skim up ramps, and stop at pillars, decks and the sides of ramps. They curve up the bowl and off into the sky, and nothing stops them over the rim. Each lasts 1.1 s, about 115 to 165 units. |
+| Weapon | Uses | What it does | The warning |
+|---|---|---|---|
+| 🔫 Laser blaster | 14, one every 0.16 s while held | Quick shots straight ahead, 7 health each. They follow the slope you're on, skim up ramps, and stop at pillars, decks and the sides of ramps. They curve up the bowl and off into the sky, and nothing stops them over the rim. Each lasts 1.1 s, about 115 to 165 units. | You see them coming |
+| 📼 Mixtape missiles | 3, 0.6 s apart | A cassette that turns gently toward the car nearest to straight ahead, within 110 units and 34° either side. 18 health and a nudge. It follows the ground like a laser and stops at the same things. It gives up on a car it's gone past, flies straight with nobody to chase, and lasts 2.6 s. Never hits whoever fired it. | "Missile coming!", and a yellow arrow if it's out of view |
+| 💣 Disco mine | 2, 0.8 s apart | A mirror ball dropped behind you. After 0.8 s it's ready, and blasts the next car within 2.9 units, **yours too**: 52 health at the middle down to 20 at the edge, 8 units out, and everyone in it is thrown away from it. Lasts 30 s. You can have 3 down; a fourth replaces the oldest. | A ring on the floor once it's ready, and "Mine ahead!" |
+| 📻 Boombox blast | 2, 1.2 s apart | The boombox shows on your roof for 0.4 s, then a ring of sound spreads 20 units, through anything, and shoves everyone away but you: 30 health close up and 15 at the edge. Being wrecked first stops it. | The boombox, a ring showing how far it'll reach, and "Get clear of Ann!" |
+| 🧴 Hairspray slick | 3, 0.7 s apart | A pink puddle 5 units wide each way, dropped behind you. After 0.6 s any car driving onto it, **yours too**, loses its grip, its turbo and most of its gas for 1.3 s, its tail swings, and it loses 18 health. Then it can't slip again for 1.5 s. Flying over is fine. Lasts 15 s, and you can have 4 down. | The puddle, "Slippery ahead!" and "You're slipping!" |
+| 🧲 Giant magnet | 1 | Drags the car nearest to straight ahead, within 50 units and 34° either side, toward you at 20 units a second for up to 1.7 s, or until you meet. It doesn't hurt by itself: ramming them does, and while it pulls, the crash counts as all your driving. With nobody in front it isn't used up. | Hoops from the magnet on the puller's roof, and "Ann is pulling you in!" |
 
-- **Adding a weapon:** its name, icon and numbers go in `WEAPONS`, what using it does goes in `fire` in `src/match.ts`, and its shape goes in `PICKUPS` in `src/models.ts`. Pads pick one of
-  `WEAPONS` at random, and holding, the button and the screen work from the same list.
+- **The hairspray's 18 health isn't in the plan,** which only says it's slippery. Without it, it could never wreck anybody.
+- **Dropped things** lie on whatever's under them. Anything dropped on the steep part of the bowl rolls down to its foot, 172 from the middle.
+- **Leaving** takes your mines, puddles and missiles with you.
+- **Adding a weapon:** its name, icon and numbers go in `WEAPONS`, what using it does goes in `fire` in `src/match.ts`, its shape goes in `PICKUPS` in `src/models.ts`, how to use it goes in `HOW` in `src/words.ts`, and
+  when bots use it goes in `wantsToFire` in `src/bot.ts`. Pads pick from it at random, and holding, the button and the screen work from the same list.
 
 ### The arena, Sunset Grid (`src/arena.ts`)
 
@@ -124,26 +134,49 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 - **Steering eases** to full lock in 0.17 s and back in 0.11 s (`src/controls.ts`).
 - **A quick tap counts:** a button pressed and let go between two messages is still sent, and the server remembers a tap until its next tick.
 - **Whichever you used last** is what the help text describes, and the touch buttons only show while you're using touch.
+- **Nothing else to aim:** missiles and the magnet pick the car nearest to straight ahead, which has a green diamond on it. Mines and hairspray drop behind you.
 - M and T are left free for voice chat.
 
 ## Screen
 
-- **Top left:** the time left, "Wrecks ×2" in the last 30 s, and who wrecked whom for the last 6 s.
+- **Top left:** the time left, "Wrecks ×2" in the last 30 s, and who wrecked whom, and with what (💥 is a ram), for the last 6 s.
 - **Top right:** everyone's score, most first, faded while they're wrecked, with a 🗣️ by anyone talking in voice chat.
 - **Bottom:** your health and turbo, and your weapon with the uses it has left. On touch the bars move to the top, or above the buttons on a phone held upright.
 - **Middle:** the countdown, who you wrecked or who wrecked you, and who won.
-- **A green diamond** ahead of the car shows where the laser's pointing while you hold one, and a ✕ shows while your shots are hitting.
+- **Warnings** (`warningText` in `src/words.ts`) show near the top in a red box when something's coming for you, for at least a second each.
+- **How your weapon works** shows for 5 s the first two times you hold each one.
+- **A green diamond** ahead of the car shows where the laser's pointing while you hold one. With missiles or the magnet it's bigger, on the car they'd go for. A ✕ shows while your weapons are hitting.
 - **Nothing flashes.** Glowing edges pulse by 7% every 6 s. The ✕ fades in and out and stays on through a burst of hits.
 - **Names** float over the other cars. They show through things, and stay readable from the far side of the arena.
 - **Arrows** round the edge of the screen, in each player's color, point at the cars you can't see (`src/finder.ts`). The bottom is behind you, and closer cars have bigger arrows.
 
-## Bots and sounds
+## Bots
 
-None yet: bots are stage 2, and the music and sounds are stage 3.
+Bots (`src/bot.ts`) send the same steering, gas and buttons as a browser, and drive the same car. They don't get any help from the server.
+
+- **What they know** is what `look` gives them, and it's only what a player could see: where the cars are, who's in a bubble, how much each is smoking (not its health), what's on the pads within 130 units,
+  mines and puddles that are ready, and whether a missile's after them. They don't know what anybody's holding or how much turbo they have.
+- **They're 0.25 s late** seeing what the other cars do, and guess where they've got to since. They overlook some mines and puddles. Nobody steers perfectly straight: they wander by 2 to 6°, so about a third of their lasers hit a weaving car.
+- **What they do,** thought over about every 0.7 s:
+  - **Hurt** (below 28 to 48 health, each its own): go for a repair kit. With none in sight, get away from everybody, with turbo if somebody's close.
+  - **Empty-handed:** fetch a weapon from a nearby pad, or ram somebody close if they have the turbo for it.
+  - **Armed:** go for somebody close, ahead or smoking, and use turbo once they're lined up.
+  - **Every 12 to 28 s:** jump a ramp, for the turbo and the fun of it.
+- **Weapons:** lasers, missiles and the magnet when somebody's in front and nothing's in the way. The boombox when somebody's within 13. Mines and hairspray when somebody's following, or by a pad if nobody has for 5 to 10 s.
+- **Finding the way:** they try nine headings and take the one closest to where they want to go that isn't straight at a wall or a mine. For a pad on a raised road they line up with a ramp and slow
+  down at the top, and for one in a tunnel they go in by the nearer end.
+- **Stuck** (under 5 units a second for 0.8 s): back off for 0.8 s and turn.
+
+In 60 games of 8 bots there were 43 wrecks a game. 62% of those with somebody to thank were rams. Of the other 952: magnet 22%, missiles 22%, mine 19%, laser 16%, boombox 15% and hairspray 7%. They wrecked themselves about once in two games, and
+nobody was nearly stopped (under 4 units a second) for longer than 1.9 s. A test plays 12 such games and checks all this loosely.
+
+## Sounds
+
+None yet: the music and sounds are stage 3.
 
 ## Tuning
 
-Almost every number that changes how it plays is in `src/tuning.ts`, and the weapons' are in `src/weapons.ts`.
+Almost every number that changes how it plays is in `src/tuning.ts`, and the weapons' are in `src/weapons.ts`. What bots do is in `src/bot.ts`.
 
 | Setting | Value |
 |---|---|
@@ -166,6 +199,16 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 | `BACK_SECONDS` / `SAFE_SECONDS` / `CREDIT_SECONDS` | 3 / 2 / 8 |
 | `PAD_REACH` / `PAD_REFILL` | 3.2 / 6 s |
 | Laser: uses / gap / damage / speed / life / reach | 14 / 0.16 s / 7 / 105 plus the car's / 1.1 s / 2.2 (`src/weapons.ts`) |
+| `BOOSTS`: most repair kits / turbo refills out at once | 6 / 5 (`src/weapons.ts`) |
+| `REPAIR` / `TURBO_ENOUGH` | 50 / 90 (`src/weapons.ts`) |
+| `MISSILE`: damage / speed / life / turn / range / cone / reach | 18 / 46 plus 0.8 of the car's / 2.6 s / 1.5 rad per second / 110 / 0.6 rad / 2.5 (`src/weapons.ts`) |
+| `MINE`: damage / at the edge / radius / trigger / arm / life / most | 52 / 20 / 8 / 2.9 / 0.8 s / 30 s / 3 (`src/weapons.ts`) |
+| `BLAST`: windup / speed / radius / damage / push / at the edge | 0.4 s / 50 / 20 / 30 / 34 / ×0.5 (`src/weapons.ts`) |
+| `SLICK`: damage / radius / arm / life / most / slip / rest | 18 / 5 / 0.6 s / 15 s / 4 / 1.3 s / 1.5 s (`src/weapons.ts`) |
+| `MAGNET`: range / cone / seconds / speed / snap | 50 / 0.6 rad / 1.7 / 20 / 65 (`src/weapons.ts`) |
+| `SLIP_GRIP` / `SLIP_GAS` / `SLIP_SWAY` / `SLIP_RATE` / `PULL` | 0.35 per second / ×0.35 / 3.4 rad per second / 9.5 / 110 per second |
+| Bots: late / pads in sight | 5 ticks / 130 (`src/bot.ts`) |
+| Warnings / how a weapon works | 1 s at least / 5 s, twice (`src/client.ts`) |
 | Arena sizes | `src/arena.ts` |
 | `STEER_IN` / `STEER_OUT` | 6 / 9 per second (`src/controls.ts`) |
 | `DEADZONE` / `TRIGGER` | 0.15 / 0.1 (`src/gamepad.ts`) |
@@ -180,34 +223,36 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 
 ### Server
 
-- **The rules** are in `Match` (`src/match.ts`), which the tests drive directly. The server decides everything: places, crashes, shots, pads, health and scores.
-- **Ticks** are every 50 ms, kept on the clock by `Pace` from the game SDK, and each state is stamped with when it was due. Inside a tick, cars and shots move in three steps.
+- **The rules** are in `Match` (`src/match.ts`), which the tests drive directly. The server decides everything: places, crashes, weapons, pads, health and scores. Bots think once a tick, from the same view players get.
+- **Ticks** are every 50 ms, kept on the clock by `Pace` from the game SDK, and each state is stamped with when it was due. Inside a tick, cars, shots and blasts move in three steps.
 - **The arena is plain numbers** (`src/arena.ts`): a height for the floor, tilted or flat slabs, raised roads that bend, and pillars. Slabs and pillars are looked up by 16-unit square. `groundAt` is what a car stands on at its height, so cars can
   drive both on and under the loop road. `wallsAt` is what it bumps into, and `solidAt` is what stops shots and the camera.
 - **On the bowl, driving is laid out flat.** A car's yaw and speed are turned into what they'd be if the slope were unrolled (`Tip`, `layFlat` and `tipUp` in `src/physics.ts`), driven as
   anywhere else, and tipped back. So straight out means straight up, and on a steep slope use `speedOf` and `flatSpeed` rather than `vx` and `vz`. Crashes, lasers, the camera and the drawing use the same.
-- **A browser sends** `{ drive: [steer, gas, held], n }`, with the turbo, drift and fire buttons added together in `held`. Nothing in the view is secret.
+- **A browser sends** `{ drive: [steer, gas, held], n }`, with the turbo, drift and fire buttons added together in `held`. The view does hold what others are carrying and their exact health, which the screen doesn't show and bots don't look at.
 
 ### Browser
 
 - **Your own car** (`src/self.ts`) is driven straight away with the same `stepCar`. Each answer from the server is driven on from with everything you've done since, and the difference
   is eased in. A big one, such as a ram you couldn't see coming, is taken at once, and the drawn car catches up over a moment. Your car also bumps off the others where they're drawn.
+- **Hairspray and the magnet** are in the car's own state (`slip`, `pullX` and `pullZ` in `Body`), so your browser slides and gets dragged the same way the server does, once it's heard.
 - **Other cars** (`src/playback.ts`) are drawn 100 ms in the past, gliding between states by their stamps. On a bumpy connection that grows, up to 350 ms.
-- **Your own shots** leave your car as soon as you press, drawn by the browser. The server's are the ones that count, so once in a while one looks like a hit and isn't.
-- **Drawing:** the whole arena is one mesh, and so are all the car bodies, all the wheels, and so on (`src/cars.ts`, `src/crew.ts`). Shapes are built in code (`src/shapes.ts`) with flat
+- **Your own shots** leave your car as soon as you press, drawn by the browser. The server's are the ones that count, so once in a while one looks like a hit and isn't. Your missiles are the server's, drawn a little ahead at first so they leave from your car's nose.
+- **Drawing:** the whole arena is one mesh, and so are all the car bodies, all the wheels, and so on (`src/cars.ts`, `src/crew.ts`). What floats over a pad is the same shape that's used at work: the cassette in flight, the mirror ball on the floor, and the boombox and magnet on a roof. Blasts are drawn from `booms` in the state. Shapes are built in code (`src/shapes.ts`) with flat
   colors baked in, and one small shader (`createPaint` in `src/scene.ts`) draws them with no lights, shadows or textures. It also draws the floor's grid lines.
 - **The sky** is one dome with the sunset, the striped sun and the mountains worked out in its shader, drawn last so only the part you can see costs anything.
 - **The camera** (`src/camera.ts`) comes in closer and higher rather than go through a wall, and stays under tunnel roofs and raised roads.
   By the rim it never goes further out than 181. It looks down on the car on the way up, swings round with it, and goes up over it instead of back through the rim on the way down.
 - **On the beta site** the line under the frame counter shows draws, triangles and the game's own milliseconds a frame (moving everything and giving it to the graphics chip).
 
-With 8 cars fighting for 80 s at 1280 by 720, that line said 11 to 19 draws, 18,600 to 21,100 triangles and usually 1.2 to 1.3 ms (0.9 to 8.8) on the build machine, which has no graphics chip. Those are
-the numbers for stage 4 to stay within. The smaller arena measured the same way was 10 to 18 draws, 11,400 to 13,500 triangles and usually 1.1 ms (0.9 to 6.6).
+With 8 cars fighting for 80 s at 1280 by 720, that line said 10 to 27 draws (usually 20), 17,800 to 22,200 triangles and usually 1.0 ms (0.8 to 10.3) on the build machine, which has no graphics chip. Those are
+the numbers for stage 4 to stay within. Before stage 2 it was 11 to 19 draws and 18,600 to 21,100 triangles: each kind of thing on the pads is a draw.
 
 ## Known issues
 
-- **Nobody has played it by hand yet.** It's been played through in a real browser by a script, with keys, touch and a pretend controller. Worth trying: how steering and drifting
+- **Nobody has played it by hand yet.** It's been played through in a real browser by a script, with keys, touch and a pretend controller, and since stage 2 by bots. Worth trying: how steering and drifting
   feel, how high and how long the flights over the rim are, whether two players find each other fast enough, whether wrecks come too often with 8 players, and whether rams feel fair on a slow connection.
 - **Not tried with a real controller, or on a Chromebook or phone.** It drops sharpness on those, but there are no quality levels until stage 4.
-- **On your own** there's nobody to wreck until bots come in stage 2, so it's only good for a drive.
+- **The weapons are balanced with bots, not people.** People will aim lasers better and dodge mines more. Worth trying: whether missiles are too easy to shake off or not easy enough, whether the magnet feels fair to whoever's pulled, and whether the warnings come in time.
+- **Bots don't dodge** lasers or missiles, except by using turbo.
 - **Players who both ram at once on slow connections** each see their own side of it first, and then the server settles it.

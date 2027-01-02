@@ -20,7 +20,7 @@ interface Past { at: number; dt: number; drive: Drive; others: readonly Body[] }
 
 const copy = (v: Body): Body => ({
   x: v.x, y: v.y, z: v.z, vx: v.vx, vy: v.vy, vz: v.vz, yaw: v.yaw, roll: v.roll, spin: v.spin, roof: v.roof, air: v.air,
-  turbo: v.turbo, boosting: v.boosting, drifting: v.drifting,
+  turbo: v.turbo, boosting: v.boosting, drifting: v.drifting, slip: v.slip, pullX: v.pullX, pullZ: v.pullZ,
 });
 
 export class Self {
@@ -50,6 +50,10 @@ export class Self {
       if (dt > 0) run(there, p.drive, dt, p.others);
     }
     const b = this.body;
+    // Only the server knows about these.
+    b.pullX = there.pullX;
+    b.pullZ = there.pullZ;
+    b.slip = there.slip;
     const miss = Math.hypot(there.x - b.x, there.y - b.y, there.z - b.z);
     const kick = Math.hypot(there.vx - b.vx, there.vz - b.vz);
     if (miss > BIG_MISS || kick > BIG_KICK || (there.roof > 0) !== (b.roof > 0) || Math.abs(there.spin - b.spin) > 1) {

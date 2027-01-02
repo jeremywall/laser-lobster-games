@@ -34,6 +34,12 @@
   position: absolute; bottom: 86px; left: 50%; translate: -50%; width: max-content; max-width: min(620px, calc(100% - 40px)); padding: 8px 18px; border-radius: 16px;
   background: #12062cd9; text-align: center; font-size: clamp(0.85rem, 2.5vmin, 1.05rem); line-height: 1.4;
 }
+/* Somebody's weapon is coming for you. It stays up for at least a second, so it never flickers. */
+.nw-warn {
+  position: absolute; top: 15%; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 40px); padding: 5px 18px; border-radius: 99px;
+  border: 3px solid #ffe066; background: #a30f3ce6; font-size: clamp(0.95rem, 3.4vmin, 1.5rem); text-align: center; overflow-wrap: anywhere;
+}
+.nw-arrow.is-missile { --player: #ffe066; background: #a30f3c; }
 /* One of your shots hit somebody. It stays on while they keep hitting, so it never flickers. */
 .nw-hit { position: absolute; top: 34%; left: 50%; translate: -50% -50%; color: #ffe066; font-size: 1.8rem; text-shadow: var(--shade); opacity: 0; transition: opacity 0.3s; }
 .nw-hit.is-on { opacity: 1; }
@@ -74,10 +80,14 @@
 .nw[data-using='touch'] .nw-label, .nw[data-using='touch'] .nw-value { line-height: 16px; font-size: 0.72rem; }
 .nw[data-using='touch'] .nw-help { bottom: auto; top: 66px; max-width: min(460px, 50%); font-size: clamp(0.78rem, 2.5vmin, 1rem); }
 .nw[data-using='touch'] .nw-banner { top: 30%; }
+.nw[data-using='touch'] .nw-warn { top: 22%; }
+/* They share the same spot there, and the warning can't wait. */
+.nw[data-using='touch'] .nw-warn:not([hidden]) + .nw-help { display: none; }
 @media (orientation: portrait) {
   .nw[data-using='touch'] .nw-bars { top: auto; bottom: 212px; width: 70%; }
   .nw[data-using='touch'] .nw-help { top: 222px; max-width: calc(100% - 40px); }
   .nw[data-using='touch'] .nw-banner { top: 42%; }
+  .nw[data-using='touch'] .nw-warn { top: 35%; }
   /* Two thumbs side by side on a phone held upright. */
   .nw-btn.is-left, .nw-btn.is-right, .nw-btn.is-turbo { width: 72px; height: 72px; }
   .nw-btn.is-left { left: 10px; }

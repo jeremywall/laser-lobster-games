@@ -1,4 +1,4 @@
-import type { WeaponId } from './weapons.ts';
+import type { PadItem, WeaponId } from './weapons.ts';
 
 /** Everything the server and the browser must agree on, beside the numbers in tuning.ts. */
 
@@ -27,6 +27,14 @@ export interface CarView {
   wrecked: number;
   /** Seconds it still can't be hurt. */
   safe: number;
+  /** Seconds left of sliding on hairspray, and how fast a magnet's dragging it (see Body). */
+  slip: number;
+  pullX: number;
+  pullZ: number;
+  /** Who its magnet is pulling. */
+  pulls: string | null;
+  /** Seconds until the boombox on its roof goes off, or 0. */
+  charge: number;
   weapon: WeaponId | null;
   /** Uses left of the weapon. */
   uses: number;
@@ -34,7 +42,7 @@ export interface CarView {
   /** How many hard crashes it's had, and how fast the last one closed. */
   crashes: number;
   hit: number;
-  /** How many times it's been hurt by a shot, and how many shots of its own have hit somebody. */
+  /** How many times it's been hurt by a weapon, and how many times its own have hurt somebody. */
   shot: number;
   landed: number;
   /** The last `n` the server got from them, so their browser can work out the delay. */
@@ -49,10 +57,29 @@ export interface Wreck {
   by: string | null;
   /** 2 in the last 30 seconds. */
   worth: number;
+  how: How;
+}
+
+/** What wrecked somebody: a weapon, or a plain ram. */
+export type How = WeaponId | 'ram';
+
+/** Something that went off, for the show. */
+export interface Boom {
+  n: number;
+  what: 'mine' | 'missile' | 'blast';
+  by: string;
+  x: number;
+  y: number;
+  z: number;
 }
 
 /** [id, whose, x, y, z, yaw, climb in radians] */
 export type BoltView = [number, string, number, number, number, number, number];
+
+/** The same, and who it's going for. */
+export type MissileView = [...BoltView, string | null];
+/** [id, whose, x, y, z, whether it's armed] */
+export type DropView = [number, string, number, number, number, boolean];
 
 export interface State {
   phase: 'ready' | 'play' | 'done';
@@ -65,8 +92,13 @@ export interface State {
   clock: number;
   cars: CarView[];
   /** What's on each pad, or null while it refills. */
-  pads: (WeaponId | null)[];
+  pads: (PadItem | null)[];
   bolts: BoltView[];
+  missiles: MissileView[];
+  mines: DropView[];
+  puddles: DropView[];
+  /** The last few things that went off, oldest first. */
+  booms: Boom[];
   /** The last few wrecks, oldest first. */
   wrecks: Wreck[];
   /** Everyone in front. More than one is a tie. */

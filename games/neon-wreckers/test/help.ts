@@ -29,8 +29,8 @@ export function drive(b: Body, d: Drive, seconds: number, look: (b: Body, t: num
   }
 }
 
-/** A match with the countdown over. */
-export function playing(ids = ['a', 'b'], random: () => number = () => 0.5): Match {
+/** A match with the countdown over. Unless it's told otherwise, every pad has a laser blaster on it. */
+export function playing(ids = ['a', 'b'], random: () => number = () => 0): Match {
   const m = new Match(ids, random);
   while (m.phase === 'ready') m.tick();
   return m;
