@@ -85,7 +85,7 @@ export function seek(m: Missile, it: Chased | null, dt: number, world: World): '
     m.spot = along(from, m.way, m.speed * s);
     m.age += s;
     m.left -= s;
-    if (it && !m.lost && meet(from, m.spot, at(i), at(i + 1), MISSILE.size)) return 'hit';
+    if (it && !m.lost && m.age >= MISSILE.arms && meet(from, m.spot, at(i), at(i + 1), MISSILE.size)) return 'hit';
     if (m.left <= 1e-6 || inSolid(world, m.spot, MISSILE.solid)) return 'popped';
   }
   return 'flying';

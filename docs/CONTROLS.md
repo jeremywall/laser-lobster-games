@@ -452,13 +452,15 @@ Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts`
 forward. Your plane banks by itself as you turn, and levels out when you let go. A roll or a loop happens once for each
 press, however long you hold it. Up climbs, and a setting turns that round: it's remembered on the device. On a touch
 screen the buttons show once you touch it, and hide if you press a key or use a controller. The guns shoot for as long as you
-hold them, until they're too hot, and a shot bends a little toward a plane you're nearly aiming at, a bit more on touch. F, Enter
-and R1 (RB) do nothing yet: they're kept for the missiles.
+hold them, until they're too hot, and a shot bends a little toward a plane you're nearly aiming at, a bit more on touch. A rubber duck
+launches once for each press, and only when you're locked on: keep a plane in front of you for a second first. The Duck button shows how many you
+have, and turns yellow when you're locked on.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Fly | WASD or arrow keys | Left stick | Thumb joystick (appears where you touch, on the left) |
 | Shoot (hold) | Space | R2 (RT) | Shoot button |
+| Launch a duck, once you’re locked on | F or Enter | R1 (RB) | Duck button |
 | Boost (hold) | Shift | ✕ (A) | Boost button |
 | Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
 | Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |

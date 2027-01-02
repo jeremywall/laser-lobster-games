@@ -67,13 +67,14 @@
 .df-danger.is-seen::before { left: -24px; top: -24px; width: 48px; height: 48px; rotate: 45deg; clip-path: none; background: none; border: 5px solid var(--heat); outline: 2px solid var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 .df-danger.is-seen::after { display: none; }
 
-/* What to watch out for, under your plane. */
+/* What to watch out for, over the cross and under the big words. */
 .df-warn {
-  position: absolute; bottom: max(14%, 150px); left: 50%; translate: -50%; display: flex; align-items: center; gap: 10px; max-width: min(560px, 92%); border: 3px solid var(--ink);
+  position: absolute; top: 31%; left: 50%; translate: -50%; display: flex; align-items: center; gap: 10px; max-width: min(560px, 92%); border: 3px solid var(--ink);
   font-size: clamp(0.9rem, 2.8vmin, 1.25rem); text-align: center;
 }
 .df-warn::before { content: '!'; flex: none; width: 1.5em; height: 1.35em; background: var(--heat); color: var(--panel); clip-path: polygon(50% 0, 100% 100%, 0 100%); font: 400 1em/1.6 'Lilita One', sans-serif; text-align: center; }
 .df-warn-small { font-variant-numeric: tabular-nums; }
+.df-warn[data-kind='note'] .df-warn-small { font-weight: 600; }
 .df-warn-small:empty { display: none; }
 .df-warn:is([data-kind='coming'], [data-kind='roll']) { border-color: var(--heat); outline: 2px solid var(--ink); background: var(--panel); }
 .df-warn[data-kind='coming'] .df-warn-small { min-width: 3.2em; }
@@ -84,7 +85,7 @@
 /* Whoever's locking on to you. */
 .df-tag.is-locking { outline: 3px solid var(--heat); }
 .df-arrow.is-locking { background: var(--heat); }
-.df-tag.is-locking::after { content: '⌖'; font-size: 1.3em; line-height: 0.7; }
+.df-tag.is-locking::after { content: ''; width: 15px; height: 15px; border: 2.5px solid var(--ink); border-radius: 50%; background: radial-gradient(circle, var(--heat) 42%, transparent 46%); }
 
 /* The edges of the screen while you're being hit. It comes and goes slowly, so it never flashes. */
 .df-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 90px 10px var(--heat); transition: opacity 1.6s; }
@@ -158,9 +159,13 @@
   .df[data-using='touch'] :is(.df-help, .df-feed) { top: 190px; bottom: auto; left: 50%; max-width: calc(100% - 32px); }
   .df[data-using='touch'] .df-banner { top: 36%; }
 }
-.df[data-using='touch'] .df-warn { bottom: max(14%, 56px); }
-@media (orientation: portrait) {
-  .df[data-using='touch'] .df-warn { bottom: 250px; }
+/* There's no room for both, and the list of who got whom says it too. */
+@media (max-height: 480px), (max-width: 480px) {
+  .df-hud:has(.df-warn:not([hidden])) .df-banner { display: none; }
+  .df .df-warn { top: 88px; padding-block: 2px; }
+}
+@media (orientation: portrait) and (max-width: 480px) {
+  .df .df-warn { top: 212px; width: max-content; }
 }
 /* Phones, either way up. */
 @media (max-height: 480px), (max-width: 480px) {

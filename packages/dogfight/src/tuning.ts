@@ -54,13 +54,13 @@ export const MISSILES = { most: 2, back: 12 } as const;
  * Keep somebody within `angle` of straight ahead, `range` and sight for `takes` seconds to lock on. It
  * lasts `keeps` seconds without them. Somebody else has to be this much nearer the middle to take it over: `sticks`.
  */
-export const LOCK = { angle: 0.35, range: 170, takes: 1.2, keeps: 0.4, sticks: 0.5 } as const;
+export const LOCK = { angle: 0.35, range: 170, takes: 1, keeps: 0.4, sticks: 0.5 } as const;
 /**
  * It leaves `faster` than its plane, or at `slowest`, and picks up to `speed`. `turn` is how fast it turns, always less
- * than a plane, and `lead` how far ahead of somebody it aims. It hits within `size` of a plane's middle. It loses anybody more than `sees` to
+ * than a plane, and `lead` how far ahead of somebody it aims. It hits within `size` of a plane's middle, once it's flown for `arms`, so there's always time to see it. It loses anybody more than `sees` to
  * the side, and pops `after` that, or when it's flown for `lasts`. `solid` is how close it gets to the ground.
  */
-export const MISSILE = { speed: 95, slowest: 55, faster: 10, pickup: 2.5, turn: 0.95, lead: 0.5, size: 4, damage: 50, sees: 1.2, lasts: 5, after: 0.8, solid: 0.5 } as const;
+export const MISSILE = { speed: 95, slowest: 55, faster: 10, pickup: 2.5, turn: 0.95, lead: 0.5, size: 4, arms: 0.35, damage: 50, sees: 1.2, lasts: 5, after: 0.8, solid: 0.5 } as const;
 /**
  * Shaking missiles off. Starting a roll does it to any that would get to you within `roll` seconds. So does a
  * hard turn begun within `turn` seconds of it and kept up for `turning`. Hard is turning at `hard` or more: steering all the way, and

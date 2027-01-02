@@ -41,7 +41,7 @@ const HIT_MS = 500;
 /** "You got Ann!" shows for this long, and who took down whom beside it, for the last few. */
 const GOT_MS = 1800;
 const FEED = { ms: 5000, most: 3 } as const;
-/** "You shook it off!", and why a missile didn't leave, show for this long. */
+/** "You got away!", and why a missile didn't leave, show for this long. */
 const AWAY_MS = 1500;
 const REFUSED_MS = 1400;
 /** What happened longer ago than this isn't worth showing, such as when the page was in the background. */
@@ -423,7 +423,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
             node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(2)})`;
             return;
           }
-          const [wide, high] = [Math.min(page.w * 0.36, page.h * 0.34), page.h * 0.24];
+          const [wide, high] = [Math.min(page.w * 0.36, page.h * 0.34), page.h * 0.27];
           node.style.transform = `translate(${(page.w / 2 + Math.sin(angle) * wide).toFixed(1)}px, ${(page.h / 2 - Math.cos(angle) * high).toFixed(1)}px) rotate(${angle.toFixed(3)}rad) scale(${size.toFixed(2)})`;
         });
       }

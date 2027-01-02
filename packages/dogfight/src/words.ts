@@ -69,7 +69,7 @@ export interface Danger {
   coming: { side: string; near: number } | null;
   /** You're in the middle of a roll. */
   rolling: boolean;
-  /** You've just shaken one off. */
+  /** One's just lost you. */
   away: boolean;
   /** Who's locking on to you, and whether they've done it. */
   locking: { name: string; locked: boolean } | null;
@@ -77,13 +77,13 @@ export interface Danger {
   refused: { missiles: number } | null;
 }
 
-/** The warning under your plane. `kind` gives it its shape and color. */
+/** The warning over the cross. `kind` gives it its shape and color. */
 export function dangerText({ coming, rolling, away, locking, refused }: Danger, using: Using, words: { missile: string; missiles: string }): { kind: '' | 'roll' | 'coming' | 'away' | 'locking' | 'note'; big: string; small: string } {
   if (coming) {
     if (coming.near <= SHAKE.roll && !rolling) return { kind: 'roll', big: 'Roll!', small: ROLL_WITH[using] };
     return { kind: 'coming', big: `${words.missile} ${coming.side}!`, small: coming.near < 10 ? `${coming.near.toFixed(1)} s` : 'Far off' };
   }
-  if (away) return { kind: 'away', big: 'You shook it off!', small: '' };
+  if (away) return { kind: 'away', big: 'You got away!', small: '' };
   if (locking) return { kind: 'locking', big: locking.locked ? `${locking.name} has locked on to you!` : `${locking.name} is locking on to you`, small: '' };
   if (refused) return { kind: 'note', big: refused.missiles > 0 ? 'Not locked on yet' : `No ${words.missiles.toLowerCase()} left`, small: refused.missiles > 0 ? 'Keep a plane ahead of you' : 'You get them back' };
   return { kind: '', big: '', small: '' };

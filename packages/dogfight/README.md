@@ -1,14 +1,14 @@
 # The dogfight engine
 
 The flight engine that Dogfight Club and Neon Aces share. Everything the two do the same is here: flying,
-guns, health, takedowns, the round, the server's loop, online play, the camera, the controls and what's on the screen. The plan is
+guns, missiles, health, takedowns, the round, the server's loop, online play, the camera, the controls and what's on the screen. The plan is
 issue #622.
 
 **Only those two games may import it,** and they never import each other. The engine knows nothing about
 either one. The rules and numbers are the same in both, so neither is easier.
 
-Built so far: flying round (stage 1, #623), and guns, takedowns and a whole game (stage 2, #624). Missiles,
-bots and sounds come in later stages.
+Built so far: flying round (stage 1, #623), guns, takedowns and a whole game (stage 2, #624), and seeking
+missiles (stage 3, #625). Bots and sounds come in later stages.
 
 ## What a game brings
 
@@ -17,7 +17,7 @@ Two things, and nothing else:
 | What | Where it's described | What it is |
 |---|---|---|
 | **Its world** | `World` in `src/world.ts` | How wide and high it is, how high the ground is anywhere, the obstacles, and where planes start. Plain numbers, as the server reads it too. |
-| **Its look** | `Look` in `src/look.ts` | Colors for the words and boxes on the screen, and a `create` that puts the world in the scene and draws the planes, shots and events the engine reports. |
+| **Its look** | `Look` in `src/look.ts` | Colors for the words and boxes on the screen, what its missiles are called, and a `create` that puts the world in the scene and draws the planes, shots, missiles and events the engine reports. |
 
 Then its two halves are one line each:
 
@@ -34,7 +34,9 @@ export const game = createClient(world, look);     // client.ts, from '@lobster/
 - **Somebody who's out** is still in `planes`, with `plane.out` over 0, where what's left of them is floating down. Draw a parachute, or
   pieces, instead of a plane. `plane.safe` is over 0 while nothing can hurt them.
 - **Shots** come with where each is, which way it's going and how long it's been flying. They're all the same size to the engine, however they're drawn.
-- **Events:** `shot`, `hit` (with where), `down`, `back` (in a new plane), and `skim`, when a plane touches the ground or an obstacle.
+- **Missiles** come the same way, with `lost` once they've been shaken off. They hit within 4 units of a plane's middle. Draw them about that big, easy to
+  tell from a shot, and small right by the camera, as they fly through it on the way to you.
+- **Events:** `shot`, `hit` (with where), `launch`, `pop` (a missile's end, with where and whether it hit), `down`, `back` (in a new plane), and `skim`, when a plane touches the ground or an obstacle.
 
 ## Flying (`src/flight.ts`)
 
@@ -82,6 +84,43 @@ Point where you want to go, and the plane does the rest. Every number is in `src
 | Fair: about 4.6° off, 0.15 s late | 4.6 s, or 3.1 s with the help touch gets |
 | Poor: about 9° off, 0.25 s late | 12.7 s |
 
+## Missiles (`src/missiles.ts`)
+
+| What | Numbers |
+|---|---|
+| Carried | 2, and one comes back every 12 s, one at a time |
+| Locking on | 1 s of somebody within 0.35 radians (20°) of straight ahead, 170 units and sight. 0.4 s without them loses it |
+| Speed | 10 more than the plane it leaves, and at least 55, picking up to 95 in about a second |
+| Turning | 0.95 radians a second. A plane turns at 1.3, 1.95 braking and 0.98 boosting |
+| A hit | Within 4 units of the plane's middle, for 50 of its 100 health. Not in its first 0.35 s |
+| Giving up | After 5 s |
+
+- **The lock** is on whoever's nearest to straight ahead. Somebody else has to be less than half as far from the middle to take it over. Each
+  launch needs a lock of its own, and a press with no lock does nothing but say so. Nobody can lock on with no missiles left, so nobody's warned for nothing.
+- **Getting away.** Any of these makes it lose you. It then flies straight on for 0.8 s, can't hurt anybody, and pops:
+  - **A roll** that starts when it's within 0.75 s of you. The screen says "Roll!" just then. Too early does nothing.
+  - **A hard turn** that begins when it's within 2 s, kept up for 0.6 s. Hard is steering all the way, braking or not, but not boosting. Going round
+    and round already doesn't count.
+  - **Something solid** between you and it: an obstacle or a hill. It pops on whatever it flies into.
+  - **Getting more than 1.2 radians (69°) to the side of it,** as a loop or a turn close by sometimes does.
+- **Who it's after** is the only one it can hit. It loses somebody who's taken down or leaves. It goes on if its launcher's taken down, and is gone if they leave.
+- **How often it hits,** in the tests, launched 150 times from 60 to 150 units away on all sides:
+
+| What they do | Hit |
+|---|---|
+| Nothing | 99% |
+| Weave gently | 99% |
+| Roll, 0.25 s or 0.5 s after the screen says to | 0% |
+| Roll as it's launched | 97% |
+| Roll over and over | 33% |
+| Brake and turn hard from 2 s away, 0.25 s late | 5% |
+| The same from 0.7 s away | 99% |
+| Go round and round, braking | 81% |
+
+- **Guns or missiles:** the tests play whole games between pretend players (`test/players.ts`), who chase, shoot, launch and sometimes roll. Guns get most of the
+  takedowns: 103 to 15 with six good players, 32 to 6 with six fair ones, and 20 to 12 with eight of all kinds, over 4 games each. Many of those planes had been hit by a missile first.
+  The pretend players turn hard nearly all the time, so only one missile in six or so hits. Real players may do better.
+
 ## Health, takedowns and coming back (`src/match.ts`)
 
 - **Health:** 100. It comes back by 6 a second once nobody's hit you for 6 s. Running into something at over 15 units a second takes 0.3 for each unit
@@ -89,8 +128,8 @@ Point where you want to go, and the plane does the rest. Every number is in `src
 - **The takedown** goes to whoever hurt the plane last, within 8 s. Somebody who's left the game doesn't get it.
 - **Out for 3 s:** what's left floats down at 5 units a second while the camera goes slowly round it (`drift` in `src/flight.ts`).
 - **Coming back:** the starting ring has 16 places. You get the closest that's at least 220 units from everyone, or else the one furthest from anybody, with full
-  health, a full boost meter and cool guns.
-- **Safe for 2 s,** or until you shoot. Shots go right through.
+  health, a full boost meter, cool guns and 2 missiles.
+- **Safe for 2 s,** or until you shoot or launch. Shots go right through, and nobody can lock on to you.
 
 ## A round (`src/match.ts`)
 
@@ -100,13 +139,13 @@ Point where you want to go, and the plane does the rest. Every number is in `src
 | `play` | 4 minutes | The fight |
 | `done` | 8 s | Who won and everyone's place, while the planes fly on by themselves, then back to the lobby |
 
-Most takedowns wins, and everyone tied for first shares it, even at 0. Leaving takes your score and your shots with you.
+Most takedowns wins, and everyone tied for first shares it, even at 0. Leaving takes your score, your shots and your missiles with you.
 
 ## Online play
 
 - **The server decides everything.** It moves everyone every 50 ms with `Pace`, and sends every state,
-  stamped with when it was due. A state is about 230 bytes a plane,
-  and `news` says what happened in that tick: shots, hits and takedowns, each in one state only.
+  stamped with when it was due. A state is about 290 bytes a plane and 120 a missile,
+  and `news` says what happened in that tick: shots, hits, launches, pops and takedowns, each in one state only.
 - **You send** steering, climbing and the buttons held, at most every 50 ms, with a number that the server sends
   back so the browser knows how old its answers are (`src/shared.ts`).
 - **Your own plane** (`src/self.ts`) flies straight away in the browser, by the same rules. Each answer from the server
@@ -119,7 +158,10 @@ Most takedowns wins, and everyone tied for first shares it, even at 0. Leaving t
 - **The server checks them:** no more shots than the guns can do, with up to 6 spare for a hiccup in the connection, and only from within 15 units and 0.8 radians
   of where it has the plane. Anything else goes from the plane's own nose instead.
 - **Everyone else's shots** are drawn in the past with their planes (`src/tracers.ts`), and the server says when they hit.
-- **A trick's button counts for 0.25 s** after each press (`Presses` in `src/controls.ts`), so a press is never lost between
+- **Missiles are the server's,** locks and all: browsers only ask to launch. Where each is drawn is in `src/tracks.ts`. Your own plane is drawn a little ahead of what
+  the server's told you, so a missile after you is flown on to the same moment, and it's as close as it looks: a roll that looks in time is in time. Yours leave from your plane and slip
+  back over 1.5 s to the moment everyone else is drawn at. Anybody else's are drawn in the past with the planes.
+- **A trick's button, or launch, counts for 0.25 s** after each press (`Presses` in `src/controls.ts`), so a press is never lost between
   messages and your browser and the server always agree that it happened.
 - **Everyone else** is drawn about 100 ms in the past, gliding between states by their stamps, and through
   tricks (`src/playback.ts`). On a bumpy connection that grows, up to 350 ms.
@@ -137,9 +179,13 @@ stays out of the ground and obstacles.
 
 - **Controls** are in `src/controls.ts` and `src/gamepad.ts`, the same in both games, and listed in
   [`docs/CONTROLS.md`](../../docs/CONTROLS.md). The setting that turns up and down round is saved on the device as `dogfight-flip`, for both games.
-- **On the screen** (`src/client.ts`, `src/finder.ts`, `src/style.css`): the time left, everyone's scores, who took down whom, your health, and the gun heat and boost meters (the Shoot and
-  Boost buttons fill up instead on touch), the cross and the mark, names over the planes in view up to 420 units away, with their health once they've lost some, an arrow and a name at the edge for each one that isn't (only the arrow on a phone),
+- **On the screen** (`src/client.ts`, `src/finder.ts`, `src/style.css`): the time left, everyone's scores, who took down whom, your health, and the gun heat and boost meters and the missiles you have left (on the Shoot,
+  Boost and launch buttons instead on touch), the cross and the mark, names over the planes in view up to 420 units away, with their health once they've lost some, an arrow and a name at the edge for each one that isn't (only the arrow on a phone),
   the radar, and everyone's names and colors with a 🗣️ by whoever's talking.
+- **Locking on:** four corners close in on them, and turn into a thick yellow diamond that says "Locked!".
+- **Warnings** are in a box over the cross: who's locking on to you and when they have, then which side a missile's on and how many seconds off it is, then "Roll!" with the buttons, and "You got away!".
+  A double arrow round the middle of the screen points to each missile after you, or a diamond goes round it if it's in view, and they grow as it gets close. They're diamonds on the radar too.
+  Whoever's locking on has a target by their name. It all goes by shape and words as well as color, and none of it flashes.
 - **While you're out** it says who got you and how long until you're back. At the end it lists everyone's place.
 - **Being hit** turns the edges of the screen red, which comes and goes over a second or so, so it never flashes. The cross turns red while you're hitting somebody.
 - **The radar** reaches 320 units, with ahead at the top. Arrowheads show which way each plane is heading, with a small mark above or

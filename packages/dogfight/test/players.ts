@@ -4,7 +4,7 @@ import { Match } from '../src/match.ts';
 import { arrives } from '../src/missiles.ts';
 import type { MissileView, News, PlaneView } from '../src/shared.ts';
 import { HELD } from '../src/shared.ts';
-import { AIM_HELP, LOCK, SHOT, TICK_MS } from '../src/tuning.ts';
+import { AIM_HELP, SHOT, TICK_MS } from '../src/tuning.ts';
 import type { World } from '../src/world.ts';
 import { dice, EMPTY } from './help.ts';
 
@@ -124,4 +124,3 @@ export function game(seed: number, skills: readonly Skill[], world: World): { gu
   }
   return out;
 }
-void LOCK;
