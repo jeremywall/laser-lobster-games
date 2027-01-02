@@ -112,12 +112,13 @@ export function shapeAt({ lines }: { lines: readonly Line[] }, x: number, z: num
   let y = Infinity;
   for (const line of lines) {
     const count = line.pieces.length;
+    const first = line.last;
     // A line that's further over the ones before it than this does nothing.
     const most = y + BLEND + SPARE;
     let low = most;
     for (let i = -1; i < count; i++) {
-      const k = i < 0 ? line.last : i;
-      if (i === line.last) continue;
+      const k = i < 0 ? first : i;
+      if (i === first) continue;
       const p = line.pieces[k]!;
       const dx = x - p.from.x;
       const dz = z - p.from.z;
@@ -140,29 +141,47 @@ export function shapeAt({ lines }: { lines: readonly Line[] }, x: number, z: num
 }
 
 /** How wide the squares are that `shapeOver` and `digValley` work in, and a hair to spare, so that rounding never leaves out a piece that matters. */
-const SQUARE = 8;
+const SQUARE = 10;
 const SPARE = 1e-6;
+
+/** How much higher than its floor a side is `out` from the edge of it, for each unit it rises. */
+const climb = (out: number) => Math.sqrt(out * out + FOOT * FOOT) - FOOT;
 
 /** Works out which pieces matter anywhere in the square from (x0, z0) to SQUARE further on. Without the rest, `shapeAt` is just the same there. */
 function squareAt(plan: Pick<ValleyPlan, 'lines'>, x0: number, z0: number): Square {
-  const [x, z, reach] = [x0 + SQUARE / 2, z0 + SQUARE / 2, SQUARE * Math.SQRT1_2];
-  const climb = (out: number) => Math.sqrt(out * out + FOOT * FOOT) - FOOT;
-  const lines = plan.lines.map(({ pieces }) => {
-    /** Each piece is over its `lows`, and the line as a whole is under `most`. */
+  const x = x0 + SQUARE / 2;
+  const z = z0 + SQUARE / 2;
+  const reach = SQUARE * Math.SQRT1_2;
+  const lines = plan.lines.map((line) => {
+    const near: Piece[] = [];
+    /** All over the square, each of those is over its one of `lows`, and the line as a whole is over `least` and under `most`. */
     const lows: number[] = [];
     let [least, most] = [Infinity, Infinity];
-    for (const { from, ex, ez, long, up, wider, steep, steeper } of pieces) {
-      const [dx, dz] = [x - from.x, z - from.z];
-      const t = Math.min(1, Math.max(0, (dx * ex + dz * ez) / long));
-      const [ax, az] = [dx - ex * t, dz - ez * t];
-      const far = Math.sqrt(ax * ax + az * az);
-      const low = from.y + Math.min(0, up) + (steep + Math.min(0, steeper)) * climb(Math.max(0, far - reach - from.wide - Math.max(0, wider))) - SPARE;
-      const high = from.y + Math.max(0, up) + (steep + Math.max(0, steeper)) * climb(Math.max(0, far + reach - from.wide - Math.min(0, wider))) + SPARE;
+    // As in `shapeAt`, starting with the one that was lowest at the last square.
+    const first = line.last;
+    for (let i = -1; i < line.pieces.length; i++) {
+      if (i === first) continue;
+      const k = i < 0 ? first : i;
+      const p = line.pieces[k]!;
+      const dx = x - p.from.x;
+      const dz = z - p.from.z;
+      const room = most - p.least;
+      const past = room * p.slow + p.near + reach;
+      if (room <= 0 || dx * dx + dz * dz > past * past) continue;
+      const t = Math.min(1, Math.max(0, (dx * p.ex + dz * p.ez) / p.long));
+      const ax = dx - p.ex * t;
+      const az = dz - p.ez * t;
+      const out = Math.sqrt(ax * ax + az * az) - p.from.wide;
+      const low = p.least + (p.steep + Math.min(0, p.steeper)) * climb(Math.max(0, out - reach - Math.max(0, p.wider))) - SPARE;
+      if (low > most) continue;
+      const high = p.from.y + Math.max(0, p.up) + (p.steep + Math.max(0, p.steeper)) * climb(Math.max(0, out + reach - Math.min(0, p.wider))) + SPARE;
+      near.push(p);
       lows.push(low);
-      [least, most] = [Math.min(least, low), Math.min(most, high)];
+      least = Math.min(least, low);
+      if (high < most) [most, line.last] = [high, k];
     }
     // Upside down, as `thatMatter` is for the highest of things.
-    return { line: { last: 0, pieces: pieces.filter((_, i) => lows[i]! <= most) }, low: -most, high: -least };
+    return { line: { last: 0, pieces: near.filter((_, i) => lows[i]! <= most) }, low: -most, high: -least };
   });
   const near = thatMatter(lines, BLEND);
   return {
@@ -301,9 +320,6 @@ export function planValley(random: () => number, kind: keyof typeof VALLEYS, x: 
   };
 }
 
-/** Higher than any land gets, which is a few units over the tallest big hill. */
-const LAND_MOST = 40;
-
 /** Digs a valley out of the land, which is `land` high: where the middle of its grid is, how far out from there it goes, how deep it is, and its shape. */
 export function digValley(plan: ValleyPlan, land: (x: number, z: number) => number): { x: number; z: number; r: number; h: number; valley: ValleyShape } {
   const [x0, z0] = [Math.floor(plan.x0), Math.floor(plan.z0)];
@@ -313,8 +329,8 @@ export function digValley(plan: ValleyPlan, land: (x: number, z: number) => numb
   // A square at a time, with only the pieces that matter there.
   for (let k0 = 0; k0 < deep; k0 += SQUARE) for (let i0 = 0; i0 < wide; i0 += SQUARE) {
     const square = squareAt(plan, x0 + i0, z0 + k0);
-    // No land's higher than this, so the shape's nowhere near it.
-    if (square.low > LAND_MOST + RIM) continue;
+    // The land's no steeper than one up for one along, so the shape's nowhere near it.
+    if (square.low > land(x0 + i0 + SQUARE / 2, z0 + k0 + SQUARE / 2) + SQUARE * Math.SQRT1_2 + RIM) continue;
     for (let k = k0; k < Math.min(deep, k0 + SQUARE); k++) for (let i = i0; i < Math.min(wide, i0 + SQUARE); i++) {
       const shape = shapeAt(square, x0 + i, z0 + k);
       const was = land(x0 + i, z0 + k);

@@ -309,15 +309,18 @@ export function groundAt(a: Pick<Arena, 'hills'>, x: number, z: number): number 
 
 function heightOf(hills: readonly Hill[], x: number, z: number): number {
   let y = 0;
-  for (const hill of hills) {
-    const dx = x - hill.x;
-    const dz = z - hill.z;
-    const near = (dx * dx + dz * dz) / (hill.r * hill.r);
-    if (near >= 1) continue;
-    const shape = hill.big ?? hill.valley;
-    y += shape ? bigHeight(shape, dx, dz) : hill.h * (1 - near) * (1 - near);
-  }
+  for (const hill of hills) y += heightOn(hill, x, z);
   return y;
+}
+
+/** How high one hill is at (x, z), or how low a valley. */
+function heightOn(hill: Hill, x: number, z: number): number {
+  const dx = x - hill.x;
+  const dz = z - hill.z;
+  const near = (dx * dx + dz * dz) / (hill.r * hill.r);
+  if (near >= 1) return 0;
+  const shape = hill.big ?? hill.valley;
+  return shape ? bigHeight(shape, dx, dz) : hill.h * (1 - near) * (1 - near);
 }
 
 /** How wide the squares hills are sorted into are. */
@@ -484,7 +487,7 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
   const edge = HALF - HILL_EDGE;
   /** Whether its middle can go here, with `by` of it either side. Most don't fit, and this finds nearly all of those quickly. */
   const fits = (x: number, z: number, by: number) => Math.abs(x) < edge - by && Math.abs(z) < edge - by && x * x + z * z > (VALLEY_CLEARING + by) * (VALLEY_CLEARING + by)
-    && bigs.every((o) => heightOf([o], x, z) < 0.5 && (by < 12 || [[by, 0], [-by, 0], [0, by], [0, -by]].every(([dx, dz]) => heightOf([o], x + dx!, z + dz!) < 4)))
+    && bigs.every((o) => heightOn(o, x, z) < 0.5 && (by < 12 || (heightOn(o, x + by, z) < 4 && heightOn(o, x - by, z) < 4 && heightOn(o, x, z + by) < 4 && heightOn(o, x, z - by) < 4)))
     && plans.every(({ plan }) => shapeOver(plan, x, z, 8 + by * 0.5));
   const dig = (kind: 'main' | 'other' | 'third', tries: number): boolean => {
     for (let i = 0; i < tries; i++) {
@@ -495,6 +498,10 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
       let clear = true;
       // A rough look first: that's enough to tell for most of the ones that don't fit.
       for (const step of [VALLEY_LOOK * 4, VALLEY_LOOK]) for (let x = Math.floor(plan.x0); clear && x <= plan.x1; x += step) for (let z = Math.floor(plan.z0); clear && z <= plan.z1; z += step) {
+        // Whether it can go here at all. Another valley's rim is at least a path's width from this one's.
+        const open = Math.abs(x) < edge - VALLEY_LOOK && Math.abs(z) < edge - VALLEY_LOOK && x * x + z * z > VALLEY_CLEARING * VALLEY_CLEARING && plans.every((o) => shapeOver(o.plan, x, z, 8));
+        const high = bigs.reduce((y, o) => Math.max(y, heightOn(o, x, z)), 0);
+        if (step > VALLEY_LOOK && open && high <= 0.5) continue;
         const shape = shapeAt(plan, x, z);
         // No big hill's higher than this, so it's well clear, and it's a while before it isn't.
         if (shape > 30) {
@@ -502,14 +509,8 @@ function planValleys(bigs: readonly Hill[], random: () => number): { plan: Valle
           continue;
         }
         // A big hill's side has to be well under it, or it'd cut into it.
-        for (const o of bigs) if (clear && (x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < o.r * o.r) {
-          const y = heightOf([o], x, z);
-          if (y > 0.5 && shape < y + 4) clear = false;
-        }
-        if (shape > 4 || !clear) continue;
-        // Another valley's rim is at least a path's width from this one's.
-        clear = Math.abs(x) < edge - VALLEY_LOOK && Math.abs(z) < edge - VALLEY_LOOK && x * x + z * z > VALLEY_CLEARING * VALLEY_CLEARING && plans.every((o) => shapeAt(o.plan, x, z) >= 8);
-        if (step === VALLEY_LOOK) rim.push([x, z]);
+        clear = (high <= 0.5 || shape >= high + 4) && (shape > 4 || open);
+        if (step === VALLEY_LOOK && shape <= 4) rim.push([x, z]);
       }
       if (!clear) continue;
       plans.push({ plan, rim });
