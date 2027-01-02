@@ -2245,12 +2245,12 @@ export const game: ClientGame<State, Action> = {
 
     const top = el('nr-top', wrap);
     const left = el('nr-left', top);
-    // "Running slow? Try Auto quality" (see tip.ts), in the top-left corner, clear of the crosshair and of both thumbs.
+    // "Running slow? Try Auto quality" (see tip.ts), at the top, clear of the crosshair and of both thumbs.
     const tipBox = el('nr-tip', left);
     tipBox.setAttribute('role', 'status');
     el('', tipBox, 'span').textContent = 'Running slow? Try Auto quality';
     const tipButton = el('nr-pill nr-tip-button', tipBox, 'button') as HTMLButtonElement;
-    el('', tipButton, 'span').textContent = 'Switch to Auto';
+    el('', tipButton, 'span').textContent = 'Use Auto';
     const tipKey = el('nr-tip-key', tipButton, 'span');
     tipBox.hidden = true;
     const feed = el('nr-feed', left);
@@ -2525,6 +2525,7 @@ export const game: ClientGame<State, Action> = {
     });
     function showTip() {
       tipBox.hidden = !tip.showing;
+      top.classList.toggle('has-tip', tip.showing);
       // A locked mouse can't click, and a controller never can, so the button says what to press.
       const key = controls.pad ? 'Options' : touch ? '' : 'Y';
       setText(tipKey, key);

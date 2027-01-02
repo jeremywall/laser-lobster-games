@@ -1778,6 +1778,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   - ✕ jumps. □ reloads, or, held next to a loot box or a vehicle, opens it or gets you in. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
   - Share (Create on newer pads, View or Back on Xbox) steps the Quality setting on: Auto, Low,
     Medium, High (see "Quality levels"), with a note saying which.
+  - Options (Menu on Xbox) switches to Auto quality, only while "Running slow? Try Auto quality" shows (see "Quality"). Otherwise it does nothing.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - D-pad ↓ turns you into the disguise you carry, unless the dance wheel is open.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
@@ -1902,6 +1903,17 @@ through Auto, Low, Medium and High, by mouse, touch, or Share on a controller. A
 default, and on Auto the button says where it stands, such as "Quality: Auto (High)". The
 device remembers the choice in `localStorage` (`bonk-royale-z-quality`). What each level draws is
 in "Quality levels".
+
+**"Running slow? Try Auto quality"** comes up when Medium or High was picked by hand and the game is slow, with a
+"Use Auto" button that switches to Auto (see "Picking the level" for when). It's only a suggestion: left alone, it goes away
+after 8 s and nothing changes. `stills/slow.jpg` shows it on a computer and on a phone both ways up.
+
+- **Taking it:** click or tap the button, or press Y on the keyboard (a locked mouse can't click) or Options on a controller
+  (Menu on Xbox). The button says which key it is for what you're using. Y and Options do nothing at any other time.
+- **Where it is:** the top-left corner, over the list of who got whom, which moves down for it. On a phone on its side it's
+  beside the count of who's left, or on a small one (up to 700 wide) between that and the little map. On a phone held upright
+  it's a strip across the top, and the count, the list and the map move down for it. It's never near the crosshair,
+  the health bars or the Fire, Jump, Swap and Use buttons, and a drag can start on any of it but the button.
 
 ### Teams
 
@@ -2427,6 +2439,13 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
 - **Picked by hand:** Low, Medium or High starts there and stays there, whatever the device,
   with no stepping down. Picking one mid-round switches straight away. Picking Auto starts again
   from where the device starts and forgets where it settled.
+- **Suggesting Auto** (`tip.ts`, issue #593): on Medium or High picked by hand, slow frames are counted just as on Auto, from
+  6 s after the map is built and not on the pigeon ride (`canJudge`). When the count reaches 3 s, "Running slow? Try Auto quality"
+  shows for 8 s (`TIP_LASTS`), at most once in a round, and only during the fight, not over the awards. Its button is the same as picking
+  Auto by hand. It never shows on Low or Auto.
+  - **Ignored twice:** when the 8 s run out it counts as ignored, saved in `localStorage` (`bonk-royale-z-tip-ignored`).
+    After two in a row (`TIP_IGNORES`) it isn't shown again until Quality is changed, which sets the count back to 0. Rounds where it
+    never came up don't count either way, and neither does one that ended before the 8 s were up.
 - **What can't change mid-round:** the screen's own edge smoothing is chosen when the game
   starts (on unless the round starts at Low), and anything the map was built without (bigger
   textures, the map's high-poly things, grass tufts or thick grass, wind, the sea's extras) waits for the next map. Shadows,
@@ -2447,6 +2466,7 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
 | `quality.ts` | `CALM_MAPS` | 3 calm rounds before Auto tries a step up |
+| `tip.ts` | `TIP_LASTS` / `TIP_IGNORES` | 8 s / ignored 2 times in a row, and it stops |
 | `lighting.ts` | `PALE` | at Low, the share of the sky's light and the sun's that everything reflects without coloring it: 0.045 / 0.02 |
 | `lighting.ts` | `SHINY` | at Low, smoother than 0.5 or more of a metal than 0.2 and it still shines a bit |
 | `textures.ts` | `SKY` / `SUN` / `DIM` | the light the surfaces' bumps are painted by at Low: the sky is 0.17 as bright as the sun / where the sun is over the ground and on walls / 0.96 as bright overall |
@@ -4128,6 +4148,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   Royale and Bonk Royale X. It hasn't been played: how it looks in motion, on hills, landing, in
   the tsunami and for other players arriving over the network is untried. Strafing, the legs swing
   across each other and can pass through each other for a moment.
+- **"Running slow? Try Auto quality"** (#593) has tests (when it shows and doesn't, once in a round, the button, and stopping after
+  being ignored twice) and was tried in a headless browser held to about 30 frames a second: a click, Y, a
+  controller's Options, a tap with another finger on the joystick, and leaving it alone. It hasn't been seen on a real Chromebook or phone.
 - **Quality levels** (#215) have tests (where Auto starts on each kind of device, the levels,
   the step-down order, slow frames and hitches, the saved setting and climbing back up) but
   haven't been seen or played in a browser, or tried on a real Chromebook or phone: the Lenovo
