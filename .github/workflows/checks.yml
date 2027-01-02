@@ -18,7 +18,8 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Most take a few minutes. Testing everything takes much longer.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,17 +35,8 @@ jobs:
       - run: pnpm typecheck
       # Tests only the packages the pull request changed, and the ones that use them: a change to
       # one game tests that game, a change to packages/ tests everything that uses it. A change to
-      # the root setup (dependencies, TypeScript, the workspace) tests everything. Bonk Royale and
-      # Bonk Royale X take about 105 s each, and the rest a few seconds, so this saves minutes.
+      # the root setup (dependencies, TypeScript, the workspace) tests everything, but not a new site
+      # version or a new game. The rules are in tools/test-runner/src/changed.ts.
       - name: pnpm test (what changed)
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if git diff --name-only "$BASE" HEAD | grep -qxE 'package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json'; then
-            echo "The root setup changed: testing everything."
-            pnpm test
-          else
-            # Not the root package: its own test script tests everything.
-            pnpm -r --filter "...[$BASE]" --filter "!laser-lobster-games" test
-          fi
+        run: pnpm test --changed
       - run: pnpm build

@@ -37,7 +37,8 @@ finished test's line says how far along the whole run is:
 - **One package:** run `pnpm test` in its folder, or `pnpm test --filter @lobster/bonk-golf` from
   the root. `--filter` works as it does in `pnpm -r` and can be repeated.
 - **What you changed:** `pnpm test --changed` tests the packages changed since `origin/main`,
-  committed or not, and the ones that use them. A change to the root setup tests everything.
+  committed or not, and the ones that use them. A change to the root setup tests everything, except a new site version
+  or a game added to the lockfile.
 - **The count is of tests, not time.** Bonk Royale's take far longer than most.
 - **If the count is off,** the run says so at the end, with the files it was wrong about, and
   doesn't fail for it. The counter loads each test file with a stand-in for `node:test` that counts
