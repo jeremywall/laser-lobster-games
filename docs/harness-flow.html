@@ -195,7 +195,7 @@ document.getElementById('wf').innerHTML=wf.map(([a,b,c,h])=>`<tr${h?' class="h"'
 
 const notes=[
  ['Ready issues are a pool, not a line of runs','Marking ten ready starts at most four builds. When one has merged, the next is picked.'],
- ['Two at once, for different games','A game:<folder> label says which game an issue changes. Two for the same game never build together, so each starts from a main that has the last one. An issue with no game: label, such as a change to the site, builds alone.'],
+ ['Four at once, for different games','A game:<folder> label says which game an issue changes. Two for the same game never build together, so each starts from a main that has the last one. An issue with no game: label, such as a change to the site, builds alone.'],
  ['Stages wait for each other','Mark an issue as blocked by another on its page, and the harness passes it over until that one closes.'],
  ['Labels set the order','priority:high puts an issue ahead of the rest and priority:low behind them; otherwise it\u2019s oldest first. planning keeps it out. The labels are read just before each build, so relabel any time. The issue being built now carries on.'],
  ['It stops if Claude can\u2019t start','If a session fails within 3 minutes, usually at a usage limit, that build doesn\u2019t pick another. The harness looks again when a second build ends, at the daily look, at the next harness:ready label, or when you run Harness next.'],

@@ -110,7 +110,7 @@ are branches, pull requests and sites. The orange path is auto-merge.
 
 - **Ready issues are a pool, not a line of runs.** Marking ten ready starts at most four builds. When one has
   merged, the next is picked.
-- **Two at once, for different games.** A `game:<folder>` label says which game an issue changes. Two for
+- **Four at once, for different games.** A `game:<folder>` label says which game an issue changes. Two for
   the same game never build together, so each starts from a `main` that has the last one. An issue with no
   `game:` label, such as a change to the site, builds alone.
 - **Stages wait for each other.** Mark an issue as blocked by another on its page, and the harness

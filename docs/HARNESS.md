@@ -77,7 +77,7 @@ look's page on GitHub says what it started and what each ready issue it passed o
 **What can be built at once.** A `game:` label says which game an issue changes, by its folder in
 `games/`, such as `game:bonk-royale-z`.
 
-- **Two issues for different games** are built at the same time.
+- **Issues for different games** are built at the same time.
 - **Two for the same game** never are, because they'd change the same files. The second waits, and the
   harness looks further down the order for one that can start.
 - **An issue for two or three games** gets a label for each, and waits until none of them is being built.
@@ -415,7 +415,7 @@ Done once, by the repo owner:
 
 ## Limits and known issues
 
-- **Two issues at a time, and one for each game.** The rest stay at `harness:ready`. If nothing is being
+- **Four issues at a time, and one for each game.** The rest stay at `harness:ready`. If nothing is being
   built and ready issues are left, press **Run workflow** on the Harness next page. Its page says what
   each one is waiting for.
 - **Don't start `harness.yml` by hand.** It builds the issue you give it without looking at what else is
