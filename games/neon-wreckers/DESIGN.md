@@ -66,13 +66,13 @@ real car makes, brands, songs or film characters.
 
 ### Weapons and pads (`src/weapons.ts`)
 
-- **Nine pads** (`PADS` in `src/arena.ts`): in the tunnel, two on the loop road, two past the loop road's ends, two by the hump, and two up the bowl. Every start spot is as far from a pad as the
-  others. A full pad glows green with its weapon floating over it and a soft column of light, and an empty one is dark. It refills after 6 s.
+- **Nine pads** (`PADS` in `src/arena.ts`): in the tunnel, two on the loop road, two past the loop road's ends, two by the hump, and two up the bowl. Every start spot is 23 to 27 units from its nearest
+  one. A full pad glows green with its weapon floating over it and a soft column of light, and an empty one is dark. It refills after 6 s.
 - **You hold one weapon at a time.** With one in hand you drive over pads without taking anything. You lose it when you're wrecked.
 
 | Weapon | What it does |
 |---|---|
-| 🔫 Laser blaster | 14 quick shots straight ahead, one every 0.16 s while you hold the button, 7 health each. They follow the slope you're on, skim up ramps and the bowl, and stop at pillars, decks and the sides of ramps. Each lasts 0.8 s, about 85 to 110 units. |
+| 🔫 Laser blaster | 14 quick shots straight ahead, one every 0.16 s while you hold the button, 7 health each. They follow the slope you're on, skim up ramps and the bowl, and stop at pillars, decks and the sides of ramps. Each lasts 0.8 s, about 85 to 120 units. |
 
 - **Adding a weapon:** its name, icon and numbers go in `WEAPONS`, what using it does goes in `fire` in `src/match.ts`, and its shape goes in `PICKUPS` in `src/models.ts`. Pads pick one of
   `WEAPONS` at random, and holding, the button and the screen work from the same list.

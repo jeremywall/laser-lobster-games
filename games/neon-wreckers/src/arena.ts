@@ -85,7 +85,7 @@ export const PADS: readonly { x: number; z: number; y: number }[] = [
   { x: 73 * D, z: -73 * D, y: bowlAt(73) },
 ];
 
-/** Where cars start and come back, facing the middle: the same distance from the nearest pad, so it's fair. */
+/** Where cars start and come back, facing the middle. Each is 23 to 27 units from its nearest pad, so it's fair. */
 export const SPAWNS: readonly { x: number; z: number; yaw: number }[] = [28, 62, 118, 152, 208, 242, 298, 332].map((deg) => {
   const a = (deg / 180) * Math.PI;
   const x = Math.cos(a) * 62;
