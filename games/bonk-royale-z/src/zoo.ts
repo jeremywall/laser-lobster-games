@@ -1,5 +1,6 @@
-import { floorAt, isFree, isInside, pushOut, slopeBelow } from './arena.ts';
+import { floorAt, groundAt, isFree, isInside, pushOut, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { NOWHERE } from './lean.ts';
 import { findWay, GRAVITY, isGrounded, JUMP, RADIUS, WALK_SPEED } from './physics.ts';
 import type { Body } from './physics.ts';
 import { TICK_MS } from './shared.ts';
@@ -129,7 +130,7 @@ export function breakOut(arena: Arena, zone: Circle, prey: Prey[], now: number, 
     const x = spot.x + Math.sin(heading) * 1.5;
     const z = spot.z + Math.cos(heading) * 1.5;
     const animal: Animal = {
-      id, kind, x, y: floorAt(arena, x, z, 0), z, vy: 0, yaw: heading, mode: 0, heading, nextTurn: now + ZOO_BURST + 2,
+      id, kind, x, y: groundAt(arena, x, z), z, vy: 0, yaw: heading, mode: 0, heading, nextTurn: now + ZOO_BURST + 2,
       spookedUntil: 0, bumped: new Map(), past: [],
     };
     pushOut(arena, animal, ANIMALS[kind].radius);
@@ -215,8 +216,8 @@ function step(arena: Arena, a: Animal, dx: number, dz: number, radius: number): 
   a.z += dz * WALK_SPEED * DT;
   pushOut(arena, a, radius);
   // Downhill, it follows the slope.
-  const down = standing ? slopeBelow(arena, a.x, a.z, a.y) : -1;
-  if (down >= 0) a.y = down;
+  const down = standing ? slopeBelow(arena, a.x, a.z, a.y) : NOWHERE;
+  if (down > NOWHERE) a.y = down;
   const floor = floorAt(arena, a.x, a.z, a.y);
   a.vy -= GRAVITY * DT;
   a.y += a.vy * DT;

@@ -1,5 +1,6 @@
 import { floorAt, groundAt, HALF, padAt, pushOut, RISE_FELT, RISES, roofBelow, SHORE, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { NOWHERE } from './lean.ts';
 import { capTopAt, isAtCap } from './mushrooms.ts';
 import { clamp, GRAVITY, HEIGHT, LOW_PAD_TOP, MOST_STEP, RADIUS } from './physics.ts';
 import type { Cap } from './physics.ts';
@@ -325,9 +326,9 @@ export function stepDrive(
     }
     if (grounded) {
       const down = roofBelow(a, d.x, d.z, d.y);
-      const slope = down >= 0 ? -1 : slopeBelow(a, d.x, d.z, d.y);
-      if (down >= 0) d.y = down;
-      else if (slope >= 0) d.y = slope;
+      const slope = down > NOWHERE ? NOWHERE : slopeBelow(a, d.x, d.z, d.y);
+      if (down > NOWHERE) d.y = down;
+      else if (slope > NOWHERE) d.y = slope;
       else d.y = Math.max(d.y, floorAt(a, d.x, d.z, d.y));
     }
   }

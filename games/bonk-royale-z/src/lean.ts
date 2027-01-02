@@ -132,7 +132,10 @@ export const withinOf = (at: { x: number; y: number; z: number }, [ax, up, az]: 
   return [dx * ax[0] + dy * ax[1] + dz * ax[2], dx * up[0] + dy * up[1] + dz * up[2], dx * az[0] + dy * az[1] + dz * az[2]];
 };
 
-/** How high its top is at (x, z), or -1 if that's off it. With `edge`, off it is as high as it is at the nearest place on it. */
+/** How high something is where there's none of it: lower than anything, even the bottom of a valley. */
+export const NOWHERE = -Infinity;
+
+/** How high its top is at (x, z), or `NOWHERE` if that's off it. With `edge`, off it is as high as it is at the nearest place on it. */
 export function leanTop(l: Lean, x: number, z: number, edge = false): number {
   const { up, ax, az } = l;
   const [mx, my, mz] = [l.x + up[0] * l.tall, l.y + up[1] * l.tall, l.z + up[2] * l.tall];
@@ -140,7 +143,7 @@ export function leanTop(l: Lean, x: number, z: number, edge = false): number {
   const u = (x - mx) * ax[0] + dy * ax[1] + (z - mz) * ax[2];
   const w = (x - mx) * az[0] + dy * az[1] + (z - mz) * az[2];
   if (Math.abs(u) < l.wide && Math.abs(w) < l.deep) return my + dy;
-  if (!edge) return -1;
+  if (!edge) return NOWHERE;
   return my + ax[1] * Math.min(l.wide, Math.max(-l.wide, u)) + az[1] * Math.min(l.deep, Math.max(-l.deep, w));
 }
 

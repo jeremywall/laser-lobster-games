@@ -44,11 +44,11 @@ export interface BigShape { half: number; heights: Float32Array }
 export const exact = (n: number): number => Math.round(n * 1e6) / 1e6;
 
 /** The higher of two, easing from one to the other where they're within `k`. */
-const highest = (a: number, b: number, k: number) => {
+export const highest = (a: number, b: number, k: number) => {
   const near = Math.max(0, k - Math.abs(a - b));
   return Math.max(a, b) + (near * near) / (4 * k);
 };
-const lowest = (a: number, b: number, k: number) => -highest(-a, -b, k);
+export const lowest = (a: number, b: number, k: number) => -highest(-a, -b, k);
 
 /** A line along the ground from (x, z), `y` high, going (ex, ez) and down `fall`, with ground falling (or rising) `steep` either side. */
 interface Line {

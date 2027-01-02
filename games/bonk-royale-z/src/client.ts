@@ -2150,9 +2150,16 @@ export const game: ClientGame<State, Action> = {
           color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
         }),
       );
+      // Down in a valley it goes on below the flat ground, as bright as it is there.
+      const skirt = new THREE.CylinderGeometry(1, 1, 1, 200, 1, true).translate(0, -0.5, 0);
+      const uv = skirt.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 0.01);
+      const below = new THREE.Mesh(skirt, mesh.material);
+      below.visible = false;
+      mesh.add(below);
       mesh.visible = false;
       scene.add(mesh);
-      return { mesh, texture };
+      return { mesh, below, texture };
     })();
 
     /** The Forest's fireflies, made with the map, hidden until night falls. */
@@ -3041,6 +3048,9 @@ export const game: ClientGame<State, Action> = {
 
     // --- Working out where things are right now ---
 
+    /** As low as anyone could be at (x, z): 0, or the ground in a valley. */
+    const lowAt = (x: number, z: number) => (arena && arena.deepest < 0 ? Math.min(0, groundAt(arena, x, z)) : 0);
+
     type Moment = ReturnType<typeof around<State>>;
     function friendAt(id: string, moment: Moment, now: PlayerView): Spot {
       const b = moment.b.players.find((p) => p.id === id) ?? now;
@@ -3050,7 +3060,7 @@ export const game: ClientGame<State, Action> = {
       const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
       const t = smooth ? moment.t : Math.min(1, moment.t);
       return {
-        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
+        x: mix(a.x, b.x, t), y: Math.max(lowAt(mix(a.x, b.x, t), mix(a.z, b.z, t)), mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
         yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)), pitch: mix(a.pitch, b.pitch, Math.min(1, t)),
       };
     }
@@ -3717,7 +3727,7 @@ export const game: ClientGame<State, Action> = {
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
       const onboard = aboard();
       const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
-      shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      shown = { x: base.x + slack.x, y: Math.max(lowAt(base.x + slack.x, base.z + slack.z), base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
       // The one we're driving, where we've driven it to, for everything that draws or hears it.
       if (driving) {
         const { body, id } = driving;
@@ -3960,6 +3970,9 @@ export const game: ClientGame<State, Action> = {
         zoneWall.mesh.position.set(zone.x, 0, zone.z);
         // It stands as far over the highest hill as it does over flat ground.
         zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1 + (arena?.peak ?? 0) / ZONE_WALL, Math.max(0.1, zone.r));
+        const deep = -(arena?.deepest ?? 0);
+        zoneWall.below.visible = deep > 0;
+        if (deep > 0) zoneWall.below.scale.y = deep / zoneWall.mesh.scale.y;
         zoneWall.texture.offset.x = time * 0.05;
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
@@ -4225,7 +4238,7 @@ export const game: ClientGame<State, Action> = {
         model.detail(version);
         // Each wobbles a little out of step with the others.
         model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
-        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y - lowAt(x, z));
       }
 
       const near = watchingSpot ?? shown;

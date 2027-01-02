@@ -1,5 +1,6 @@
-import { floorAt, isFree, isInside, pushOut, slopeBelow } from './arena.ts';
+import { floorAt, groundAt, isFree, isInside, pushOut, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { NOWHERE } from './lean.ts';
 import { findWay, GRAVITY, isGrounded, JUMP, WALK_SPEED } from './physics.ts';
 import type { Body } from './physics.ts';
 import { TICK_MS } from './shared.ts';
@@ -97,7 +98,7 @@ export function emerge(arena: Arena, zone: Circle, prey: Prey[], now: number, ra
     if (far >= SQUATCH_AWAY && tries >= 10) break;
   }
   return {
-    x: spot.x, y: floorAt(arena, spot.x, spot.z, 0), z: spot.z, vy: 0, yaw: random() * Math.PI * 2, mode: 0, since: now,
+    x: spot.x, y: groundAt(arena, spot.x, spot.z), z: spot.z, vy: 0, yaw: random() * Math.PI * 2, mode: 0, since: now,
     target: null, chaseSince: now, nextSwipe: now + SQUATCH_ROAR, bored: new Map(), wander: null, nextThought: 0, heading: null,
     past: [],
   };
@@ -184,8 +185,8 @@ function step(arena: Arena, s: Sasquatch, dx: number, dz: number): void {
   s.z += dz * WALK_SPEED * DT;
   pushOut(arena, s, SQUATCH_RADIUS);
   // Downhill, it follows the slope.
-  const down = standing ? slopeBelow(arena, s.x, s.z, s.y) : -1;
-  if (down >= 0) s.y = down;
+  const down = standing ? slopeBelow(arena, s.x, s.z, s.y) : NOWHERE;
+  if (down > NOWHERE) s.y = down;
   const floor = floorAt(arena, s.x, s.z, s.y);
   s.vy -= GRAVITY * DT;
   s.y += s.vy * DT;
