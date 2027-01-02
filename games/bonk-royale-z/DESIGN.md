@@ -2822,6 +2822,9 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Keeping the tests quick** (under 3 minutes in all): building a map takes up to a quarter of a second and drawing one up to a second, so tests in a file share them. `test/maps.ts` has `mapOf` for a map to look at, `ownMap` for one to
+  change and `DRAWN` for which maps to draw at which levels, and a test that draws imports `test/canvas.ts`. Never build one at the top of a file. What's true of every map goes in `test/layout.test.ts`, when a surprise comes in
+  `test/surprises.test.ts`, and what's true of every whole game with bots in `test/games.test.ts`, which look at the same few for everything.
 - **The pigeon ride** (`ride.ts`): `planRide` picks the line, and `rideAt` and `seatAt` say where the pigeon and each seat on it are at any
   moment. States carry `ride` (the line, and when it set off in `at` units) until it's out of sight, so browsers work out the same place
   from the clock. While a player is `riding`, the server keeps them on their seat, with `gliding` on too, so nothing treats them as
@@ -3987,7 +3990,7 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **Hanging in the air:** someone standing on a crate (or anything else) that a rocket destroys hangs there until the time on screen gets to their drop: 0.1 s as before, and up to about 0.3 s on a bumpy connection.
 - **Shots are checked one tick later than the screen showed.** The server works out how far back to look from the last tick it ran, but checks during the next one, so it looks at a moment 50 ms after
   the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
-- **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
+- **The storm off** (#579) has tests (the corners and the sea for 10 minutes in the City and 7 on the other maps, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
   with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 6.4 KB in the 5th minute and 7.8 KB in the 60th (the rest is burnt marks, at most 60, and broken trees and small things), and about 310 things on the map both times.
 - **Neon** (#595) has tests (`test/neon.test.ts`, on 20 seeds or more: the mountains, the canyon and the town, cover and guns near every landing spot, nobody stuck on foot or in any vehicle, the same land everywhere, bots finishing whole games, its events, the vote, and edges breaking), and goes through every
   test that looks at every map. It was looked at as still frames in a headless browser, and the real client ran the start of rounds there with bots at Low and High without an error, with the vote tried by mouse, keys, touch and a made-up controller. Nobody has seen it move, played on it or run it on a real Chromebook: whether the grid and
