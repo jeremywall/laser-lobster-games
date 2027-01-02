@@ -78,6 +78,8 @@ export class Match {
   /** When the current tick was due, in ms since the round began. Set by the server's pace. */
   madeAt = 0;
   finished = false;
+  /** The seed for the music. */
+  readonly tune: number;
   cars: Car[];
   pads: { holds: PadItem | null; wait: number }[] = PADS.map(() => ({ holds: null, wait: 0 }));
   bolts: Bolt[] = [];
@@ -95,8 +97,9 @@ export class Match {
   private gaps = new Map<string, number>();
   private random: Random;
 
-  constructor(ids: string[], random: Random = Math.random) {
+  constructor(ids: string[], random: Random = Math.random, tune = Math.floor(Math.random() * 2 ** 31)) {
     this.random = random;
+    this.tune = tune;
     for (const pad of this.pads) pad.holds = this.draw();
     this.cars = ids.map((id, i) => {
       // Spread evenly round the arena, however many there are.
@@ -518,6 +521,7 @@ export class Match {
 
   view(): State {
     return {
+      tune: this.tune,
       phase: this.phase,
       at: this.madeAt,
       clock: round(this.clock, 100),

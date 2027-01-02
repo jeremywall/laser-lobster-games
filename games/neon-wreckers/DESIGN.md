@@ -7,7 +7,7 @@ The plan is issue #599, built in four stages:
 1. **Stage 1 (#600), built:** driving, ramming, the arena and a whole game, with the laser blaster.
    The arena was doubled and the bowl opened at the top after it (#609).
 2. **Stage 2 (#601), built:** the other weapons, repair kits and turbo refills, and bots.
-3. **Stage 3 (#602):** synthwave music made live in code, and the sounds.
+3. **Stage 3 (#602), built:** synthwave music made live in code, and the sounds.
 4. **Stage 4 (#603):** six cars, the full look, and polish.
 
 1 to 8 players, everyone for themselves. The lobby's bots fill the empty places. It's tagged Action and Racing (`src/manifest.ts`). It's 3D, drawn with
@@ -130,16 +130,18 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 | Turbo (hold) | Shift | R1 (RB) | Turbo button |
 | Drift (hold while steering) | Space | □ (X) | Drift button |
 | Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button |
+| Music: normal, low or off | N | Click the right stick (R3) | "Music" button, top left |
 
 - **Steering eases** to full lock in 0.17 s and back in 0.11 s (`src/controls.ts`).
 - **A quick tap counts:** a button pressed and let go between two messages is still sent, and the server remembers a tap until its next tick.
 - **Whichever you used last** is what the help text describes, and the touch buttons only show while you're using touch.
 - **Nothing else to aim:** missiles and the magnet pick the car nearest to straight ahead, which has a green diamond on it. Mines and hairspray drop behind you.
+- **The music setting** is remembered on the device. It's only the music: the site's mute button turns everything off.
 - M and T are left free for voice chat.
 
 ## Screen
 
-- **Top left:** the time left, "Wrecks ×2" in the last 30 s, and who wrecked whom, and with what (💥 is a ram), for the last 6 s.
+- **Top left:** the time left, the "Music" button, "Wrecks ×2" in the last 30 s, and who wrecked whom, and with what (💥 is a ram), for the last 6 s.
 - **Top right:** everyone's score, most first, faded while they're wrecked, with a 🗣️ by anyone talking in voice chat.
 - **Bottom:** your health and turbo, and your weapon with the uses it has left. On touch the bars move to the top, or above the buttons on a phone held upright.
 - **Middle:** the countdown, who you wrecked or who wrecked you, and who won.
@@ -172,7 +174,62 @@ nobody was nearly stopped (under 4 units a second) for longer than 1.9 s. A test
 
 ## Sounds
 
-None yet: the music and sounds are stage 3.
+Everything is made live from simple waves and hiss with the browser's Web Audio, through the site's mute button. There are no sound files. What's heard is worked out in
+`src/hearing.ts`, and made in `src/sounds.ts`.
+
+- **Closer is louder, and sounds come from their side.** You listen from the camera. Within 16 units is full volume, every 22 further is half as loud, and past 130 is silent.
+- **Engines** rise with speed and race in the air. You hear yours and the closest 3 others, with a roar for turbo and a squeal for drifting or slipping.
+- **Bumps and crashes** sound as hard as they are. Bumps too gentle to hurt and hitting walls are only heard from your own car. Hard landings thud.
+- **Weapons:** each has its own sound, and so does getting hit. A quick high tick says one of yours hit somebody. A mine pings twice when it's ready, and the boombox winds up before it goes.
+- **A missile after you** beeps from the side it's on, faster as it gets closer.
+- **Pickups, repair kits and turbo refills** each have a little tune. Below 30 health your car beeps twice every 2.4 s.
+- **Wrecks** boom, and then tires bounce away. Yours has a sad little tune too. Coming back shimmers.
+- **The game:** 3, 2, 1, GO!, three notes as wrecks start to count double, a tick for each of the last 5 s, and a horn at the end.
+- **Straight away or a moment late:** your own shots, crashes and landings are heard as they happen on your screen. Other cars are drawn 100 ms in the past, so they're heard then too.
+- **In the background** everything fades out, and nothing that was missed is played when you come back.
+
+## Music
+
+Synthwave, and a new tune every game. The server picks a number (`tune` in the state), and every browser makes the same tune from it, in time with the game's clock. So everyone hears the same bar at the
+same moment, but with the parts that suit their own fight. All of it is our own: nothing is copied from a real song.
+
+### Making up a tune (`src/tune.ts`)
+
+- **Key:** any of 12 notes, and minor half the time, dorian (a brighter minor) 3 in 10, or major 2 in 10. Every note comes from the key's scale, so none can be out of it.
+- **Speed:** 100 to 118 beats a minute. The last 30 s are exactly 13, 14 or 15 bars, which makes them 104, 112 or 120: the same or a touch faster. So they start and end right on a bar line.
+- **Sections** are 8 bars, and there's a verse and a chorus, in one of 4 orders. They're counted back from the last 30 s.
+- **Chords:** four a section, one a bar, played twice, from a list for each kind of key (`CHORDS`). Each chord is its root down low and three notes spread out above it, one of them a seventh or a
+  ninth, and moves as little as it can from the one before.
+- **Bass, arpeggio, kick and hi-hats** each take one of a few patterns (`BASSES`, `ARPS`, `KICKS`, `HATS`). The snare is always on 2 and 4, and toms fill the end of every 4 bars.
+- **The lead** is a 4-bar phrase, then the same phrase with a new last bar that comes home. The phrase is made of one or two one-bar ideas and an answer, in an order such as a, b, a, answer. Long notes and notes on the
+  beat belong to the chord, and quick ones walk between. It never jumps further than 9 half tones, or by 6, which is hard to sing. Dull ones and wild ones are thrown away (`singable`). Every other time a
+  section comes round, long notes get a little step at the end.
+
+`stills/tune-5.png` and `stills/tune-7.png` show the notes of 30 s of two tunes.
+
+### Following the fight (`src/mood.ts`)
+
+| When | What plays |
+|---|---|
+| The countdown, and cruising | Bass and chords |
+| Somebody within 34 units, until they're past 45 | Drums and the arpeggio too |
+| In the thick of it | The lead too |
+| The 8 bars before the last 30 s (16 to 19 s) | The build, for everyone: the bass stays on one note, the snare gets faster and faster, and a hiss climbs |
+| The last 30 s | Everything, for everyone, with a second voice under the lead |
+| The end | Two bars: a fanfare if you won or shared the win, or soft chords that slow down if you didn't |
+
+- **The thick of it** is a heat from 0 to 3. Each crash and hit, given or taken, adds 1, and a missile or magnet after you adds 0.8 a second. It cools by 0.3 a second. It's on from 2, until it's below 1.
+- **Changes only happen on a bar line.** Parts come in at the next one. They go out one at a time, each after 2 calmer bars.
+- In games of 8 bots, each car had 13% of its bars cruising, 59% with drums and 28% with the lead before the build, and about 23 changes a game.
+
+### Playing it (`src/music.ts`)
+
+- **Notes are handed to the browser 0.4 s early,** so a slow frame doesn't leave a gap. It leans toward the game's clock by up to 2 ms a step, and jumps only if it's more than 0.15 s off.
+- **After a freeze or being in the background** it picks up at the right place in the tune, without playing what it missed.
+- **The dip:** the bass, chords and arpeggio drop to 35% with each kick and swell back.
+- **The drums** are worked out once as short recordings (`src/drums.ts`), one a frame as the game starts. The snare has a big room that's cut off short, and goes through the same side-to-side echo as the arpeggio and lead.
+- **At most 28 notes at once.** The most in 300 tunes was 22. Each note's parts are let go of as it ends.
+- **What it costs:** about 0.1 ms a frame, and 2 to 3% of one processor core to make the sound, on the build machine.
 
 ## Tuning
 
@@ -210,6 +267,14 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 | Bots: late / pads in sight | 5 ticks / 130 (`src/bot.ts`) |
 | Warnings / how a weapon works | 1 s at least / 5 s, twice (`src/client.ts`) |
 | Arena sizes | `src/arena.ts` |
+| Music: `MIX` / low / early / most notes / dip | 0.33 / ×0.45 / 0.4 s / 28 / 0.35 (`src/music.ts`) |
+| Music: how loud each part is | `LOUD` and `DRUMS` (`src/music.ts`) |
+| Music: `PACE` / `FINALE_BARS` / `MOST_LEAP` / `RANGE` | 100 to 118 / 13, 14 or 15 / 9 half tones / each part's lowest and highest note (`src/tune.ts`) |
+| Music: `NEAR` / `GONE` / `THICK` / `CHASED` / `COOLS` / `HOTTEST` / `CALM_BARS` | 34 / 45 / 2 / 0.8 and 0.3 a second / 3 / 2 (`src/mood.ts`) |
+| Sounds: `CLOSE` / `FADE` / `EARSHOT` / `WIDE` | 16 / 22 / 130 / 0.85 (`src/hearing.ts`) |
+| Engines: `IDLE_PITCH` / `PITCH_RISE` | 46 Hz / 2.1 Hz for each unit a second (`src/hearing.ts`) |
+| `LOW_HEALTH` / `LOW_EVERY` / `LAST_TICKS` | 30 / 2.4 s / 5 (`src/hearing.ts`) |
+| Engines / other sounds at once | 4 / 18 (`src/sounds.ts`) |
 | `STEER_IN` / `STEER_OUT` | 6 / 9 per second (`src/controls.ts`) |
 | `DEADZONE` / `TRIGGER` | 0.15 / 0.1 (`src/gamepad.ts`) |
 | `DELAY_MS` / `MAX_DELAY_MS` | 100 / 350 ms (`src/playback.ts`) |
@@ -243,13 +308,15 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 - **The sky** is one dome with the sunset, the striped sun and the mountains worked out in its shader, drawn last so only the part you can see costs anything.
 - **The camera** (`src/camera.ts`) comes in closer and higher rather than go through a wall, and stays under tunnel roofs and raised roads.
   By the rim it never goes further out than 181. It looks down on the car on the way up, swings round with it, and goes up over it instead of back through the rim on the way down.
-- **On the beta site** the line under the frame counter shows draws, triangles and the game's own milliseconds a frame (moving everything and giving it to the graphics chip).
+- **On the beta site** the line under the frame counter shows draws, triangles, notes of music playing and the game's own milliseconds a frame (moving everything and giving it to the graphics chip).
 
 With 8 cars fighting for 80 s at 1280 by 720, that line said 10 to 27 draws (usually 20), 17,800 to 22,200 triangles and usually 1.0 ms (0.8 to 10.3) on the build machine, which has no graphics chip. Those are
 the numbers for stage 4 to stay within. Before stage 2 it was 11 to 19 draws and 18,600 to 21,100 triangles: each kind of thing on the pads is a draw.
 
 ## Known issues
 
+- **Nobody has listened to the music or the sounds yet.** The tests check the notes, and their volumes were balanced by measuring them in a browser, not by ear. Worth a listen: whether the tunes are any good, whether
+  the music's too loud or too quiet under the engines and crashes, whether your own engine gets tiring, and whether the low-health and missile beeps are annoying.
 - **Nobody has played it by hand yet.** It's been played through in a real browser by a script, with keys, touch and a pretend controller, and since stage 2 by bots. Worth trying: how steering and drifting
   feel, how high and how long the flights over the rim are, whether two players find each other fast enough, whether wrecks come too often with 8 players, and whether rams feel fair on a slow connection.
 - **Not tried with a real controller, or on a Chromebook or phone.** It drops sharpness on those, but there are no quality levels until stage 4.

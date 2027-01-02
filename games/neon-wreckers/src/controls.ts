@@ -44,6 +44,9 @@ export const KEYS: Readonly<Record<string, Does>> = {
   ShiftLeft: 'turbo', ShiftRight: 'turbo', Space: 'drift', KeyF: 'fire', Enter: 'fire', NumpadEnter: 'fire',
 };
 
+/** Changes the music's volume: N for notes. */
+export const MUSIC_KEY = 'KeyN';
+
 /** What's asked for by everything that's down. On touch the car drives itself unless you brake. */
 export function readHeld(down: ReadonlySet<Does>, touch: boolean): { steer: number; gas: number; held: number } {
   const on = (d: Does) => (down.has(d) ? 1 : 0);
@@ -54,7 +57,7 @@ export function readHeld(down: ReadonlySet<Does>, touch: boolean): { steer: numb
   };
 }
 
-export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, HTMLElement>, onUsing: (using: Using) => void): Controls {
+export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, HTMLElement>, onUsing: (using: Using) => void, onMusic: () => void): Controls {
   const keys = new Map<string, Does>();
   const fingers = new Map<number, TouchButton>();
   let using: Using = window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
@@ -72,7 +75,9 @@ export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, H
 
   function onKeyDown(e: KeyboardEvent) {
     const does = KEYS[e.code];
-    if (!does || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === MUSIC_KEY && !e.repeat) onMusic();
+    if (!does) return;
     // Enter on a button somebody tabbed to presses that button instead.
     if (e.target instanceof HTMLButtonElement && !wrap.contains(e.target) && (e.code === 'Enter' || e.code === 'Space')) return;
     e.preventDefault();
@@ -129,7 +134,9 @@ export function createControls(wrap: HTMLElement, buttons: Record<TouchButton, H
       let pads: readonly (Gamepad | null)[] = [];
       // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
       try { pads = navigator.getGamepads?.() ?? []; } catch { /* No controllers here. */ }
+      const before = pad.music;
       pad = readPads(pads);
+      if (pad.music && !before) onMusic();
       if (pad.active) use('pad');
       tapped |= pad.held;
       steer = easeSteer(steer, now().steer || pad.steer, dt);
