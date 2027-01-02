@@ -14,7 +14,8 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Only the looks change, apart from the land, what rockets do to it, and how lag is hidden on a bumpy connection.** The rules, weapons, bots, controls and sounds stay as they
   were copied, and what you see is still what you hit. The **big hills** on the Island and in the
   Forest (issue #539, version 1.7.0) are a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
-  "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
+  "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises".
+  The Forest has deep **valleys** too (issue #588, version 1.19.0); see "Valleys". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
 - **The trees are fractal** (issue #541, version 1.9.0): grown by rules that repeat themselves, down to the twigs and leaves. See "Fractal trees". That's only a look too.
 - **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0), then every other
   way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
@@ -177,7 +178,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   show, and nothing bumps into them, until the gnome uprising. About half the houses (`BUSH_SHARE`) have a
   bush or two against the wall, front or back, also just for show.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out, all over rolling hills (see "Hills"). There are 130 bushes
+  middle and four smaller ones further out, all over rolling hills (see "Hills") with 2 or 3 deep valleys between them (see "Valleys"). There are 130 bushes
   (`BUSH_COUNT`) too, just for show.
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
@@ -297,6 +298,23 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
 - **Things that fly or flood:** the pigeon ride (70 up), UFOs (45) and the zone's wall clear every top. Cannonballs and the kraken's tentacles come down
   steeper than any hill, so they go over them. With the tsunami, about 15 to 21% of the Island, beach and all, is
   high enough to stay dry (9 to 16% before), so there's usually a hill to run for but most of the island still gets washed.
+
+### Valleys
+
+Somewhere low to match the big hills, only in the Forest: cover to fight from and through, below the flat ground. `stills/valleys.jpg` shows one before and after.
+
+- **How many and how big:** every Forest has 2 or 3, different every game. The main one is 11.5–13.5 deep and about 128–172 long from rim to rim along its middle, and the others
+  7.5–9.5 deep and 94–134 long. They're mostly 65–90 across, and winding, with a floor 11–22 wide to drive along (`VALLEYS` in `valleys.ts`). About two in five have a third one (`THIRD_CHANCE`, when there's room), which is as small as
+  they get. Hills and valleys share the room there is, so the ordinary hills are in other places than before 1.19.0, and there are as many of them.
+- **Shapes:** the sides are at most about 32 degrees, less than the steepest of a big hill. There's an easy way out, about 19 degrees (`EASY_WAY`), at both ends and up a winding gully on each side. Most have a shelf or
+  two partway up (`SHELF_DOWN`, `SHELF_WIDE`), nearly level and 6–8 wide, and bites out of the rim that make it uneven (`BITES`).
+- **Where:** clear of the clearing in the middle (`VALLEY_CLEARING`), the last 12 of the map, the big hills and each other. One can run right along a big hill's foot, which makes the hill look taller, but never cuts into it.
+  Only the foot of an ordinary hill is ever in one's way (`VALLEY_APART`), and it's cut into.
+- **Nobody gets stuck:** people, bots and every vehicle can walk or drive straight up any side, as on a big hill.
+- **Cover both ways:** from the floor you can't see over the rim, and from the rim you look down in. Each floor gets 3–5 rocks, 2 or 3 logs and 6–10 trees of its own (`VALLEY_ROCKS`, `VALLEY_LOGS`, `VALLEY_TREES`), on top of whatever
+  else ends up there, and two pickups worth going down for (`VALLEY_PICKUPS`): a sniper rifle, a rocket launcher or a shotgun, and armor or a shield. They count toward what the map has, so there's as much of everything as before.
+- **Looks:** bare earth on the sides, a little less steep than on a hill, and mossier, darker ground on the floor (`HILL_LOOK` in `world.ts`). The big hills' rough ground carries on into them at Medium and High. On the minimap they're darker the
+  deeper they are. The zone's wall goes down into them, and so does a UFO's beam.
 
 ## Rules
 
@@ -2495,6 +2513,13 @@ which is dropped last, to the top, which is dropped first:
 | `hills.ts` | `BIG_TALLEST` / `BIG_HEIGHT` / `BIG_STEEP` | the tallest 22.5–25, the others 16–18.5 before gullies are cut / at most 0.67 rise over run (34 degrees) |
 | `hills.ts` | `RIDGES` / `EASY_STEEP` / `RIDGE_STEEP` / `SHOULDER_CHANCE` | 3–5 / 0.37–0.41 / 0.4–0.48 / 0.65 |
 | `hills.ts` | `GULLIES` / `GULLY_DEEP` / `GULLY_STEEP` / `GULLY_SIDES` | up to 3 / 2.2–3.4 / floor at most 0.58 steep / sides at least 0.32 |
+| `valleys.ts` | `VALLEYS` (deep / long / half how wide the floor is / how steep) | the main one 11.6–13.2 / 128–172 / 5.5–8.5 / 0.54–0.645, another 7.6–9.3 / 98–134 / 7.5–11 / 0.45–0.61, a third 7.6–8.4 / 94–104 / 7.5–9 / 0.52–0.58 |
+| `valleys.ts` | `THIRD_CHANCE` / `EASY_WAY` / `WIND` / `BENDS` | 0.75, if it fits / 0.345 rise over run / winds 0.42–0.7 rad either side / 0.9–1.4 bends |
+| `valleys.ts` | `SHELF_CHANCE` / `SHELF_DOWN` / `SHELF_WIDE` / `SHELF_LONG` | 0.75, and always on one side / 0.42–0.6 of how deep it is / half as wide as 3–4.2 / 22–38 |
+| `valleys.ts` | `BITES` / `BITE_DOWN` / `GULLY_SIDES` / `GULLY_WIDE` | 5–8 tries / 1.8–4.2 down / 0.5 / 3 either side of its middle |
+| `valleys.ts` | `FOOT` / `BLEND` / `RIM` | how rounded: 4 / 2 / 4 |
+| `arena.ts` | `VALLEY_CLEARING` / `VALLEY_APART` | 26 from the very middle / ordinary hills' middles at least 0.72 of their radius from anywhere that's dug out |
+| `arena.ts` | `VALLEY_ROCKS` / `VALLEY_LOGS` / `VALLEY_TREES` | 3–5 / 2–3 / 6–10 on each floor first |
 | `hills.ts` | `FLAT_TOP` / `CREST` / `BLEND` / `FOOT` | 16–23 across / 3 / 3 / 3 |
 | `bumps.ts` | `BUMP` | the rough ground goes at most 0.2 up or down |
 | `bumps.ts` | `BUMP_WIDE` / `BUMP_PIXELS` / `PATCH_WIDE` / `PATCHES` | one picture is 14 units wide / 1024 pixels across at High, 512 at Medium / laid from another of 3 parts over blotches in a picture 149 units wide |
@@ -2502,7 +2527,7 @@ which is dropped last, to the top, which is dropped first:
 | `bumps.ts` | `CLEAR` / `EASE` | clear round boxes 0.6, clearings 0.5, pads 3, pickups 1.1, loot boxes 1.6, vehicles 2.4, trunks 0.15, bushes 0.9 (and up to 1.4 more, so it's certain) / back over 1.6 |
 | `bumps.ts` | `REACH` | how close each level comes in: 105 / 52 / 24 / 9 units at High (corners 1, 0.5, 0.25 and 0.125 apart), 46 / 20 at Medium (1 and 0.5) |
 | `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
-| `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
+| `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high / in a valley, bare from 0.33 to 0.55 steep, and mossy from 3 to 8 deep |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `LEDGE` | you step up 0.3 by yourself, which is more than any leaning top rises in a step |
 | `arena.ts` | `RAISE` / `BARE` / `CROSSING` | drawn over the plain ground: lawns 0.005, sand and paths 0.01, roads 0.02, sidewalks 0.04 / which is itself 0.02 under 0 where it's flat, sand on the beach too / where two roads cross, one is 0.004 higher |
@@ -2837,6 +2862,12 @@ which is dropped last, to the top, which is dropped first:
   and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
   start, and its `h` is still measured from y = 0, so a box's top is the same number for
   standing, bumping and shots as before.
+- **Valleys** (`valleys.ts`): each is a shape in the air that the ground can't be above: a floor along a winding line, rising to both ends, with sides that climb from it and never stop, and more lines like it for the gullies,
+  shelves and bites. The ground is the smooth "lowest of" that and the land, so it's never steeper than either. `planValley` makes one from the valleys' own random numbers, `planValleys` in `arena.ts` tries them until they fit between the big
+  hills, then the ordinary hills go in what's left, and `digValley` writes down how much is dug out, as a grid like a big hill's. It's the last of `arena.hills`, with `valley` set and an `h` below 0, so `groundAt` adds it up like any hill, and
+  `dugAt` is that part on its own.
+- **Below 0:** the ground was never lower than 0 until the valleys. `arena.deepest` is as low as it gets, 0 on every other map. What had counted on 0: shots (`groundHit`) go on down to that, "there's nothing here" is `NOWHERE` (`lean.ts`)
+  and not -1, the big flat sheet round the map has a hole where the map is, or it'd be a lid, and the browser keeps people and creatures above `lowAt`, not 0. Anything new should ask `groundAt`, and never take 0 for the ground.
 - **Standing on the ground** (`ground.ts`): `GroundItem` names every kind of thing that touches the ground, and `STANDS` has to have each, or it doesn't typecheck. `box` in `arena.ts` stands what's solid by it, and
   `standAt` the rest. In the browser `standOn` and `drawnRest` (`drape.ts`) add how high the surface is drawn there (`raiseAt` and `raiseUnder` in `arena.ts`), and `bumpUnder` (`client.ts`) does for people, creatures and vehicles.
   **To add something that touches the ground,** name it in `GroundItem`, say in `STANDS` how it stands, and put it down with one of those. `test/ground.test.ts` goes over every kind, on every map and with made-up hills under the City
@@ -3705,6 +3736,17 @@ Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn
 | Suburbs | 917,000 → 898,000, 331 → 309 | 647,000 → 619,000, 311 → 287 |
 | City | 689,000, 311, no trees in it | 442,000, 298, no trees in it |
 
+**What the valleys take** (1.18.0 → 1.19.0; seed 5 of the Forest, the map alone, shadows counted, in a headless browser):
+
+| | High | Low |
+|---|---|---|
+| Busiest of 20 views at eye height | 772,000 → 764,000 triangles, 232 → 215 draws | 445,000 → 439,000, 83 → 78 |
+| The 20 on average | 602,000 → 610,000, 182 → 178 | 319,000 → 317,000, 55 → 55 |
+| From the bottom of the main one (flat ground before) | 592,000 → 748,000, 181 → 196 | 363,000 → 360,000, 64 → 65 |
+| Working out the map, then building it | 118 → 220 ms, 740 → 829 ms | 127 → 211 ms, 184 → 184 ms |
+
+The rough ground is what High has more of down there. Finding room for the valleys takes about 0.1 to 0.2 s on the server and in every browser, more on a seed where they're hard to fit.
+
 In the Forest that's less than after #523 too (876,000 triangles in 260 draws), though the ground has taken 100,000 more since. What was saved came from going tree by tree instead of by the square, so far fewer are in full,
 and from simpler shadows. Growing the trees adds about 0.1 s to loading the Forest: 3.40 → 3.46 s at High and 1.80 → 1.91 s at Medium, and nothing at Low.
 
@@ -3881,6 +3923,9 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   shots against a much finer check, the camera, sliding, every vehicle, and everything that flies or floods, over many seeds). Whole rounds of bots play on them, about as long and with as many knockouts as before.
   They were looked at as still frames in a headless browser. Nobody has played on them: how a long slide or a fast drive down one feels, whether whoever holds the top is too strong, whether
   there's enough cover on the way up, how the tops look through the fog as you move, and how the finer ground runs on a slow device.
+- **Valleys** (#588) have tests (`test/valleys.test.ts`, over 20 seeds or more: how many, how deep, how steep and how wide, easy ways out, the same ground everywhere, nothing floating or buried, people and every vehicle getting out,
+  shots, sight, the camera, creatures at the bottom, and whole games of bots). They were looked at as still frames in a headless browser, by day. Nobody has played in them: whether they're fun to fight in or a trap, how the climb out feels,
+  whether the floor is too dark, above all at nightfall, and how they run on a slow device. Low shots from a rim can still be stopped by its rounded edge, as on a hilltop.
 - **Rough ground on the big hills** (#540) has tests (see "Rough ground"), and was looked at as still frames in a headless browser at every level, by day and at night. There, looking down on the hills from all over found no gaps,
   the picture changed smoothly as the detail moved, and beads placed by `Bumps` sat on the drawn ground. The real client ran an Island round at Medium and
   the start of a Forest one at High with people on a big hill, without an error, and the tsunami's water
