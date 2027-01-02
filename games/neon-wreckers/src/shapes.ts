@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-type V = readonly [number, number, number];
+export type V = readonly [number, number, number];
 
 /** How a face is colored. The numbers are what the shader in scene.ts reads. */
 export const FINISH = {
@@ -14,8 +14,15 @@ export const FINISH = {
   paintGlow: 3,
   /** The floor, with grid lines. */
   grid: 4,
+  /** Dark glass, which mirrors the sky at High. */
+  glass: 5,
 } as const;
 export type Finish = keyof typeof FINISH;
+
+/** Parts of a car that move by themselves. */
+export const PART = { body: 0, bumper: 1, lamps: 2 } as const;
+
+const raised = (p: V, up: number): V => [p[0], p[1] + up, p[2]];
 
 /** Puts flat-colored shapes together into one mesh, so a whole car or the arena is one draw. */
 export class Build {
@@ -23,6 +30,9 @@ export class Build {
   private nor: number[] = [];
   private col: number[] = [];
   private fin: number[] = [];
+  private prt: number[] = [];
+  /** What the next faces belong to (`PART`), and how high up it's hinged. */
+  part: readonly [part: number, hinge: number] = [PART.body, 0];
 
   /** A flat face, its corners counterclockwise seen from the front. */
   face(points: readonly V[], color: string, finish: Finish = 'matte'): this {
@@ -36,6 +46,7 @@ export class Build {
         this.nor.push(n.x, n.y, n.z);
         this.col.push(k.r, k.g, k.b);
         this.fin.push(FINISH[finish]);
+        this.prt.push(...this.part);
       }
     }
     return this;
@@ -64,11 +75,11 @@ export class Build {
     return this;
   }
 
-  /** An upright drum. */
-  drum(x: number, y: number, z: number, r0: number, r1: number, h: number, sides: number, color: string, finish: Finish = 'matte'): this {
+  /** An upright drum. It has a top unless `lid` is false. */
+  drum(x: number, y: number, z: number, r0: number, r1: number, h: number, sides: number, color: string, finish: Finish = 'matte', lid = true): this {
     const at = (i: number, r: number, up: number): V => [x + Math.cos((i / sides) * Math.PI * 2) * r, y + up, z + Math.sin((i / sides) * Math.PI * 2) * r];
     for (let i = 0; i < sides; i++) this.face([at(i, r0, 0), at(i, r1, h), at(i + 1, r1, h), at(i + 1, r0, 0)], color, finish);
-    if (r1 > 0) this.face(Array.from({ length: sides }, (_, i) => at(sides - i, r1, h)), color, finish);
+    if (r1 > 0 && lid) this.face(Array.from({ length: sides }, (_, i) => at(sides - i, r1, h)), color, finish);
     return this;
   }
 
@@ -88,6 +99,14 @@ export class Build {
     return this;
   }
 
+  /** A ridge of glowing light along an edge, like a tent: half the faces of a strip. */
+  ridge(a: V, b: V, size: number, color: string): this {
+    const side = new THREE.Vector3(b[2] - a[2], 0, a[0] - b[0]).normalize().multiplyScalar(size / 2);
+    const at = (p: V, s: number, up: number): V => [p[0] + side.x * s, p[1] + up, p[2] + side.z * s];
+    const [low, high] = [-size * 0.3, size * 0.6];
+    return this.face([at(b, 1, low), at(a, 1, low), raised(a, high), raised(b, high)], color, 'glow').face([at(a, -1, low), at(b, -1, low), raised(b, high), raised(a, high)], color, 'glow');
+  }
+
   /** Turns and moves what's been built so far. */
   place(m: THREE.Matrix4): this {
     const p = new THREE.Vector3();
@@ -105,6 +124,7 @@ export class Build {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('finish', new THREE.Float32BufferAttribute(this.fin, 1));
+    g.setAttribute('part', new THREE.Float32BufferAttribute(this.prt, 2));
     return g;
   }
 }

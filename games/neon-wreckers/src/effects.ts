@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { groundAt } from './arena.ts';
 import { Crew } from './crew.ts';
+import { NEON } from './looks.ts';
 import { bitShape, chuteShape, WHEEL_RADIUS } from './models.ts';
-import { NEON } from './scene.ts';
 
 /** Bits that fly about for show: sparks, smoke, the burst when a car's wrecked, loose tires, and the driver's parachute. */
 
@@ -20,6 +20,7 @@ interface Bit {
 interface Tire { x: number; y: number; z: number; vx: number; vy: number; vz: number; roll: number; yaw: number; age: number }
 interface Chute { x: number; y: number; z: number; vx: number; vz: number; age: number; color: THREE.Color }
 
+export const MOST_BITS = 180;
 const TIRE_LASTS = 3;
 const CHUTE_LASTS = 4.5;
 const any = (size: number) => (Math.random() - 0.5) * 2 * size;
@@ -33,11 +34,11 @@ export class Effects {
   private live: Bit[] = [];
   private tires: Tire[] = [];
   private down: Chute[] = [];
-  private most: number;
+  /** The most bits in the air at once. */
+  most: number = MOST_BITS;
 
-  constructor(paint: THREE.Material, most: number) {
-    this.most = most;
-    this.bits = new Crew(new THREE.InstancedMesh(bitShape(), paint, most));
+  constructor(paint: THREE.Material) {
+    this.bits = new Crew(new THREE.InstancedMesh(bitShape(), paint, MOST_BITS));
     this.chutes = new Crew(new THREE.InstancedMesh(chuteShape(), paint, 8));
   }
 
@@ -46,7 +47,7 @@ export class Effects {
   }
 
   private add(b: Bit): void {
-    if (this.live.length >= this.most) this.live.shift();
+    while (this.live.length >= this.most) this.live.shift();
     this.live.push(b);
   }
 
