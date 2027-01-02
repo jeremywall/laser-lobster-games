@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fly, HANDS_OFF, newPlane, TRICK } from '@lobster/dogfight/flight';
-import { PLANE_SIZE } from '@lobster/dogfight/tuning';
+import { BACK, PLANE_SIZE } from '@lobster/dogfight/tuning';
 import { touching } from '@lobster/dogfight/world';
 import { ARCHES, groundAt, ISLANDS, world } from '../src/world.ts';
 
@@ -10,8 +10,8 @@ const ring = (n: number, count: number) => {
   return newPlane(Math.sin(a) * world.start.out, world.start.high, Math.cos(a) * world.start.out, Math.atan2(-Math.sin(a), -Math.cos(a)));
 };
 
-test('however many play, everyone starts in the clear and flies in without hitting anything', () => {
-  for (let count = 1; count <= 8; count++) {
+test('however many play, everyone starts and comes back in the clear, and flies in without hitting anything', () => {
+  for (const count of [1, 2, 3, 4, 5, 6, 7, 8, BACK.spots]) {
     for (let n = 0; n < count; n++) {
       const p = ring(n, count);
       fly(p, HANDS_OFF, 5, world);
