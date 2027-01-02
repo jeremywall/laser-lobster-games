@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceilingAt, groundAt, LOOP, PADS, PILLARS, SLABS, solidAt, SPAWNS, wallsAt, WALL_RADIUS } from '../src/arena.ts';
+import { ceilingAt, DECKS, FLAT_RADIUS, groundAt, LOOP, PADS, PILLARS, RIM_HEIGHT, RIM_RADIUS, SLABS, solidAt, SPAWNS, wallsAt } from '../src/arena.ts';
 import { IDLE, speedOf, tumble } from '../src/physics.ts';
-import { DONE_SECONDS, ROOF_SECONDS, TOP_SPEED, TURBO_MAX, TURBO_SPEED } from '../src/tuning.ts';
+import { RIM_OVER, ROOF_SECONDS, TOP_SPEED, TURBO_MAX, TURBO_SPEED } from '../src/tuning.ts';
 import { drive, GAS, rolling, standing } from './help.ts';
 
 const QUARTER = Math.PI / 2;
@@ -125,12 +125,7 @@ test('a car on its roof slides, then flips itself back and can drive', () => {
 });
 
 test('nosing into a wall with the gas down slides you off it instead of sticking', () => {
-  for (const yaw of [0, 0.4, -0.9]) {
-    const b = standing(0, 88, yaw);
-    drive(b, GAS, 3);
-    assert.ok(Math.abs(speedOf(b)) > 12, `yaw ${yaw}: going ${speedOf(b)}`);
-  }
-  // A pillar and the side of a ramp too.
+  // A pillar and the side of a ramp.
   for (const b of [standing(57, 10, 0), standing(15, 13, -QUARTER)]) {
     drive(b, GAS, 1.5);
     assert.ok(Math.hypot(b.vx, b.vz) > 12);
@@ -148,8 +143,8 @@ test('whatever anybody does, cars stay in the arena, above the floor and out of 
       if (random() < 0.05) tumble(b, 30 + random() * 50, random() < 0.5 ? 1 : -1);
       drive(b, d, 0.5, (c) => {
         assert.ok(Number.isFinite(c.x + c.y + c.z + c.vx + c.vy + c.vz + c.yaw + c.roll));
-        assert.ok(Math.hypot(c.x, c.z) < WALL_RADIUS);
-        assert.ok(c.y >= groundAt(c.x, c.z, c.y).y - 1.01 && c.y < 30, `at height ${c.y}`);
+        assert.ok(Math.hypot(c.x, c.z) < RIM_RADIUS + RIM_OVER + 0.01);
+        assert.ok(c.y >= groundAt(c.x, c.z, c.y).y - 1.01 && c.y < RIM_HEIGHT + 40, `at height ${c.y}`);
         wallsAt(c.x, c.z, c.y, (p) => assert.ok(p.by < 0.9, `${p.by} into a wall at ${c.x}, ${c.y}, ${c.z}`));
       });
     }
@@ -167,6 +162,48 @@ test('the loop road has room underneath, and the start spots and pads are clear'
     assert.equal(solidAt(s.x, y + 1, s.z), false);
   }
   const near = SPAWNS.map((s) => Math.min(...PADS.map((p) => Math.hypot(p.x - s.x, p.z - s.z))));
-  assert.ok(near.every((d) => d > 15), `nearest pads: ${near}`);
-  assert.ok(PILLARS.length === 16 && DONE_SECONDS > 0);
+  assert.ok(near.every((d) => d > 23 && d < 27), `nearest pads: ${near}`);
+});
+
+test('the big circuit can be driven: up a ramp, along the road, down, and through the next tunnel', () => {
+  const road = DECKS[1]!;
+  const mid = (road.inner + road.outer) / 2;
+  const b = standing(mid, 0, 0);
+  rolling(b, 20);
+  let high = 0;
+  let under = 0;
+  // Steers along the circuit for half a lap.
+  drive(b, GAS, 14, (c) => {
+    const r = Math.hypot(c.x, c.z);
+    const along = Math.atan2(-c.z, c.x) + Math.max(-0.5, Math.min(0.5, (mid - r) * 0.08));
+    c.yaw = along;
+    high = Math.max(high, c.y);
+    if (ceilingAt(c.x, c.z, c.y) < Infinity) under++;
+  });
+  assert.ok(Math.abs(high - road.y) < 2, `up to ${high}`);
+  assert.ok(under > 10, 'through a tunnel');
+  assert.ok(speedOf(b) > 15);
+});
+
+test('everything stands on the flat, and there\'s always something near', () => {
+  for (const s of SLABS) for (const l of [-s.hl, s.hl]) for (const w of [-s.hw, s.hw]) assert.ok(Math.hypot(s.x + s.ux * l - s.uz * w, s.z + s.uz * l + s.ux * w) < FLAT_RADIUS - 2);
+  for (const p of PILLARS) assert.ok(Math.hypot(p.x, p.z) + p.r < FLAT_RADIUS - 2);
+  const gap = (x: number, z: number) => Math.min(...PILLARS.map((p) => Math.hypot(p.x - x, p.z - z) - p.r), ...SLABS.map((s) => {
+    const [dx, dz] = [x - s.x, z - s.z];
+    return Math.hypot(Math.max(0, Math.abs(dx * s.ux + dz * s.uz) - s.hl), Math.max(0, Math.abs(dz * s.ux - dx * s.uz) - s.hw));
+  }));
+  let sum = 0;
+  let n = 0;
+  for (let x = -RIM_RADIUS; x <= RIM_RADIUS; x += 4) {
+    for (let z = -RIM_RADIUS; z <= RIM_RADIUS; z += 4) {
+      const r = Math.hypot(x, z);
+      // A second's drive or so, anywhere on the flat.
+      if (r < FLAT_RADIUS) assert.ok(gap(x, z) < 25, `nothing near ${x}, ${z}`);
+      if (r > RIM_RADIUS) continue;
+      sum += Math.min(...PADS.map((p) => Math.hypot(p.x - x, p.z - z)));
+      n++;
+    }
+  }
+  // It was 26 in the smaller arena.
+  assert.ok(sum / n < 26.5, `pads are ${sum / n} away on average`);
 });

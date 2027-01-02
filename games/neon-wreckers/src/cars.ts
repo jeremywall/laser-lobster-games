@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { groundAt } from './arena.ts';
+import { groundAt, RIM_RADIUS } from './arena.ts';
 import { Crew } from './crew.ts';
 import { carShape, createBubbles, createUnderglow, flameShape, WHEEL_RADIUS, WHEELS, wheelShape } from './models.ts';
-import { angleTo, clamp } from './physics.ts';
+import { angleTo, clamp, speedOf, tipAt, tipOf, tipUp } from './physics.ts';
 import type { Body } from './physics.ts';
 
 /** Draws every car: a handful of draws however many there are. */
@@ -35,15 +35,17 @@ export class Pose {
   update(c: Body, dt: number, now: number): void {
     const fx = Math.sin(c.yaw);
     const fz = Math.cos(c.yaw);
-    const speed = c.vx * fx + c.vz * fz;
+    const speed = speedOf(c);
+    const tip = tipOf(c);
     if (c.air > 0.06) {
-      // Nose up on the way up, and down on the way down.
-      const tilt = clamp(c.vy / Math.max(14, Math.abs(speed)), -0.5, 0.5) * 0.8;
-      want.set(-fx * tilt, 1, -fz * tilt).normalize();
+      // Nose up on the way up, and down on the way down. Over the rim it stays tipped with the slope.
+      const tilt = clamp(c.vy / Math.max(14, Math.abs(speed)), -0.5, 0.5) * 0.8 * (1 - tip.sin);
+      want.set(-fx * tilt - tip.rx * tip.sin, tip.cos, -fz * tilt - tip.rz * tip.sin).normalize();
     } else {
       const g = groundAt(c.x, c.z, c.y);
       want.set(-g.gx, 1, -g.gz).normalize();
-      if (this.air > 0.35) this.jolt = 1;
+      // Coming down into the bowl is smooth.
+      if (this.air > 0.35 && tip.sin < 0.5) this.jolt = 1;
     }
     this.air = c.air;
     if (this.fresh) {
@@ -62,7 +64,7 @@ export class Pose {
     this.jolt *= Math.exp(-dt * 7);
     this.spun += (speed * dt) / WHEEL_RADIUS;
 
-    nose.set(fx, 0, fz);
+    nose.set(...tipUp(tip, fx, fz));
     side.crossVectors(this.up, nose).normalize();
     nose.crossVectors(side, this.up);
     frame.makeBasis(side, this.up, nose);
@@ -123,13 +125,15 @@ export class Garage {
     if (c.boosting) this.flames.add(part.copy(pose.at).multiply(frame.makeTranslation(0, 0.62, -2.2)).multiply(frame.makeScale(1, 1, 0.9 + 0.12 * Math.sin(now / 50))));
     if (c.safe > 0) this.bubbles.add(frame.makeTranslation(c.x, c.y + MIDDLE, c.z));
     // On whatever's under it, so you can see where it'll come down.
-    const g = groundAt(c.x, c.z, c.y);
+    const back = Math.min(1, (RIM_RADIUS - 0.05) / Math.max(1, Math.hypot(c.x, c.z)));
+    const [x, z] = [c.x * back, c.z * back];
+    const g = groundAt(x, z, c.y);
     want.set(-g.gx, 1, -g.gz).normalize();
-    nose.set(Math.sin(c.yaw), 0, Math.cos(c.yaw));
+    nose.set(...tipUp(tipAt(x, z, false), Math.sin(c.yaw), Math.cos(c.yaw)));
     side.crossVectors(want, nose).normalize();
     nose.crossVectors(side, want);
     turn.setFromRotationMatrix(frame.makeBasis(side, want, nose));
-    this.glows.add(frame.compose(spot.set(c.x, g.y + 0.06, c.z), turn, one), color);
+    this.glows.add(frame.compose(spot.set(x, g.y + 0.06, z), turn, one), color);
   }
 
   finish(): void {

@@ -1,5 +1,5 @@
-import { solidAt, groundAt } from './arena.ts';
-import { clamp } from './physics.ts';
+import { FLAT_RADIUS, groundAt, solidAt } from './arena.ts';
+import { clamp, speedOf, tipAt, tipOf, tipUp } from './physics.ts';
 import type { Body } from './physics.ts';
 import { CAR_RADIUS } from './tuning.ts';
 
@@ -29,7 +29,7 @@ export const LASER = {
   /** Added to the car's own speed, so you never catch up with your own shots. */
   speed: 105,
   /** Seconds a shot lasts. */
-  life: 0.8,
+  life: 1.1,
   /** How close a shot has to pass to a car's middle. */
   reach: CAR_RADIUS + 0.5,
   /** And how far above or below. */
@@ -52,17 +52,24 @@ export interface Bolt {
   life: number;
 }
 
-/** A laser shot straight ahead. On the ground it follows the slope the car's on. */
+/** A laser shot straight ahead. It follows the slope the car's on, and the way it's tipped over the rim. */
 export function newBolt(id: number, by: string, b: Body): Bolt {
   const fx = Math.sin(b.yaw);
   const fz = Math.cos(b.yaw);
-  const g = groundAt(b.x, b.z, b.y);
-  const slope = b.air > 0.15 ? 0 : g.gx * fx + g.gz * fz;
-  const speed = LASER.speed + clamp(b.vx * fx + b.vz * fz, 0, 50);
-  const flat = speed / Math.hypot(1, slope);
+  const speed = LASER.speed + clamp(speedOf(b), 0, 50);
+  const t = tipOf(b);
+  let [dx, dy, dz] = tipUp(t, fx, fz);
+  if (t.sin === 0 && b.air <= 0.15) {
+    const g = groundAt(b.x, b.z, b.y);
+    const slope = g.gx * fx + g.gz * fz;
+    const long = Math.hypot(1, slope);
+    [dx, dy, dz] = [fx / long, slope / long, fz / long];
+  }
+  // From the nose, and up off the slope.
+  const { nose, up } = LASER;
   return {
-    id, by, x: b.x + fx * LASER.nose, y: b.y + LASER.up + slope * LASER.nose, z: b.z + fz * LASER.nose,
-    vx: fx * flat, vy: slope * flat, vz: fz * flat, life: LASER.life,
+    id, by, x: b.x + dx * nose - t.rx * t.sin * up, y: b.y + dy * nose + t.cos * up, z: b.z + dz * nose - t.rz * t.sin * up,
+    vx: dx * speed, vy: dy * speed, vz: dz * speed, life: LASER.life,
   };
 }
 
@@ -75,9 +82,27 @@ export function stepBolt(b: Bolt, dt: number): boolean {
     b.x += (b.vx * dt) / pieces;
     b.y += (b.vy * dt) / pieces;
     b.z += (b.vz * dt) / pieces;
-    // It skims up gentle slopes, such as the bowl and the ramps, and stops at anything steeper.
     const g = groundAt(b.x, b.z, b.y);
-    if (b.y < g.y + 0.5) {
+    if (Math.hypot(b.x, b.z) > FLAT_RADIUS) {
+      // It follows the bowl up, and off the top into the sky.
+      const t = tipAt(b.x, b.z, false);
+      const low = g.y + 0.5 / t.cos;
+      if (b.y < low) {
+        b.y = low;
+        const into = b.vy * t.cos - (b.vx * t.rx + b.vz * t.rz) * t.sin;
+        if (into < 0) {
+          const speed = Math.hypot(b.vx, b.vy, b.vz);
+          b.vx += t.rx * t.sin * into;
+          b.vy -= t.cos * into;
+          b.vz += t.rz * t.sin * into;
+          const keep = speed / Math.max(1, Math.hypot(b.vx, b.vy, b.vz));
+          b.vx *= keep;
+          b.vy *= keep;
+          b.vz *= keep;
+        }
+      }
+    } else if (b.y < g.y + 0.5) {
+      // It skims up ramps too, and stops at anything steeper.
       b.y = g.y + 0.5;
       b.vy = Math.max(b.vy, 0);
     }
@@ -90,7 +115,8 @@ export function stepBolt(b: Bolt, dt: number): boolean {
 export function boltHits(b: Bolt, x0: number, y0: number, z0: number, car: { x: number; y: number; z: number }): boolean {
   const dx = b.x - x0;
   const dz = b.z - z0;
-  const t = clamp(((car.x - x0) * dx + (car.z - z0) * dz) / Math.max(1e-6, dx * dx + dz * dz), 0, 1);
-  const y = y0 + (b.y - y0) * t;
+  const dy = b.y - y0;
+  const t = clamp(((car.x - x0) * dx + (car.y + 0.8 - y0) * dy + (car.z - z0) * dz) / Math.max(1e-6, dx * dx + dy * dy + dz * dz), 0, 1);
+  const y = y0 + dy * t;
   return Math.hypot(car.x - x0 - dx * t, car.z - z0 - dz * t) < LASER.reach && Math.abs(car.y + 0.8 - y) < LASER.tall;
 }
