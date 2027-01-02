@@ -7,10 +7,12 @@
  * tables in Markdown. harness.yml fetches this one file from `main` and runs it by itself, so it imports
  * nothing but Node. ENDED is when the first session stopped, in seconds, for one that was cut off.
  *
+ * With TIMES_FILE set, it also writes each session's seconds by kind there, as JSON for tools/harness-log.
+ *
  * The repository is public and a record holds everything Claude saw, so only totals and the
  * plain words at the start of commands (`plainName`) may be printed.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -27,7 +29,7 @@ function bare(command: string): string {
   return command.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\n|$)/g, ' ').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, ' ');
 }
 
-const TESTS = /\bpnpm\b[^|;&\n]*\stest\b|\bnode\b[^|;&\n]*\s--test\b|\btest-runner\/src\/main\.ts/;
+const TESTS = /\bpnpm\b[^|;&\n]*\stest\b|\bnode\b[^|;&\n]*\s--test\b|\bnode\b[^|;&\n]*\btest-runner\/src\/main\.ts/;
 const CHECKS = /\bpnpm\b[^|;&\n]*\s(typecheck|build)\b|\btsc\b|\bvite build\b/;
 /** In the order they're looked for: a command that does several things counts as the first. */
 const COMMANDS: [RegExp, Kind][] = [
@@ -49,9 +51,10 @@ export function plainName(tool: string, command: string): string {
   if (tool !== 'Bash') return /^\w{1,30}$/.test(tool) ? tool : 'a tool';
   const text = bare(command);
   const parts = text.replace(/\d?>{1,2}\s*(&\d|\S+)/g, ' ').split(/[|;&\n()]+/).map((part) => part.trim()).filter(Boolean);
-  const first = [TESTS, CHECKS].map((pattern) => parts.find((part) => pattern.test(part))).find(Boolean)
-    // Otherwise the first that does something, after any `cd` and settings.
-    ?? parts.find((part) => !/^(cd|export|set)\b|^\w+=/.test(part)) ?? '';
+  // The part that decided the kind. Otherwise the first that does something, after any `cd`, looking and settings.
+  const pattern = COMMANDS.find(([each]) => each.test(text))?.[0];
+  const first = (pattern && parts.find((part) => pattern.test(`${part} `)))
+    ?? parts.find((part) => /^\w/.test(part) && !/^(cd|export|set|echo|for|while|do|ls|cat|sleep)\b|^\w+=/.test(part)) ?? parts[0] ?? '';
   const words = first.split(/\s+/).filter((word) => /^[\w./@:-]{1,60}$/.test(word) && !/[A-Za-z0-9_]{25,}|^\/|:\/\//.test(word));
   return words.slice(0, 5).join(' ') || 'a command';
 }
@@ -118,25 +121,35 @@ export function table(session: Session, title: string): string {
   ].join('\n');
 }
 
-/** Every session's tables, in order, or a line that says there's no record. */
-export function report(folder: string, endedFirst: number, now: number): string {
+/** Every session there's a record of, in order. */
+export function findSessions(folder: string, endedFirst: number, now: number): Session[] {
   let files: string[] = [];
   try {
     // Each project has a folder, and each session a file in it.
     files = readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap((entry) =>
       readdirSync(path.join(folder, entry.name)).filter((file) => file.endsWith('.jsonl')).map((file) => path.join(folder, entry.name, file)));
   } catch { /* No folder, so no sessions. */ }
-  const sessions = files.map((file) => readFileSync(file, 'utf8'))
+  return files.map((file) => readFileSync(file, 'utf8'))
     .map((record) => {
       const start = readSession(record, 0)?.start ?? Infinity;
       return readSession(record, start < endedFirst ? endedFirst : now);
     })
     .filter((session) => session !== undefined).sort((a, b) => a.start - b.start);
+}
+
+/** Each session's seconds by kind. */
+export const seconds = (sessions: Session[]): Record<string, number>[] =>
+  sessions.map((session) => Object.fromEntries([...timeByKind(session)].map(([kind, ms]) => [kind, Math.round(ms / 1000)])));
+
+/** Every session's tables, or a line that says there's no record. */
+export function report(sessions: Session[]): string {
   if (!sessions.length) return "Claude Code left no record of this build's sessions, so there's no time report.";
   return sessions.map((session, i) => table(session, i ? `Session ${i + 1}, finishing the job` : "Claude's session")).join('\n\n');
 }
 
 if (import.meta.main) {
   const folder = process.argv[2] ?? path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(homedir(), '.claude'), 'projects');
-  console.log(report(folder, Number(process.env.ENDED || 0) * 1000, Date.now()));
+  const sessions = findSessions(folder, Number(process.env.ENDED || 0) * 1000, Date.now());
+  console.log(report(sessions));
+  if (process.env.TIMES_FILE) writeFileSync(process.env.TIMES_FILE, JSON.stringify(seconds(sessions)));
 }
