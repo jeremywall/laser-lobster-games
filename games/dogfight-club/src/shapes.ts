@@ -13,8 +13,31 @@ export const FINISH = {
   bright: 2,
   /** Sand, grass and darker grass, by how high it is. */
   land: 3,
+  /** Its own color, with darker bands by how high it is. */
+  rock: 4,
+  /** Its own color, and shiny like a toy. The player's color is too, on a plane. */
+  gloss: 5,
+  /** Its puppy's colors, from breeds.ts. */
+  fur: 6,
+  muzzle: 7,
 } as const;
 export type Finish = keyof typeof FINISH;
+
+/** Parts that move by themselves, about a point (`pivot`). How is in the shader in paint.ts. */
+export const PARTS = { leftFlap: 1, rightFlap: 2, elevator: 3, rudder: 4, engine: 5, scarf: 6, ear: 7, wave: 8, jaw: 9, wing: 10 } as const;
+
+/** Parts that only some have. From 1 to 6 it's a breed, in the order of `BREEDS`. */
+export const ONLY = { beagle: 1, corgi: 2, dalmatian: 3, husky: 4, poodle: 5, pug: 6, floating: 7, hurt: 8 } as const;
+
+interface Put {
+  at?: V;
+  turn?: Turn;
+  size?: V;
+  finish?: Finish;
+  part?: keyof typeof PARTS;
+  pivot?: V;
+  only?: keyof typeof ONLY;
+}
 
 /** Puts colored parts together into one shape, so a whole plane or every island is one draw. */
 export class Build {
@@ -22,9 +45,14 @@ export class Build {
   private nor: number[] = [];
   private col: number[] = [];
   private fin: number[] = [];
+  private par: number[] = [];
+  private onl: number[] = [];
+  private piv: number[] = [];
+  private moves = false;
 
   /** Adds a three.js shape, moved, turned and stretched. */
-  add(shape: THREE.BufferGeometry, color: string, { at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1], finish = 'plain' }: { at?: V; turn?: Turn; size?: V; finish?: Finish } = {}): this {
+  add(shape: THREE.BufferGeometry, color: string, { at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1], finish = 'plain', part, pivot = [0, 0, 0], only }: Put = {}): this {
+    if (part || only) this.moves = true;
     const g = shape.index ? shape.toNonIndexed() : shape;
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(...size)));
     const k = new THREE.Color(color);
@@ -35,6 +63,9 @@ export class Build {
       this.nor.push(nor.getX(i), nor.getY(i), nor.getZ(i));
       this.col.push(k.r, k.g, k.b);
       this.fin.push(FINISH[finish]);
+      this.par.push(part ? PARTS[part] : 0);
+      this.onl.push(only ? ONLY[only] : 0);
+      this.piv.push(...pivot);
     }
     shape.dispose();
     g.dispose();
@@ -50,6 +81,9 @@ export class Build {
         this.nor.push(...normals[j]!);
         this.col.push(k.r, k.g, k.b);
         this.fin.push(FINISH[finish]);
+        this.par.push(0);
+        this.onl.push(0);
+        this.piv.push(0, 0, 0);
       }
     }
     return this;
@@ -61,6 +95,11 @@ export class Build {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('finish', new THREE.Float32BufferAttribute(this.fin, 1));
+    if (this.moves) {
+      g.setAttribute('part', new THREE.Float32BufferAttribute(this.par, 1));
+      g.setAttribute('only', new THREE.Float32BufferAttribute(this.onl, 1));
+      g.setAttribute('pivot', new THREE.Float32BufferAttribute(this.piv, 3));
+    }
     return g;
   }
 }

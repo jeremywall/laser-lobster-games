@@ -53,16 +53,14 @@ export function groundAt(x: number, z: number): number {
   return 0;
 }
 
-/** Rock arches to fly through: two legs that lean in, and a top. */
+/** Rock arches to fly through: two legs that curve in, and a top. */
 function arch(x: number, z: number, turn: number, wide: number, high: number, r: number): Obstacle[] {
   const at = (across: number, y: number): Spot => [x + Math.cos(turn) * across, y, z + Math.sin(turn) * across];
-  const [foot, top] = [wide, wide * 0.72];
-  return [
-    { a: at(-foot, -4), b: at(-top, high), r },
-    { a: at(foot, -4), b: at(top, high), r },
-    { a: at(-top, high), b: at(top, high), r: r * 0.95 },
-  ];
+  const bends = [at(-wide, -4), at(-wide * 0.9, high * 0.62), at(-wide * 0.52, high), at(wide * 0.52, high), at(wide * 0.9, high * 0.62), at(wide, -4)];
+  return bends.slice(1).map((b, i) => ({ a: bends[i]!, b, r: i === 2 ? r * 0.95 : r }));
 }
+/** Each arch is this many obstacles, from one foot to the other. */
+export const ARCH_PARTS = 5;
 
 export const ARCHES: readonly Obstacle[] = [
   ...arch(-120, 60, 0.5, 34, 46, 9),
@@ -87,10 +85,42 @@ export const BALLOONS: readonly Obstacle[] = [
 export const BASKET = { down: 19, r: 2.6 } as const;
 const baskets: Obstacle[] = BALLOONS.map(({ a: [x, y, z] }) => ({ a: [x, y - BASKET.down, z], b: [x, y - 12, z], r: BASKET.r }));
 
+/** A lighthouse on a hilltop. `y` is the ground it's on. */
+export const LIGHTHOUSE = { x: -54, y: groundAt(-54, 269), z: 269, tower: 25, r: 5.2 } as const;
+const lighthouse: Obstacle = { a: [LIGHTHOUSE.x, LIGHTHOUSE.y, LIGHTHOUSE.z], b: [LIGHTHOUSE.x, LIGHTHOUSE.y + LIGHTHOUSE.tower + 4, LIGHTHOUSE.z], r: LIGHTHOUSE.r };
+
+/** A giant fire hydrant, on the big island in the middle. `turn` is which way its spouts point. */
+export const HYDRANT = { x: 57, y: groundAt(57, -10) - 2, z: -10, turn: 0.6, high: 21, r: 8.6, spout: { y: 14, out: 9.5, r: 4 } } as const;
+const { spout } = HYDRANT;
+const spoutEnd = (turn: number): Spot => [HYDRANT.x + Math.cos(turn) * spout.out, HYDRANT.y + spout.y, HYDRANT.z + Math.sin(turn) * spout.out];
+const hydrant: Obstacle[] = [
+  { a: [HYDRANT.x, HYDRANT.y, HYDRANT.z], b: [HYDRANT.x, HYDRANT.y + HYDRANT.high, HYDRANT.z], r: HYDRANT.r },
+  { a: spoutEnd(HYDRANT.turn), b: spoutEnd(HYDRANT.turn + Math.PI), r: spout.r },
+];
+
+/**
+ * Palm trees, a few to a beach, each leaning out over the water. Only the trunks are solid, up to where the leaves
+ * begin. Leaves are soft.
+ */
+export const PALM_R = 1.5;
+export const PALMS: readonly Obstacle[] = ISLANDS.flatMap((i, n) =>
+  [0, 0.34, 2.1, 3.7, 4.05].slice(0, i.wide > 70 ? 5 : 3).map((turn, k): Obstacle => {
+    const a = turn + n * 1.3;
+    const out = i.wide - 8 - (k % 2) * 5;
+    const high = 11.5 + ((n * 3 + k * 5) % 4) * 1.2;
+    const [x, z] = [i.x + Math.cos(a) * out, i.z + Math.sin(a) * out];
+    return { a: [x, groundAt(x, z), z], b: [x + Math.cos(a) * 3, groundAt(x, z) + high, z + Math.sin(a) * 3], r: PALM_R };
+  }));
+
+/** Big puffy clouds low enough to hide in: nothing in them is solid, and nothing solid is in them. */
+export const HIDEOUTS: readonly (readonly [x: number, y: number, z: number, size: number, turn: number])[] = [
+  [-50, 92, 115, 3, 0.3], [150, 88, -130, 3.2, 1.4], [-215, 96, 20, 3, 2.2], [215, 92, 60, 3.2, 0.8], [-20, 84, -150, 3, 2.9], [-250, 92, 210, 3.2, 1.9], [120, 86, 250, 3, 0.1], [300, 86, -230, 3.2, 1.1],
+];
+
 export const world: World = {
   radius: 560,
   ceiling: 190,
   groundAt,
-  obstacles: [...ARCHES, ...STACKS, ...BALLOONS, ...baskets],
+  obstacles: [...ARCHES, ...STACKS, ...BALLOONS, ...baskets, lighthouse, ...hydrant, ...PALMS],
   start: { out: 400, high: 78 },
 };
