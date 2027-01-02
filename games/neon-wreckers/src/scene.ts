@@ -450,8 +450,8 @@ export function createSky(): THREE.Mesh {
         #include <colorspace_fragment>
       }`,
   });
-  // Further away than the far side of the arena.
-  const sky = new THREE.Mesh(new THREE.BoxGeometry(700, 700, 700), mat);
+  // Its sides are further away than a palm seen from right across the arena, and its corners are nearer than the camera can see.
+  const sky = new THREE.Mesh(new THREE.BoxGeometry(1000, 1000, 1000), mat);
   sky.frustumCulled = false;
   // Last, so only the sky you can see is worked out.
   sky.renderOrder = 1;
