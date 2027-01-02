@@ -73,6 +73,8 @@ export class Music {
   private hidden = false;
   private score: Score = { notes: [], hits: [] };
   private step = 0;
+  /** The last bar it played from the start. */
+  private started: number | null = null;
   /** When the next step is heard, on the sound clock. */
   private nextAt = 0;
   /** When each note that's been handed over ends. */
@@ -174,7 +176,6 @@ export class Music {
     const now = context.currentTime;
     if (this.ended || this.hidden || context.state !== 'running' || this.volume === 'off') {
       // It finds its place again when it's back.
-      this.bar = null;
       return;
     }
     /** When a step of a bar should be heard, going by the game's clock. */
@@ -191,21 +192,20 @@ export class Music {
       return;
     }
     // Just starting, or back from the background or a long freeze: pick up from the next step, and don't play what was missed.
-    if (this.bar === null || this.nextAt < now || Math.abs(due(this.bar, this.step) - this.nextAt) > ADRIFT) {
+    if (this.bar === null || this.nextAt <= now || Math.abs(due(this.bar, this.step) - this.nextAt) > ADRIFT) {
       const soon = game.at + 0.06;
       let bar = barOf(tune, soon);
       let step = Math.ceil((soon - barAt(tune, bar)) / stepIn(tune, bar) - 1e-6);
       if (step >= STEPS) [bar, step] = [bar + 1, 0];
       if (bar >= tune.finaleBars) return;
-      const from = this.bar;
       this.bar = bar;
       this.step = step;
       this.nextAt = due(bar, step);
       // The parts only change on a bar line, so the rest of this one has what there was.
       if (step > 0) {
         this.score = scoreBar(tune, bar, this.level);
-        // Notes it's missed the start of but are still going, unless it's only skipped a moment.
-        if (from === null) this.late(step);
+        // The chords last all bar, so if it missed the start of them, it plays what's left.
+        if (this.started !== bar) this.late(step);
       }
     }
     while (this.nextAt < now + AHEAD && this.bar < tune.finaleBars) {
@@ -222,6 +222,7 @@ export class Music {
   }
 
   private startBar(bar: number): void {
+    this.started = bar;
     const was = this.level;
     this.level = this.pickLevel();
     const { kind } = placeOf(this.tune, bar);
@@ -233,6 +234,7 @@ export class Music {
   /** Plays what's left of the bar's long notes, from this step. */
   private late(step: number): void {
     const gap = stepIn(this.tune, this.bar!);
+    this.started = this.bar;
     for (const n of this.score.notes) if (n.part === 'chords' && n.step < step) this.note({ ...n, lasts: n.step + n.lasts - step }, this.nextAt, gap);
   }
 

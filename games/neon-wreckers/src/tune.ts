@@ -141,6 +141,7 @@ function notesIn(key: Key, [low, high]: readonly [number, number], chord?: numbe
 function lowest(key: Key, degree: number, low: number): number {
   let p = pitchAt(key, degree);
   while (p < low) p += 12;
+  while (p - 12 >= low) p -= 12;
   return p;
 }
 

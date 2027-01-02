@@ -8,13 +8,20 @@ import type { TouchButton } from './controls.ts';
 import { Crew } from './crew.ts';
 import { Effects } from './effects.ts';
 import { edgeSpot, outOfView } from './finder.ts';
+import { crashed, cuesBetween, engineOf, isLow } from './hearing.ts';
+import type { Ear, What } from './hearing.ts';
 import { boltShape, PICKUPS, puddleShape, ringShape } from './models.ts';
+import { Mood, sinceDouble } from './mood.ts';
+import { Music, nextVolume, savedVolume, saveVolume, VOLUME_NAMES } from './music.ts';
+import { speedOf } from './physics.ts';
 import type { Body, Drive } from './physics.ts';
 import { between, Playback } from './playback.ts';
 import { createArena, createPads, createPaint, createSky, createTag, disposeAll, NEON } from './scene.ts';
 import { Self } from './self.ts';
 import { HELD } from './shared.ts';
 import type { Action, Boom, BoltView, CarView, State, Wreck } from './shared.ts';
+import { createSounds } from './sounds.ts';
+import { writeTune } from './tune.ts';
 import { DOUBLE_SECONDS, GENTLE, HEALTH, PLAY_SECONDS, TURBO_MAX, TURBO_NEEDED } from './tuning.ts';
 import { BLAST, boltHits, carAhead, MAGNET, MINE, MISSILE, newBolt, PAD_ITEMS, SLICK, stepBolt, WEAPONS } from './weapons.ts';
 import type { Bolt, PadItem, WeaponId } from './weapons.ts';
@@ -26,6 +33,15 @@ const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
 /** The server's word on a crash we already showed ourselves is ignored for this long. */
 const OWN_CRASH_MS = 500;
+/** Bumps into cars closing at least this fast are heard, even ones too gentle to hurt, this far apart at most. */
+const BUMP = 3;
+const BUMP_MS = 300;
+/** Losing this much speed in one frame is running into something. */
+const WALL = 7;
+/** A crash this close to you is the one you're in. */
+const SAME_CRASH = 8;
+/** How hard other cars' engines sound like they're working. Nobody knows if they've got the gas down. */
+const THEIR_GAS = 0.6;
 /** Seconds your own wrecks stay in the middle of the screen, and everyone's in the list. */
 const NEWS_SECONDS = 2.2;
 const FEED_SECONDS = 6;
@@ -78,7 +94,7 @@ interface Drawn {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send, stats, voice }) {
+  mount({ root, me, players, send, audio, stats, voice }) {
     // First, because it throws if this device can't do 3D.
     const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
     const small = window.matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
@@ -96,6 +112,10 @@ export const game: ClientGame<State, Action> = {
     arrows.setAttribute('aria-hidden', 'true');
     const corner = el('nw-corner', hud);
     const clock = el('nw-clock', corner);
+    const musicButton = el('nw-music', corner, 'button') as HTMLButtonElement;
+    musicButton.type = 'button';
+    // Enter and Space drive the car, so N is its key.
+    musicButton.tabIndex = -1;
     const double = el('nw-double', corner);
     double.textContent = 'Wrecks ×2';
     double.hidden = true;
@@ -153,7 +173,53 @@ export const game: ClientGame<State, Action> = {
       return [p.id, { row, talk, score: el('nw-score', row, 'b') }] as const;
     }));
     const stopTalking = voice.onSpeaking((speaking) => { for (const [id, { talk }] of rows) talk.hidden = !speaking.has(id); });
-    const controls = createControls(wrap, buttons, (using) => { wrap.dataset.using = using; });
+    const controls = createControls(wrap, buttons, (using) => { wrap.dataset.using = using; }, changeMusic);
+
+    // --- Sound ---
+
+    const sound = audio();
+    const sounds = createSounds(sound);
+    let volume = savedVolume();
+    /** Starts with the first state, which has the seed for the tune. */
+    let music: Music | null = null;
+    const mood = new Mood();
+    const ear: Ear = { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 };
+    let bumpAt = -Infinity;
+    /** Something your own car just did, heard straight away. */
+    const playOwn = (what: What, hard = 1) => sounds.play({ what, who: me, at: null, hard }, ear);
+    function showMusic() {
+      musicButton.textContent = `🎵 Music: ${VOLUME_NAMES[volume]}`;
+    }
+    function changeMusic() {
+      volume = nextVolume(volume);
+      saveVolume(volume);
+      music?.setVolume(volume);
+      showMusic();
+    }
+    showMusic();
+    musicButton.addEventListener('click', changeMusic);
+    /** Frames stop in the background, so nothing would keep the sounds up to date. */
+    function onHide() {
+      sounds.setHidden(document.hidden);
+      music?.setHidden(document.hidden);
+    }
+    document.addEventListener('visibilitychange', onHide);
+    onHide();
+
+    /** What's happened since the last state. Other cars are drawn a moment late, so they're heard late too. */
+    function hearNews(before: State, state: State, now: number) {
+      const cues = cuesBetween(before, state, me);
+      const you = state.cars.find((c) => c.id === me);
+      const shown = now - ownCrashAt <= OWN_CRASH_MS || cues.some((c) => c.what === 'crash' && c.who === me);
+      for (const cue of cues) {
+        // Your own landings are heard as they're drawn, and so was this crash if you saw it coming.
+        if (cue.who === me && (cue.what === 'thud' || (cue.what === 'crash' && now - ownCrashAt <= OWN_CRASH_MS))) continue;
+        // The other car's side of your crash.
+        if (cue.what === 'crash' && cue.at && you && shown && Math.hypot(cue.at[0] - you.x, cue.at[1] - you.y, cue.at[2] - you.z) < SAME_CRASH) continue;
+        const late = cue.who !== '' && cue.who !== me && !cue.what.endsWith('Pop') && cue.what !== 'blast';
+        sounds.play(cue, ear, late ? playback.delay / 1000 : 0);
+      }
+    }
 
     // --- The scene ---
 
@@ -348,7 +414,13 @@ export const game: ClientGame<State, Action> = {
             slack.set(0, 0, 0);
             slackYaw = 0;
           }
+          const was = { speed: speedOf(self.body), air: self.body.air, vy: self.body.vy };
           const hit = self.step(drive, dt, now, others);
+          const { body } = self;
+          if (hit > GENTLE ? now - ownCrashAt > OWN_CRASH_MS / 2 : hit > BUMP && now - bumpAt > BUMP_MS) playOwn(hit > GENTLE ? 'crash' : 'bump', crashed(hit));
+          else if (hit === 0 && was.speed - speedOf(body) > WALL && was.air === 0 && now - bumpAt > BUMP_MS) playOwn('crash', 0.3);
+          else if (was.air > 0.25 && body.air === 0 && was.vy < -7) playOwn('thud', Math.min(1, -was.vy / 30));
+          if (hit > BUMP || was.speed - speedOf(body) > WALL) bumpAt = now;
           if (hit > GENTLE && now - ownCrashAt > OWN_CRASH_MS / 2) {
             ownCrashAt = now;
             shake = Math.max(shake, Math.min(1, hit / 40));
@@ -440,6 +512,7 @@ export const game: ClientGame<State, Action> = {
         usesAt = now;
         const bolt = newBolt(++boltId, me, self.body);
         ownBolts.push(bolt);
+        playOwn('laser');
       }
       ownBolts = ownBolts.filter((b) => {
         const { x, y, z } = b;
@@ -582,6 +655,18 @@ export const game: ClientGame<State, Action> = {
         missileArrow.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) rotate(${from.toFixed(3)}rad) scale(1.5)`;
       }
 
+      // --- Engines, warnings and music ---
+      const across = camera.matrixWorld.elements;
+      Object.assign(ear, { x: camera.position.x, y: camera.position.y, z: camera.position.z, rightX: across[0]!, rightZ: across[2]! });
+      const running = (c: CarView, gas: number) => ({ id: c.id, x: c.x, y: c.y, z: c.z, engine: engineOf(c, speedOf(c), gas) });
+      const here = places.get(me);
+      sounds.update({
+        ear, mine: here && here.wrecked === 0 ? running(here, going ? Math.abs(gas) : 0) : null, others: others.map((c) => running(c, THEIR_GAS)),
+        missile: after && self ? { x: after.x, y: after.y, z: after.z, far: Math.hypot(after.x - self.body.x, after.y - self.body.y, after.z - self.body.z) } : null,
+        low: going && isLow(mine),
+      });
+      music?.update({ at: sinceDouble(state) + (now - playback.arrival(state)) / 1000, won: state.phase === 'done' ? state.leaders.includes(me) : null });
+
       paint.uniforms.time!.value = now / 1000;
       renderer.render(scene, camera);
 
@@ -600,7 +685,7 @@ export const game: ClientGame<State, Action> = {
       if (now > statsAt) {
         statsAt = now + 500;
         const { calls, triangles } = renderer.info.render;
-        stats(`${calls} draws · ${(triangles / 1000).toFixed(1)}k triangles · ${work.toFixed(1)} ms`);
+        stats(`${calls} draws · ${(triangles / 1000).toFixed(1)}k triangles · ${music?.playing ?? 0} notes · ${work.toFixed(1)} ms`);
       }
     });
 
@@ -671,6 +756,12 @@ export const game: ClientGame<State, Action> = {
         const before = latest;
         latest = state;
         playback.push(state, now);
+        mood.see(state, me);
+        if (!music) {
+          music = new Music(sound, writeTune(state.tune), volume, () => mood.bar());
+          music.setHidden(document.hidden);
+        }
+        if (before) hearNews(before, state, now);
 
         for (const w of state.wrecks) {
           if (w.n <= wrecksSeen) continue;
@@ -736,6 +827,9 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         stopTalking();
+        document.removeEventListener('visibilitychange', onHide);
+        sounds.stop();
+        music?.stop();
         stats('');
         disposeAll(scene);
         renderer.dispose();

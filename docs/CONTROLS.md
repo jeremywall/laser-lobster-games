@@ -524,6 +524,7 @@ off all round you. Repair kits and turbo refills work as you drive over them.
 | Turbo (hold) | Shift | R1 (RB) | Turbo button |
 | Drift (hold while steering) | Space | □ (X) | Drift button |
 | Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button, which shows what you have |
+| Music: normal, low or off | N | Click the right stick (R3) | "Music" button, top left |
 
 ## Paper Pilots
 

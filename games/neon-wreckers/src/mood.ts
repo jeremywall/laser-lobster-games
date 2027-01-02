@@ -1,4 +1,5 @@
 import type { State } from './shared.ts';
+import { DONE_SECONDS, DOUBLE_SECONDS, PLAY_SECONDS } from './tuning.ts';
 import type { Level } from './tune.ts';
 
 /** How much of a fight you're in, from what's happening round your car, and how much music that calls for. */
@@ -16,6 +17,12 @@ export const THICK = 2;
 export const HOTTEST = 3;
 /** When it calms down, the parts go out one at a time, after this many quieter bars. */
 export const CALM_BARS = 2;
+
+/** Seconds since the last 30 s began, as of this state: below 0 before that. The music's laid out round it (see tune.ts). */
+export function sinceDouble({ phase, clock }: State): number {
+  const left = phase === 'ready' ? PLAY_SECONDS + clock : phase === 'play' ? clock : clock - DONE_SECONDS;
+  return DOUBLE_SECONDS - left;
+}
 
 export class Mood {
   /** What's called for right now. */

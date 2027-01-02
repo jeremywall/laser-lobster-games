@@ -82,6 +82,8 @@ export type MissileView = [...BoltView, string | null];
 export type DropView = [number, string, number, number, number, boolean];
 
 export interface State {
+  /** The seed for this game's music, so everyone hears the same tune (see tune.ts). */
+  tune: number;
   phase: 'ready' | 'play' | 'done';
   /**
    * When this state was due, in milliseconds since the round began. Browsers space states by this
