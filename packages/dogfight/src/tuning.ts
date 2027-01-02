@@ -77,6 +77,41 @@ export const TRUST = { back: 600, far: 15, turned: 0.8 } as const;
 /** How many shots can come at once after a hiccup in the connection, and how many too many for the heat are let through. */
 export const SPARE = { shots: 6, heat: 6 } as const;
 
+// Bots
+/**
+ * How bots play (see bot.ts). They fly, shoot and launch by all the numbers above, like everyone. Pairs they're picked
+ * from `by` skill go from the clumsiest to the sharpest. The rest go from least to most, picked at random each time.
+ */
+export const BOT = {
+  // By skill: how late they see things, how far off they aim, how far off they'll shoot from, and how hot they let their guns get.
+  late: [0.45, 0.2], off: [0.13, 0.05], loose: [0.12, 0.06], cools: [100, 80],
+  // By skill: how long they're chased before they notice, how often that matters more than who they're chasing, and when they're hurt enough to break off.
+  notices: [1.6, 0.6], careful: [0.35, 0.75], hurt: [20, 45],
+  // By skill: how often they mean to roll away from a missile, or turn hard, and how long they go without somebody in front of them before they give up.
+  rolls: [0.3, 0.6], turns: [0.2, 0.3], gives: [4, 6],
+  // At random: when they roll and turn, in seconds before it gets there. Before 0.75 s a roll is too soon.
+  rollAt: [0.2, 1], turnAt: [1, 2.2],
+  // At random: new aim, bursts, choosing somebody, how long they'll chase, and launching once they're locked on.
+  offEvery: [0.4, 1], bursts: [0.5, 1.5], chooses: [0.4, 1.2], patience: [9, 18], launches: [0.3, 1.6],
+  // At random: how long they try to get away for, how long until they try again, and how long they break off for.
+  escapes: [1.3, 2.6], escapeEvery: [2, 5], flees: [5, 9],
+  /** Seconds between bursts, and the health they come back at. */
+  pause: 0.35, healed: 70,
+  /** Somebody this close with their nose within `pointed` of a plane looks like they're chasing it. This many is a crowd. */
+  behind: 130, pointed: 0.45, crowd: 2,
+  /** How far off they'll pick somebody, and how much further off somebody seems for each who's after them already (twice it, if it's just chased them itself). */
+  sees: 420, shy: 110, whim: 60, again: 25,
+  /** Within this much of straight ahead and this far counts as having them in front. */
+  front: 0.6, reach: 190,
+  shoots: 150, launchNear: 40, loopNear: 60,
+  /** Further than `boosts` they catch up, nearer than `brakes` they slow down, and nearer than `close` they pull to one side. */
+  boosts: 95, brakes: 40, close: 16,
+  /** How many seconds ahead they look for things in the way, how much room they leave, and how far in from the edge they come back. */
+  looks: 1.7, room: 5, home: 50,
+  /** How hard they steer for each radian they're off, and how fast their thumb moves. */
+  turnHard: 3, hands: 8,
+} as const;
+
 // Health
 export const HEALTH = 100;
 /** It comes back this much a second, once nobody's hit you for `after`. */
