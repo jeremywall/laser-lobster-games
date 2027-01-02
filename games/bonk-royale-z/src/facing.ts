@@ -106,7 +106,8 @@ function wear(facing: Facing, cladding: Cladding): void {
   if (cladding === 'none') {
     if (!facing.old) {
       const old = OLD[name]();
-      relief(old.map, bump ?? old.bump ?? 1, LYING.has(name) ? 'ground' : 'wall');
+      // A tree's leaves are small in the picture and seen from far off, so they need more to show.
+      relief(old.map, (bump ?? old.bump ?? 1) * (name === 'leaves' ? 2.5 : 1), LYING.has(name) ? 'ground' : 'wall');
       old.map.repeat.set(repeat, repeat);
       facing.old = old.map;
     }

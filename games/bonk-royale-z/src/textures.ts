@@ -77,12 +77,13 @@ function blotches(g: CanvasRenderingContext2D, size: number, random: () => numbe
 /** A picture, and how strong its bumps are: the lighter it is, the higher it stands. */
 export interface Surface { map: THREE.Texture; bump?: number }
 
-/**
- * For `relief`: how bright the whole sky is next to the sun, and where the sun is (along the picture, down it and out
- * of it) over the ground and on a wall, where it mostly comes from above.
- */
+// Change these to tune the light and shade painted on by `relief`.
+/** How bright the whole sky is next to the sun. */
 const SKY = 0.17;
+/** Where the sun is (along the picture, down it and out of it) over the ground, and on a wall, where it mostly comes from above. */
 const SUN = { ground: [0.47, 0.3, 0.83], wall: [0.3, -0.8, 0.52] } as const;
+/** How bright it all is, to match what three.js's own bumps look like: they lean away from the light more than toward it. */
+const DIM = 0.96;
 
 /**
  * Paints the light and shade on a surface's bumps into its picture, `bump` times as strong as they come. Working it out for
@@ -107,7 +108,7 @@ export function relief(map: THREE.Texture, bump: number, on: keyof typeof SUN): 
       const dx = high[y * width + ((x + step) % width)]! - high[i]!;
       const dy = high[below + x]! - high[i]!;
       const falls = (out - dx * sx - dy * sy) / Math.sqrt(1 + dx * dx + dy * dy);
-      lit[i] = (SKY + Math.max(0, falls)) / (SKY + out);
+      lit[i] = (DIM * (SKY + Math.max(0, falls))) / (SKY + out);
     }
   }
   for (let i = 0; i < high.length; i++) {
