@@ -339,7 +339,7 @@ function sortHills(hills: readonly Hill[]): void {
   [lastHills, lastNear] = [hills, near];
 }
 
-/** The hills that could reach (x, z), in the same order, so their heights add up to just the same. That's all of them for a map that's been copied. */
+/** The hills that could reach (x, z), in the same order, so their heights add up to just the same. That's all of them off the map, or on one that's been copied. */
 function hillsNear(hills: readonly Hill[], x: number, z: number): readonly Hill[] {
   return squaresOf(hills)?.at(x, z) ?? hills;
 }
@@ -482,7 +482,8 @@ function buildHills(kind: MapKind, seed: number): Hill[] {
     if (hills.length > best.length) [best, valleys] = [hills, plans.map(({ plan }) => plan)];
   }
   const land = [...best];
-  for (const plan of valleys) best.push(digValley(plan, (x, z) => heightOf(land, x, z)));
+  sortHills(land);
+  for (const plan of valleys) best.push(digValley(plan, (x, z) => heightOf(hillsNear(land, x, z), x, z)));
   return best;
 }
 

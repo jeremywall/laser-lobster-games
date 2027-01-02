@@ -4,7 +4,7 @@ import type { Arena, MapKind } from '../src/arena.ts';
 const built = new Map<string, Arena>();
 
 /**
- * A map to look at, built once for the whole test file: building one takes up to a quarter of a second. To
+ * A map to look at, built once for the whole test file: building one takes up to a fifth of a second. To
  * swap its lists for a test's own, copy it: `{ ...mapOf('city', 5), boxes: [] }`. Setting one on the shared map
  * throws. To change anything in them, get a whole one from `ownMap`. (They aren't frozen too, as that makes the
  * game's own code slower.) Call it inside a test, not at the top of the file, as counting the tests loads every file.

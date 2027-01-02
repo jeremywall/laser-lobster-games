@@ -26,6 +26,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Smoother players on a bumpy connection** (issue #585, version 1.18.0): the one change brought over from Bonk Royale since (its 1.56.0, issue #559). How far in the past everyone else is drawn stretches when updates
   come late. See "Everything else" under "How it's built". On a steady connection it plays as it did.
 - **A fifth map, Neon** (issue #595, version 1.21.0), which Bonk Royale Z has to itself: 1980s synthwave. See "Neon".
+- **Maps are built two to three times as fast** (issue #607, version 1.22.0), and are exactly the same. See "Building a map quickly" under "How it's built".
 - **It's a snapshot.** Other than that, later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -2822,7 +2823,7 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
-- **Keeping the tests quick** (under 3 minutes in all): building a map takes up to a quarter of a second and drawing one up to a second, so tests in a file share them. `test/maps.ts` has `mapOf` for a map to look at, `ownMap` for one to
+- **Keeping the tests quick** (under 3 minutes in all): building a map takes up to a fifth of a second and drawing one up to a second, so tests in a file share them. `test/maps.ts` has `mapOf` for a map to look at, `ownMap` for one to
   change and `DRAWN` for which maps to draw at which levels, and a test that draws imports `test/canvas.ts`. Never build one at the top of a file. What's true of every map goes in `test/layout.test.ts`, when a surprise comes in
   `test/surprises.test.ts`, and what's true of every whole game with bots in `test/games.test.ts`, which look at the same few for everything.
 - **The pigeon ride** (`ride.ts`): `planRide` picks the line, and `rideAt` and `seatAt` say where the pigeon and each seat on it are at any
@@ -2908,7 +2909,24 @@ Since 1.20.0 (issue #592), to run faster on the Chromebook in "Picking the level
 - **Valleys** (`valleys.ts`): each is a shape in the air that the ground can't be above: a floor along a winding line, rising to both ends, with sides that climb from it and never stop, and more lines like it for the gullies,
   shelves and bites. The ground is the smooth "lowest of" that and the land, so it's never steeper than either. `planValley` makes one from the valleys' own random numbers, `planValleys` in `arena.ts` tries them until they fit between the big
   hills, then the ordinary hills go in what's left, and `digValley` writes down how much is dug out, as a grid like a big hill's. It's the last of `arena.hills`, with `valley` set and an `h` below 0, so `groundAt` adds it up like any hill, and
-  `dugAt` is that part on its own.
+  `dugAt` is that part on its own. Neon's canyon only needs to be dug at the corners it's folded at, so `digFlat` finds where its edge would be, and works out the rest as it's asked.
+- **Building a map quickly** (issue #607): everyone waits for it when a round starts, so nothing that's asked thousands of times looks at the whole map. Each of these gives exactly the answer that looking at everything would:
+  - **What's nearby** (`nearby.ts`): `Nearby` sorts things into the squares of a grid. `groundAt` only adds up the hills that reach the square you ask about, all through a match too. `buildArena` sorts them (`sortHills`), so **a map's `hills` can't be changed once
+    it's built**. A copied map's aren't sorted, and are all gone through. While a map's being built, `Site` (`arena.ts`) keeps its boxes and trees sorted the same way. What's built on goes in with `addBox` and `addTree`, and there's room if its `isClear` says so.
+  - **Valleys and big hills** are worked out a square at a time. First it finds which pieces could count anywhere in the square (`squareAt` in `valleys.ts`, `besideWithin` in `hills.ts`), from the lowest and highest each could be there. `thatMatter` then drops any that the others
+    always beat by more than they're blended over. Most squares have nothing in them and are skipped. `shapeOver` uses the same squares to tell whether a new valley runs into one that's there.
+  - **Foundations** (`groundRound` in `arena.ts`) skip ahead to where the ground could next be lower or higher than any so far, going by how steep the hills there get.
+  - **Keeping maps the same:** `test/same-maps.test.ts` has a fingerprint of everything in ten maps, and fails if one number in them changes in its last digit. When a map's meant to change, copy the new fingerprints from what the test says.
+
+  | Average of seeds 1–10, on one machine | 1.21.0 | 1.22.0 |
+  |---|---|---|
+  | Forest | 327 ms | 141 ms |
+  | City | 51 ms | 21 ms |
+  | Suburbs | 58 ms | 21 ms |
+  | Island | 68 ms | 22 ms |
+  | Neon | 269 ms | 87 ms |
+
+  The Forest and Neon take longest because their valleys are tried in hundreds of places until they fit, and then all of their land is worked out a spot at a time.
 - **Below 0:** the ground was never lower than 0 until the valleys. `arena.deepest` is as low as it gets, 0 on every other map. What had counted on 0: shots (`groundHit`) go on down to that, "there's nothing here" is `NOWHERE` (`lean.ts`)
   and not -1, the big flat sheet round the map has a hole where the map is, or it'd be a lid, and the browser keeps people and creatures above `lowAt`, not 0. Anything new should ask `groundAt`, and never take 0 for the ground.
 - **Standing on the ground** (`ground.ts`): `GroundItem` names every kind of thing that touches the ground, and `STANDS` has to have each, or it doesn't typecheck. `box` in `arena.ts` stands what's solid by it, and
@@ -3825,7 +3843,7 @@ Since the big hills (1.7.0), the ground on the Island and in the Forest is drawn
 
 \* Measured just before the last change to the rims, which moved things about a little.
 
-The rough ground is what High has more of down there. Finding room for the valleys takes about 0.1 to 0.3 s on the server and in every browser, depending on how hard they are to fit.
+The rough ground is what High has more of down there. Finding room for the valleys took about 0.1 to 0.3 s on the server and in every browser, depending on how hard they were to fit. It's quicker since 1.22.0 (see "Building a map quickly").
 
 In the Forest that's less than after #523 too (876,000 triangles in 260 draws), though the ground has taken 100,000 more since. What was saved came from going tree by tree instead of by the square, so far fewer are in full,
 and from simpler shadows. Growing the trees adds about 0.1 s to loading the Forest: 3.40 → 3.46 s at High and 1.80 → 1.91 s at Medium, and nothing at Low.
