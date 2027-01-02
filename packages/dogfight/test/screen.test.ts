@@ -43,8 +43,8 @@ test('the words', () => {
   assert.deepEqual(bannerText(play), { big: '', small: '' });
   assert.deepEqual(bannerText(play, { out: 2.2, by: 'Ann', got: 'Bob' }), { big: 'Ann got you!', small: 'Back in 3' });
   assert.deepEqual(bannerText(play, { out: 0, by: 'Ann', got: 'Bob' }), { big: 'You got Bob!', small: '' });
-  assert.match(helpText({ phase: 'ready', clock: 3 }, 'touch'), /Drag/);
-  assert.equal(helpText({ phase: 'play', clock: 100 }, 'keys'), '');
+  assert.match(helpText({ phase: 'ready', clock: 3 }, 'touch', 'Duck'), /Drag.*tap Duck/);
+  assert.equal(helpText({ phase: 'play', clock: 100 }, 'keys', 'Duck'), '');
 });
 
 test('who won, and everyone\'s place', () => {

@@ -1,6 +1,8 @@
 import type { Using } from './controls.ts';
+import { angleTo } from './flight.ts';
 import type { State } from './shared.ts';
-import { PLAY_SECONDS } from './tuning.ts';
+import { PLAY_SECONDS, SHAKE } from './tuning.ts';
+import type { Spot } from './world.ts';
 
 /** What the screen says. */
 
@@ -42,12 +44,47 @@ export function places<P extends { score: number }>(planes: readonly P[]): { pla
   return [...planes].sort((a, b) => b.score - a.score).map((plane) => ({ plane, place: 1 + planes.filter((o) => o.score > plane.score).length }));
 }
 
-const HELP: Record<Using, string> = {
-  keys: 'WASD or arrows fly. Hold Space to shoot: aim at the ring in front of a plane. Shift boosts, C brakes, Q and E roll, R loops.',
-  pad: 'Left stick flies. Hold R2 (RT) to shoot: aim at the ring in front of a plane. ✕ (A) boosts, L2 (LT) brakes, □ (X) and ○ (B) roll, △ (Y) loops.',
-  touch: 'Drag on the left to fly. Hold Shoot, and aim at the ring in front of a plane.',
+const HELP: Record<Using, (missile: string) => string> = {
+  keys: (missile) => `WASD or arrows fly. Hold Space to shoot: aim at the ring in front of a plane. Keep one ahead of you to lock on, then F launches a ${missile}. Shift boosts, C brakes, Q and E roll, R loops.`,
+  pad: (missile) => `Left stick flies. Hold R2 (RT) to shoot: aim at the ring in front of a plane. Keep one ahead of you to lock on, then R1 (RB) launches a ${missile}. ✕ (A) boosts, L2 (LT) brakes, □ (X) and ○ (B) roll, △ (Y) loops.`,
+  touch: (missile) => `Drag on the left to fly. Hold Shoot, and aim at the ring in front of a plane. Keep one ahead of you to lock on, then tap ${missile}.`,
 };
 
-export function helpText({ phase, clock }: Pick<State, 'phase' | 'clock'>, using: Using): string {
-  return phase === 'ready' || (phase === 'play' && clock > PLAY_SECONDS - HELP_SECONDS) ? HELP[using] : '';
+export function helpText({ phase, clock }: Pick<State, 'phase' | 'clock'>, using: Using, missile: string): string {
+  if (phase !== 'ready' && !(phase === 'play' && clock > PLAY_SECONDS - HELP_SECONDS)) return '';
+  return HELP[using](using === 'touch' ? missile : missile.toLowerCase());
+}
+
+/** Which side of somebody at `me`, heading `yaw`, something is. */
+export function sideText(me: { x: number; z: number }, yaw: number, [x, , z]: Spot): string {
+  const off = angleTo(Math.atan2(x - me.x, z - me.z), yaw);
+  return Math.abs(off) < Math.PI / 4 ? 'ahead of you' : Math.abs(off) > (Math.PI * 3) / 4 ? 'behind you' : off > 0 ? 'on your right' : 'on your left';
+}
+
+const ROLL_WITH: Record<Using, string> = { keys: 'Q or E', pad: '□ (X) or ○ (B)', touch: '' };
+
+/** What you're warned about, the most pressing first. */
+export interface Danger {
+  /** The nearest missile after you: which side it's on, and the seconds until it arrives. */
+  coming: { side: string; near: number } | null;
+  /** You're in the middle of a roll. */
+  rolling: boolean;
+  /** You've just shaken one off. */
+  away: boolean;
+  /** Who's locking on to you, and whether they've done it. */
+  locking: { name: string; locked: boolean } | null;
+  /** You've just asked to launch and couldn't, and how many you have. */
+  refused: { missiles: number } | null;
+}
+
+/** The warning under your plane. `kind` gives it its shape and color. */
+export function dangerText({ coming, rolling, away, locking, refused }: Danger, using: Using, words: { missile: string; missiles: string }): { kind: '' | 'roll' | 'coming' | 'away' | 'locking' | 'note'; big: string; small: string } {
+  if (coming) {
+    if (coming.near <= SHAKE.roll && !rolling) return { kind: 'roll', big: 'Roll!', small: ROLL_WITH[using] };
+    return { kind: 'coming', big: `${words.missile} ${coming.side}!`, small: coming.near < 10 ? `${coming.near.toFixed(1)} s` : 'Far off' };
+  }
+  if (away) return { kind: 'away', big: 'You shook it off!', small: '' };
+  if (locking) return { kind: 'locking', big: locking.locked ? `${locking.name} has locked on to you!` : `${locking.name} is locking on to you`, small: '' };
+  if (refused) return { kind: 'note', big: refused.missiles > 0 ? 'Not locked on yet' : `No ${words.missiles.toLowerCase()} left`, small: refused.missiles > 0 ? 'Keep a plane ahead of you' : 'You get them back' };
+  return { kind: '', big: '', small: '' };
 }
