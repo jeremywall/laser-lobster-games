@@ -22,7 +22,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+  main { padding: 24px clamp(16px, 2vw, 40px) 48px; }
   h1 { font-size: 22px; margin: 0; } h2 { font-size: 15px; margin: 0; }
   p { margin: 2px 0 0; color: var(--ink-2); }
   a { color: inherit; }
@@ -54,6 +54,7 @@
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th { position: sticky; top: 0; background: var(--surface); text-align: left; font-weight: 600; } th, td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   td.title { white-space: normal; min-width: 220px; } .num { text-align: right; }
+  @media (min-width: 1700px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 800px) { .cards { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -149,10 +150,9 @@ const column = (x, y, w, h, color, round) => {
   return el('path', { d: `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`, style: `fill:var(${color})` });
 };
 
-/** Stacked columns. Each bar is { label, title, rows, values: [[amount, color]] }, and `number` if it's one build. */
+/** Stacked columns. Each bar is { label, title, rows, values: [[amount, color]] }. */
 function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
-  const numbered = bars.some(({ number }) => number), slot = (width - 48) / bars.length, upright = numbered && slot < 36;
-  const left = 40, right = 8, top = 12, foot = numbered ? (upright ? 56 : 42) : 24, height = 216 + foot;
+  const height = 240, left = 40, right = 8, top = 12, foot = 24;
   const high = fixed ?? Math.max(whole ? 4 : 1, ...bars.map((bar) => sum(bar.values.map(([v]) => v))));
   const step = Math.max(whole ? 1 : 0, niceStep(high)), end = fixed ?? Math.ceil(high / step) * step;
   const y = (v) => top + (height - top - foot) * (1 - v / end);
@@ -160,8 +160,7 @@ function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
   for (let v = 0; v <= end + step / 100; v += step) {
     svg.append(el('line', { x1: left, x2: width - right, y1: y(v), y2: y(v), style: `stroke:var(${v ? '--grid' : '--axis'})` }), el('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${+v.toFixed(2)}${unit}`));
   }
-  const w = Math.max(1.5, Math.min(24, slot - 2));
-  const every = Math.ceil(12 / slot); // Numbers that fit side by side, counted back from the newest.
+  const slot = (width - left - right) / bars.length, w = Math.max(1.5, Math.min(24, slot - 2));
   let dated = -Infinity, date = '';
   bars.forEach((bar, i) => {
     const x = left + slot * i + (slot - w) / 2;
@@ -173,10 +172,7 @@ function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
       svg.append(column(x, to + gap, w, Math.max(0.5, from - to - gap), color, last));
       under += v;
     });
-    const middle = x + w / 2, foots = height - foot + 14;
-    if (bar.number && (upright ? (bars.length - 1 - i) % every === 0 : true)) {
-      svg.append(el('text', upright ? { x: middle + 4, y: foots - 8, 'text-anchor': 'end', transform: `rotate(-90 ${middle + 4} ${foots - 8})` } : { x: middle, y: foots, 'text-anchor': 'middle' }, `#${bar.number}`));
-    }
+    const middle = x + w / 2;
     // Each date once, under its first bar, if there's room.
     if (bar.label !== date && middle - dated >= 46) {
       svg.append(el('text', { x: Math.min(middle, width - 20), y: height - 6, 'text-anchor': 'middle' }, bar.label));
@@ -212,7 +208,7 @@ function timeBars(builds, parts, average) {
   return (group ? byDay(builds) : builds.map((build) => [build])).map((set) => {
     const values = parts.map(([key, name, color]) => [average(set, key), name, color]);
     return {
-      label: day(set[0].at), number: group ? null : set[0].issue, title: group ? `${day(set[0].at)}, average of ${s(set.length, 'build')}` : nameOf(set[0]),
+      label: day(set[0].at), title: group ? `${day(set[0].at)}, average of ${s(set.length, 'build')}` : nameOf(set[0]),
       values: values.map(([v, , color]) => [v / 60, color]),
       rows: [...(parts.length > 1 ? [[clock(sum(values.map(([v]) => v))), 'in all']] : []), ...values.filter(([v]) => v > 0).map(([v, name, color]) => [clock(v), name, color])],
     };
@@ -312,7 +308,7 @@ function draw() {
       const sets = split.length > MOST_BARS ? byDay(split) : split.map((build) => [build]);
       return columns(width, sets.map((set) => {
         const share = sum(set.map(({ parts }) => parts.tests)) / sum(set.map((build) => build.split));
-        return { label: day(set[0].at), number: split.length > MOST_BARS ? null : set[0].issue, title: set.length > 1 ? `${day(set[0].at)}, ${s(set.length, 'build')}` : nameOf(set[0]), values: [[share * 100, '--tests']], rows: [[percent(share), 'on tests']] };
+        return { label: day(set[0].at), title: set.length > 1 ? `${day(set[0].at)}, ${s(set.length, 'build')}` : nameOf(set[0]), values: [[share * 100, '--tests']], rows: [[percent(share), 'on tests']] };
       }), { unit: '%', top: 100 });
     },
   });
@@ -366,8 +362,14 @@ async function load() {
   }
 }
 $('refresh').addEventListener('click', load);
-let width = innerWidth;
-addEventListener('resize', () => { if (all.length && innerWidth !== width) { width = innerWidth; draw(); } });
+// The charts are drawn to the width they're given, so they're drawn again when it changes.
+let width = 0, waiting = 0;
+new ResizeObserver(([{ contentRect }]) => {
+  if (Math.abs(contentRect.width - width) < 1) return;
+  width = contentRect.width;
+  cancelAnimationFrame(waiting);
+  waiting = requestAnimationFrame(() => { if (all.length) draw(); });
+}).observe($('cards'));
 setInterval(() => { if (!document.hidden) load(); }, 300_000); // Well inside GitHub's 60 an hour.
 load();
 </script>
