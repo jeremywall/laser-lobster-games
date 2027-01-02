@@ -23,6 +23,7 @@ import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
+import { rimLight } from './neon.ts';
 import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from './bodywork.ts';
 import { createGarage } from './garage.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
@@ -1891,6 +1892,8 @@ export const game: ClientGame<State, Action> = {
       pipeline?.setGlow(world.mood.bloom);
       // Red arcs need a dark edge in front of a pink sky.
       wrap.classList.toggle('is-neon', kind === 'neon');
+      // And everyone needs a light edge in front of dark ground.
+      if (kind === 'neon') for (const actor of actors.values()) rimLight(actor.person.group);
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.fog ?? world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
       // The sky lights the world and shows in anything shiny, including the gun in your hands.

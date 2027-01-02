@@ -18,8 +18,8 @@ import type { Fold } from './mountains.ts';
 export const NEON = {
   /** The sky, from overhead down to the horizon, and the haze that far things and the ground fade into. */
   overhead: 0x12063a, high: 0x3a1278, low: 0xd83a92, horizon: 0xff9a5c, haze: 0x2c0f4a,
-  sunTop: 0xffe45e, sunBottom: 0xff3f8e, sunStripe: 0x4a1266,
-  ground: 0x140a24, pavement: 0x221538, road: 0x0c0a16,
+  sunTop: 0xffc81e, sunBottom: 0xff2f88, sunStripe: 0x4a1266,
+  ground: 0x0d0622, pavement: 0x180f34, road: 0x07060f,
   grid: 0xb01c9c, townGrid: 0x1596b4, roadLine: 0x22b8d8, dash: 0xc0a0d8,
   mountain: 0x1d0f38, mountainEdge: 0xe04ab8, farEdge: 0xa63aa8,
   /** Buildings' walls, and what their edges and everybody's cover glow. */
@@ -29,12 +29,12 @@ export const NEON = {
   trunk: 0x2a1c3c, leaves: [0xff6ab4, 0x3cc4e0],
 };
 /** How wide the glowing lines are, in units. */
-const WIDE = { building: 0.1, cover: 0.06, mountain: 0.14, far: 0.9 };
+const WIDE = { building: 0.075, cover: 0.06, mountain: 0.14, far: 0.4 };
 /** The grid's squares are this big. */
 export const GRID = 6;
 /** High: lines, signs and the sun are this many times as bright, so they bloom, and how much of the picture does (see finish.ts). */
 const BRIGHT = 1.9;
-export const NEON_BLOOM = { threshold: 0.8, strength: 0.42 };
+export const NEON_BLOOM = { threshold: 0.9, strength: 0.3 };
 /** Signs breathe this slowly, in seconds, and by this much. Never make it under 2 s: nothing may flash. */
 export const SIGN_PULSE = 5;
 export const SIGN_SWING = 0.12;
@@ -61,11 +61,12 @@ float lineAt( float away, float wide ) {
 `;
 
 /**
- * Makes a material glow along its lines. `ground` is the kind with the grid and the roads on it, and
- * the other kind has windows. It goes in after the light's worked out, so it's the same at every
+ * Makes a material glow along its lines. 'ground' has the grid and the roads on it, 'solid' has windows,
+ * and 'far' is for the mountains past the edge: no light falls on them, and they melt into the haze at the foot, however far off they are. It goes in after the light's worked out, so it's the same at every
  * quality level, whichever lighting that has (see lighting.ts).
  */
-function glowing(material: THREE.Material, glow: NeonGlow, ground: boolean, more: Record<string, { value: unknown }>): void {
+function glowing(material: THREE.Material, glow: NeonGlow, kind: 'ground' | 'solid' | 'far', more: Record<string, { value: unknown }> = {}): void {
+  const ground = kind === 'ground';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uGlow: glow, ...more });
     shader.vertexShader = `
@@ -82,7 +83,7 @@ function glowing(material: THREE.Material, glow: NeonGlow, ground: boolean, more
       vMore = aMore;
       ${ground ? 'vAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;' : ''}`)}`;
     shader.fragmentShader = `
-      ${ground ? 'varying vec2 vAt; uniform vec3 uGrid; uniform vec3 uTownGrid; uniform vec3 uRoadLine; uniform vec3 uDash; uniform vec4 uTown;' : 'uniform sampler2D uWindows;'}
+      ${ground ? 'varying vec2 vAt; uniform vec3 uGrid; uniform vec3 uTownGrid; uniform vec3 uRoadLine; uniform vec3 uDash; uniform vec4 uTown;' : kind === 'solid' ? 'uniform sampler2D uWindows;' : ''}
       varying vec3 vMore;
       ${PARTS}
     ${shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -91,7 +92,8 @@ function glowing(material: THREE.Material, glow: NeonGlow, ground: boolean, more
         vec4 wide = max( vec4( vLine.a ), pixel * 0.75 );
         vec4 on = ( 1.0 - smoothstep( wide - pixel * 0.5, wide + pixel, vEdge ) ) * pow( min( vec4( 1.0 ), vec4( vLine.a ) / wide ), vec4( 0.55 ) );
         float edge = max( max( on.x, on.y ), max( on.z, on.w ) );
-        float nearest = min( min( vEdge.x, vEdge.y ), min( vEdge.z, vEdge.w ) );
+        // Smoothing a face's edges looks a little way past them, where this would be below 0.
+        float nearest = max( 0.0, min( min( vEdge.x, vEdge.y ), min( vEdge.z, vEdge.w ) ) );
         // High: a soft glow beside each line.
         edge += ( uGlow - 1.0 ) * 0.16 * exp( -nearest * 3.0 ) * step( 0.001, vLine.a );
         vec3 neon = vLine.rgb * edge * uGlow;
@@ -121,14 +123,15 @@ function glowing(material: THREE.Material, glow: NeonGlow, ground: boolean, more
           // Gone well before the haze takes the rest.
           lines *= 1.0 - smoothstep( fogFar * 0.5, fogFar * 0.88, vFogDepth );
         #endif
-        neon += lines * uGlow;` : `
+        neon += lines * uGlow;` : kind === 'far' ? '' : `
         // Windows, and whole faces that glow by themselves.
         neon += texture2D( uWindows, vMore.xy ).rgb * ( 1.0 + ( uGlow - 1.0 ) * 0.3 ) + diffuseColor.rgb * vMore.z;`}
         outgoingLight += neon;
       }
       #include <opaque_fragment>`)}`;
+    if (kind === 'far') shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, vMore.x );');
   };
-  material.customProgramCacheKey = () => (ground ? 'neon-ground' : 'neon-solid');
+  material.customProgramCacheKey = () => `neon-${kind}`;
 }
 
 /** Windows at dusk: 8 across and 8 up, most of them dark. The corner between them is black, for everything that hasn't got any. */
@@ -183,9 +186,9 @@ export class NeonFaces {
 
   /**
    * A flat face with 3 or 4 corners, counterclockwise from the front. `glow` says which edges do:
-   * the first is from the first corner to the second. Each corner can have its own color.
+   * the first is from the first corner to the second.
    */
-  face(corners: readonly Point[], color: number | readonly number[], line: Line | null = null, glow: readonly boolean[] = [], more: More = DARK) {
+  face(corners: readonly Point[], color: number, line: Line | null = null, glow: readonly boolean[] = [], more: More = DARK) {
     const [a, b, c] = corners as [Point, Point, Point];
     const normal = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2])).normalize();
     const n = corners.length;
@@ -203,8 +206,8 @@ export class NeonFaces {
     let part = this.parts.get(key);
     if (!part) this.parts.set(key, part = { at: [], normals: [], colors: [], edges: [], lines: [], more: [] });
     this.line.set(line?.[0] ?? 0);
+    this.color.set(color);
     for (const i of n === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) {
-      this.color.set(typeof color === 'number' ? color : color[i]!);
       part.at.push(...corners[i]!);
       part.normals.push(normal.x, normal.y, normal.z);
       part.colors.push(this.color.r, this.color.g, this.color.b);
@@ -244,13 +247,13 @@ export function neonMaterials(arena: Arena, glow: NeonGlow): { ground: THREE.Mat
   const { turned } = neonPlan(arena.seed);
   const [x, z] = turned ? [TOWN.wide, TOWN.long] : [TOWN.long, TOWN.wide];
   const ground = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  glowing(ground, glow, true, {
+  glowing(ground, glow, 'ground', {
     uGrid: color(NEON.grid), uTownGrid: color(NEON.townGrid), uRoadLine: color(NEON.roadLine), uDash: color(NEON.dash), uTown: { value: new THREE.Vector4(-x, -z, x, z) },
   });
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   const map = windows();
   solid.addEventListener('dispose', () => map.dispose());
-  glowing(solid, glow, false, { uWindows: { value: map } });
+  glowing(solid, glow, 'solid', { uWindows: { value: map } });
   return { ground, solid };
 }
 
@@ -436,7 +439,6 @@ export function neonScenery(arena: Arena, glow: NeonGlow): THREE.Mesh {
   const random = seeded(arena.seed ^ 0x1984);
   const faces = new NeonFaces();
   const sun = neonSun(arena).setY(0).normalize();
-  const haze = new THREE.Color(NEON.haze);
   const body = new THREE.Color(NEON.mountain);
   const count = 30;
   for (let i = 0; i < count; i++) {
@@ -452,12 +454,11 @@ export function neonScenery(arena: Arena, glow: NeonGlow): THREE.Mesh {
         .cross(new THREE.Vector3(face[2][0] - face[0][0], face[2][1] - face[0][1], face[2][2] - face[0][2])).normalize();
       // Lit from the sun's side, and melting into the haze at the foot.
       const shade = 0.75 + 0.6 * Math.max(0, normal.dot(sun));
-      const colors = face.map(([, y]) => haze.clone().lerp(body.clone().multiplyScalar(shade), Math.min(1, y / (shape.h * 0.6))).getHex());
-      faces.face(face, colors, [NEON.farEdge, WIDE.far * 0.5]);
+      faces.face(face, body.clone().multiplyScalar(shade).getHex(), [NEON.farEdge, WIDE.far], [], face.map(([, y]) => [Math.max(0, 1 - y / (shape.h * 0.6)), 0, 0] as const));
     }
   }
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-  glowing(material, glow, false, { uWindows: { value: null } });
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+  glowing(material, glow, 'far');
   return new THREE.Mesh(faces.geometries()[0]!, material);
 }
 
@@ -466,7 +467,7 @@ export function neonSky(arena: Arena, glow: NeonGlow): THREE.Group {
   const color = (hex: number) => ({ value: new THREE.Color(hex) });
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      uGlow: glow, overhead: color(NEON.overhead), high: color(NEON.high), low: color(NEON.low), horizon: color(NEON.horizon), haze: color(NEON.haze),
+      uGlow: glow, overhead: color(NEON.overhead), high: color(NEON.high), low: color(NEON.low), horizon: color(NEON.horizon), ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       sunTop: color(NEON.sunTop), sunBottom: color(NEON.sunBottom), sunStripe: color(NEON.sunStripe), toSun: { value: neonSun(arena).setY(0).normalize() },
     },
     vertexShader: /* glsl */ `
@@ -478,7 +479,7 @@ export function neonSky(arena: Arena, glow: NeonGlow): THREE.Group {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uGlow;
-      uniform vec3 overhead, high, low, horizon, haze, sunTop, sunBottom, sunStripe, toSun;
+      uniform vec3 overhead, high, low, horizon, fogColor, sunTop, sunBottom, sunStripe, toSun;
       varying vec3 vWorld;
       void main() {
         vec3 d = normalize(vWorld - cameraPosition);
@@ -489,7 +490,6 @@ export function neonSky(arena: Arena, glow: NeonGlow): THREE.Group {
         vec3 c = mix(high, overhead, smoothstep(0.12, 0.75, up));
         c = mix(c, low, exp(-up * mix(9.0, 4.6, warm)) * mix(0.5, 1.0, warm));
         c = mix(c, horizon, exp(-up * 17.0) * warm * warm);
-        c = mix(c, haze, smoothstep(0.012, -0.012, d.y));
         // The sun, on a flat plane out in front.
         vec2 p = vec2(dot(d.xz, vec2(-toSun.z, toSun.x)), d.y) / max(towards, 0.001);
         vec2 off = p - vec2(0.0, 0.235);
@@ -510,8 +510,10 @@ export function neonSky(arena: Arena, glow: NeonGlow): THREE.Group {
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        // The ground melts into the same haze, which three.js mixes in last too.
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(0.012, -0.012, d.y));
       }`,
-    side: THREE.BackSide, depthWrite: false,
+    side: THREE.BackSide, depthWrite: false, fog: true,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), material);
   dome.renderOrder = -2;
@@ -612,6 +614,38 @@ export function neonSigns(arena: Arena, glow: NeonGlow): { mesh: THREE.Mesh; upd
 
 /** How bright lines are drawn: brighter when bright things bloom. */
 export const neonGlow = (bloom: boolean): number => (bloom ? BRIGHT : 1);
+
+/** Each material with a light rim, made once from the plain one it's like. */
+const rims = new WeakMap<THREE.Material, THREE.Material>();
+/** How bright the light round the edge of people is. */
+const RIM = 0.45;
+
+/**
+ * Gives somebody a pale light round their edges, like the sky behind them catching them, so they can't
+ * vanish against the dark. It's part of their own materials: no more to draw, and no real light.
+ */
+export function rimLight(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    const plain = mesh.material;
+    if (!(plain instanceof THREE.MeshStandardMaterial) || plain.transparent) return;
+    let rimmed = rims.get(plain);
+    if (!rimmed) {
+      rimmed = plain.clone();
+      rimmed.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          float rim = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
+          outgoingLight += vec3( 0.78, 0.7, 1.0 ) * ${RIM.toFixed(2)} * ( 0.08 + rim * rim );
+          #include <opaque_fragment>`);
+      };
+      rimmed.customProgramCacheKey = () => 'neon-rim';
+      rims.set(plain, rimmed);
+      // Somebody already lit this way stays as they are.
+      rims.set(rimmed, rimmed);
+    }
+    mesh.material = rimmed;
+  });
+}
 
 /** Palm leaves glow a little in their own color, so they show in the dark. Keeps whatever else has been done to the material. */
 export function glowLeaves(material: THREE.Material): void {
