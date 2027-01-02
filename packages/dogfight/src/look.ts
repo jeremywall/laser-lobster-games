@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { PlaneView } from './shared.ts';
+import type { Spot } from './world.ts';
 
 /** What a game draws. The engine says where everything is and what happened, and the game shows it. */
 export interface Look {
@@ -11,8 +12,12 @@ export interface Look {
     panel: string;
     /** The boost meter, and its button. */
     boost: string;
-    /** The big words in the middle. */
+    /** The big words in the middle, and the mark to aim at once a shot would hit. */
     banner: string;
+    /** The health meter. */
+    health: string;
+    /** How hot the guns are, and the edges of the screen when you're hit. */
+    heat: string;
   };
   /** Puts the world in the scene. `modest` is for a Chromebook or a phone: draw less. */
   create(scene: THREE.Scene, modest: boolean): Drawing;
@@ -26,7 +31,9 @@ export interface Drawing {
 }
 
 export interface Frame {
+  /** Everyone, along with those who've been taken down (`plane.out` is over 0): draw what's left of them there instead. */
   planes: readonly DrawnPlane[];
+  shots: readonly DrawnShot[];
   camera: THREE.Camera;
   /** Seconds since the last frame, and since the game opened. */
   dt: number;
@@ -42,5 +49,26 @@ export interface DrawnPlane {
   plane: PlaneView;
 }
 
-/** A plane skimmed off something, at this spot. `hard` is how fast it went into it. */
-export type FlightEvent = { what: 'skim'; plane: DrawnPlane; hard: number };
+/** A shot in the air. */
+export interface DrawnShot {
+  /** Unlike any other shot's. */
+  key: number;
+  /** Whoever shot it. */
+  color: THREE.Color;
+  spot: Spot;
+  /** Which way it's going, one long. */
+  way: Spot;
+  /** Seconds since it was shot. */
+  age: number;
+}
+
+export type FlightEvent =
+  /** A plane skimmed off something, where it is now. `hard` is how fast it went into it. */
+  | { what: 'skim'; plane: DrawnPlane; hard: number }
+  | { what: 'shot'; plane: DrawnPlane }
+  /** A shot hit this plane, about here. */
+  | { what: 'hit'; plane: DrawnPlane; spot: Spot }
+  /** It was taken down, where it is now. */
+  | { what: 'down'; plane: DrawnPlane }
+  /** It's just come back, where it is now. */
+  | { what: 'back'; plane: DrawnPlane };

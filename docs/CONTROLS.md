@@ -451,12 +451,14 @@ the bottom says what Grab or Use will do there.
 Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`. You're always flying
 forward. Your plane banks by itself as you turn, and levels out when you let go. A roll or a loop happens once for each
 press, however long you hold it. Up climbs, and a setting turns that round: it's remembered on the device. On a touch
-screen the buttons show once you touch it, and hide if you press a key or use a controller. Space, F, Enter, R1 (RB) and
-R2 (RT) do nothing yet: they're kept for the weapons.
+screen the buttons show once you touch it, and hide if you press a key or use a controller. The guns shoot for as long as you
+hold them, until they're too hot, and a shot bends a little toward a plane you're nearly aiming at, a bit more on touch. F, Enter
+and R1 (RB) do nothing yet: they're kept for the missiles.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Fly | WASD or arrow keys | Left stick | Thumb joystick (appears where you touch, on the left) |
+| Shoot (hold) | Space | R2 (RT) | Shoot button |
 | Boost (hold) | Shift | ✕ (A) | Boost button |
 | Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
 | Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |

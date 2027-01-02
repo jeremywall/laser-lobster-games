@@ -28,6 +28,7 @@ test('nonsense from a browser is ignored', () => {
   for (const action of [
     null, undefined, 7, 'fly', [], {}, { fly: 'left' }, { fly: [1, 1] }, { fly: [NaN, 0, 0], n: 1 }, { fly: [Infinity, 0, 0], n: 1 },
     { fly: [1, 1, '1'], n: 1 }, { fly: [1, 1, 1.5], n: 1 }, { fly: [1, 1, -1], n: 1 }, { fly: [1, 1, 32], n: 1 }, { press: 'loop' },
+    { shots: [[0, 0, 0, 0, 0, 1, 0]] }, { fly: [0, 0, 0], shots: 7 }, { fly: [0, 0, 0], shots: [null, [1, 2], ['0', 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, NaN, 0]] },
   ]) {
     g.onAction('a', action);
     g.onAction('nobody', action);
@@ -62,7 +63,8 @@ test('a round runs on the clock: in, 4 minutes of flying where you steer, and ou
   assert.equal(view().planes.length, 1);
   run(() => winners() !== null);
   assert.ok(Math.abs(now - (READY_SECONDS + PLAY_SECONDS + DONE_SECONDS) * 1000) < 200, `it ended at ${now}`);
-  assert.deepEqual(winners(), []);
+  // Nobody took anybody down, and the one who's left shares that with nobody.
+  assert.deepEqual(winners(), ['a']);
 });
 
 test('everyone starts apart, facing the middle', () => {

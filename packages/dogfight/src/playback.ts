@@ -44,8 +44,8 @@ export class Playback {
     return state.at + this.offset;
   }
 
-  /** Call once a frame. Returns the two states to draw between, and how far along. */
-  at(now: number, dt: number): { a: State; b: State; t: number } | null {
+  /** Call once a frame. Returns the two states to draw between, how far along, and the server's time for what that shows. */
+  at(now: number, dt: number): { a: State; b: State; t: number; when: number } | null {
     // It grows quickly and shrinks slowly, so the glide itself never speeds up or slows down much.
     const want = Math.min(MAX_DELAY_MS, DELAY_MS + this.jitter);
     this.delay += Math.max(-30 * dt, Math.min(150 * dt, want - this.delay));
@@ -58,13 +58,13 @@ export class Playback {
     const a = this.history[Math.max(0, i - 1)]!;
     // A little past the newest state is fine: planes carry on the way they were going.
     const t = a === b ? 1 : Math.min(1.5, Math.max(0, (when - a.at) / (b.at - a.at)));
-    return { a, b, t };
+    return { a, b, t, when: a === b ? b.at : a.at + (b.at - a.at) * t };
   }
 }
 
 /** A plane part way between two states. */
 export function between(a: PlaneView | undefined, b: PlaneView, t: number): PlaneView {
-  if (!a || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > JUMP) return b;
+  if (!a || a.out > 0 !== b.out > 0 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > JUMP) return b;
   const mix = (p: number, q: number) => p + (q - p) * t;
   const turn = (p: number, q: number) => p + angleTo(p, q) * t;
   const both = { ...b, x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), yaw: turn(a.yaw, b.yaw), pitch: turn(a.pitch, b.pitch), bank: turn(a.bank, b.bank), speed: mix(a.speed, b.speed) };

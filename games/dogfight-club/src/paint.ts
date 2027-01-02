@@ -101,6 +101,31 @@ export function createOutline(): THREE.ShaderMaterial {
   });
 }
 
+/** A soap bubble: clear in the middle, and white round its edge. */
+export function createBubblePaint(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec3 vNormal;
+      varying vec3 vSeen;
+      void main() {
+        ${MOVE}
+        vec4 seen = viewMatrix * modelMatrix * p;
+        vNormal = mat3(viewMatrix) * n;
+        vSeen = seen.xyz;
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vNormal;
+      varying vec3 vSeen;
+      void main() {
+        float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vSeen)));
+        gl_FragColor = vec4(1.0, 1.0, 1.0, 0.08 + 0.75 * smoothstep(0.55, 0.95, edge));
+      }`,
+  });
+}
+
 /** The sea: a few soft bands of light that drift, and paler toward the sky. */
 export function createSeaPaint(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({

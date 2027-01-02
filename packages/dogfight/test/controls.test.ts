@@ -9,7 +9,7 @@ import { TRICK } from '../src/flight.ts';
 const pad = (x: number, y: number, ...down: number[]): PadLike => ({ axes: [x, y, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i), value: down.includes(i) ? 1 : 0 })) });
 
 test('the left stick flies, with a dead middle, and pushing it up is up', () => {
-  assert.deepEqual(readPads([pad(0.1, 0.1)]), { steer: 0, up: 0, held: 0, flip: false, active: false });
+  assert.deepEqual(readPads([pad(0.1, 0.1)]), { steer: 0, up: 0, held: 0, shoot: false, flip: false, active: false });
   assert.equal(readPads([pad(1, 0)]).steer, 1);
   assert.equal(readPads([pad(0, -1)]).up, 1);
   assert.ok(readPads([null, pad(0, 0), pad(-0.5, 0)]).steer < -0.3, 'whichever pad is used');
@@ -22,8 +22,9 @@ test('each controller button does what the page of controls says', () => {
   assert.equal(readPads([pad(0, 0, 1)]).held, HELD.right);
   assert.equal(readPads([pad(0, 0, 3)]).held, HELD.loop);
   assert.equal(readPads([pad(0, 0, 8)]).flip, true);
-  // R1 and R2 are for weapons, later.
-  assert.equal(readPads([pad(0, 0, 5, 7)]).held, 0);
+  assert.deepEqual([readPads([pad(0, 0, 7)]).shoot, readPads([pad(0, 0, 7)]).held, readPads([pad(0, 0, 0)]).shoot], [true, 0, false]);
+  // R1 is for missiles, later.
+  assert.deepEqual([readPads([pad(0, 0, 5)]).shoot, readPads([pad(0, 0, 5)]).held], [false, 0]);
 });
 
 test('keys: WASD and arrows fly, and M and T are left for voice chat', () => {
