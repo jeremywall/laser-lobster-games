@@ -25,6 +25,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Rockets damage buildings** (issue #571, version 1.17.0): cracks, broken windows, rubble and smoke, but they never fall. See "Damaged buildings". That's only a look.
 - **Smoother players on a bumpy connection** (issue #585, version 1.18.0): the one change brought over from Bonk Royale since (its 1.56.0, issue #559). How far in the past everyone else is drawn stretches when updates
   come late. See "Everything else" under "How it's built". On a steady connection it plays as it did.
+- **A fifth map, Neon** (issue #595, version 1.21.0), which Bonk Royale Z has to itself: 1980s synthwave. See "Neon".
 - **It's a snapshot.** Other than that, later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -152,10 +153,10 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 
 ## The vote
 
-- **Choices:** City, Island, Suburbs, Forest, or Random.
-- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
+- **Choices:** City, Island, Suburbs, Forest, Neon, or Random.
+- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the five.
   Nobody voting picks at random too.
-- **Voting:** click or tap a map, or press 1–5. The arrows or Q and E move along the maps, and
+- **Voting:** click or tap a map, or press 1–6 (6 is Random). The arrows or Q and E move along the maps, and
   Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
 - **Bots** vote at random 1–4 seconds in.
 
@@ -183,6 +184,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
+- **Neon:** a dusk that never ends, with folded mountains, a canyon, a small town along one wide road, and an open grid with cover all over it. See "Neon".
 - **Hills:** the Island and the Forest have hills, and the City and the Suburbs have low rises instead (see "Rises"). Each map
   gets its own from its seed, like everything else, and everything else stands on them (`Hill` and `groundAt` in
   `arena.ts`). The Island has 9 and the Forest 16 (`HILLS`), of which 3 and 5 are big ones (see "Big hills"). The rest are
@@ -196,13 +198,13 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
-- **One rule for everything on the ground** (`ground.ts`), on all four maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
+- **One rule for everything on the ground** (`ground.ts`), on all five maps: `STANDS` says for each kind of thing which of five ways it stands, and everything goes
   through it, so a new map, or hills on a map that had none, need nothing more. It's also tested with made-up hills in the City and the Suburbs, much steeper than their rises.
 
   | How it stands | What does |
   | --- | --- |
-  | **Leans** with the slope, its whole foot on the ground | crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
-  | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, and fountains, as their water's level |
+  | **Leans** with the slope, its whole foot on the ground | Neon's cubes and low walls, crates, rocks, logs, parked cars, benches, bushes, trash cans, garden gnomes, rings under pickups and anything dropped (ammo boxes, gifts and disguises too), loot boxes, bounce pads, mushrooms, the pirates' chest, and vehicles, on their wheels |
+  | Stands **level** on a foundation | office buildings, houses, sheds, huts, cabins, the lighthouse, Neon's pyramids, and fountains, as their water's level |
   | Goes **along** the ground, with its posts upright | fences, hedges, and the low wall round a square map |
   | Lies **draped** over the ground as it's drawn | roads and the paint on them, sidewalks, lawns, clearings, target circles, the burnt marks rockets leave, and the fireflies' glow |
   | Stands **upright**, its foot down to the lowest ground round it | trees, palms, grass, and eggs |
@@ -242,7 +244,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
   pickups, bounce pads and gnomes. See "Loot boxes" below.
 - **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
-  shopping cart, and 3 regular cars in the City and Suburbs. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
+  shopping cart, and 3 regular cars in the City and Suburbs. Neon has 3 too. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
   them moved nothing. Cars stand on the roads. Each is in the open on flat enough ground, facing at least 14 units of clear way (`VEHICLE_AHEAD`), 45 from the
   next one (`VEHICLE_SPREAD`, less if the map's crowded), and clear of pickups, pads, loot boxes, gnomes, bushes and trash cans. The parked cars are still only cover. See "Vehicles" below.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
@@ -301,7 +303,7 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
 
 ### Valleys
 
-Somewhere low to match the big hills, only in the Forest: cover to fight from and through, below the flat ground. `stills/valleys.jpg` shows one before and after.
+Somewhere low to match the big hills, in the Forest (Neon's canyon is dug the same way; see "Neon"): cover to fight from and through, below the flat ground. `stills/valleys.jpg` shows one before and after.
 
 - **How many and how big:** every Forest has 2 or 3, different every game. The main one is 11.5–13.5 deep and about 128–172 long from rim to rim along its middle, and the others
   7.5–9.5 deep and 94–134 long. They're mostly 65–90 across, and winding, with a floor 11–22 wide to drive along (`VALLEYS` in `valleys.ts`). About two in five have a third one (`THIRD_CHANCE`, when there's room), which is as small as
@@ -315,6 +317,27 @@ Somewhere low to match the big hills, only in the Forest: cover to fight from an
   else ends up there, and two pickups worth going down for (`VALLEY_PICKUPS`): a sniper rifle, a rocket launcher or a shotgun, and armor or a shield. They count toward what the map has, so there's as much of everything as before.
 - **Looks:** bare earth on the sides, a little less steep than on a hill, and mossier, darker ground on the floor (`HILL_LOOK` in `world.ts`). The big hills' rough ground carries on into them at Medium and High. On the minimap they're darker the
   deeper they are. The zone's wall goes down into them, and so does a UFO's beam.
+
+### Neon
+
+1980s synthwave, and only in Bonk Royale Z (issue #595, 1.21.0). Everything on it is made up: no real brands, songs, films or cars. `stills/neon.jpg` shows the strip, the open grid, the mountains, the sun and the little map, at Low and High.
+
+- **Where things go** is in `neon.ts`, from the seed like the other maps, with the road along x on about half of them and along z on the rest. The town and the road are on flat ground, and the land keeps off them, the last 12 units of the map, and itself.
+- **Mountains** (`mountains.ts`): folded out of flat triangles like paper, with a glowing line along every crease. One 23–25 high (`TALLEST`) stands right over the town, on one side or the other, with up to 3 more 16–19.5 high (`TALL`, at least 2) and up to 6 low
+  ones, 6.5–11.5 (`LOW`). Their ways down take turns, a ridge and then a gully, 6 to 10 of them, and one ridge runs out further than the rest: that's the gentle way up, at most about 0.45 steep. The steepest face of a tall one is 0.66 (`TALL_STEEP`), the same as the other maps' big hills.
+- **The canyon** is 9–12 deep and winds 118–158 from rim to rim. It's planned and dug by the Forest's valley code (`canyon` in `VALLEYS`), then folded into flat faces about 7 across (`foldDug`). Both ends are an easy way out, and there's a gully up each side. Its floor
+  has rocks, cubes and palms of its own, and the same two pickups worth going down for as a Forest valley.
+- **The strip:** one road 14 wide right across the map, and three side streets through the town about 62 apart. Dark blocky buildings stand in line along the main road, 10 from its middle, with alleys 3–4.5 wide between them, a wider alley behind, and a second row at the back: 24 to 40 in all, 7.5–16 high.
+  About two in five are low (5.2, `LOW_ROOF`), and the ones on the main road have three blocks like stairs behind them, each a jump up, to their roofs. Cars are parked along the road and the streets.
+- **The signs** (`SIGNS` in `neonlook.ts`) are 12 silly shops: Pixel Pinchers (an arcade), Roller Lobster (a roller rink), The Wobbly Waffle (a diner), Be Kind, Unwind (a video store), and so on. Every building on the main road has one.
+- **The open grid:** cubes, pyramids, low walls, rocks, crates, palms and a few cars. After they're scattered, anywhere flat that's still over 10 from all of it gets something (`LONELY`), so on flat ground cover is within 11 nineteen times in twenty and never over 18 off. Steep
+  mountainsides are bare, as on other maps' big hills. Cubes, pyramids and walls never break. Crates and palms do, as anywhere. A pyramid is a pitched roof on a low foot, so you can hop onto it and walk up.
+- **Everything else** is as on the other maps: 210 pickups, ammo boxes, 12 loot boxes, 10 pads, 16 vehicles (3 cars), and disguises (a crate and a palm, in this map's colors). Footsteps and other sounds are the City's, and there's no music.
+- **Events:** UFOs, the chicken rain, the disco storm and low gravity. None of the other maps' own.
+- **Reading it in the dark:** people have a light rim (`NEON.rim`). The ground's grid fades out round pads, loot boxes and pickups, so they stand out. Big scenery keeps to magenta, orange, cyan and blue, and nothing on it is the zone wall's violet or the red of hit arcs. Signs swell and dim by 13% every
+  5.5 seconds (`SIGN_PULSE`), and nothing else on the map flashes or pulses at all.
+- **Rockets:** marks are pale ash, as soot wouldn't show (`ASH` in `scorches.ts`). A damaged building's glowing edges go out round where it was hit, in pieces 1.3 long, and a sign that's hit goes dark, in the road's reflection too. Bits of crates and palms are this map's colors.
+- **The little map** shows the road, the sidewalks, purple buildings, and the mountains and the canyon with their creases.
 
 ## Rules
 
@@ -3529,6 +3552,21 @@ These share another's pictures, so they take no more memory. They're a different
 The triangles are the same too. The pictures are kept for the next round, so only the first one waits for them.
 
 `stills/creatures.jpg` and `stills/vehicles.jpg` show creatures, vehicles and event pieces before and after their materials.
+
+**Neon** (`neonlook.ts`, issue #595). Nothing that glows is a real light: it's a plain color that takes none, so Low has all of it.
+
+- **The sky** is one shader at every level, in place of the plain and the High skies: the colors, a few stars that keep still, and the sun at one end of the strip with its stripes. There are no clouds. The sun's light falls from the same side but from higher up, so shadows aren't endless.
+- **The haze** everything fades into is the color of the mountains past the edge (`createRange`), which are only scenery, so what's far off goes into them and not into a bright sky. Below High fog is mixed in after colors are mapped to the screen, so the sky's haze is worked out backward to match (`unmapped`).
+- **The grid** is worked out for each pixel of the ground from where that is, every 4 units. A line that would be thinner than a pixel is drawn as its average instead, so far ones melt away and never shimmer, and they're all gone by three quarters of the way to the thickest fog. One small picture of the whole map, a pixel to a unit, says how light each face is,
+  how cyan the lines are there, and where they're quiet round pickups.
+- **The ground** has no rough detail at any level, as it's all flat faces. It's in chunks, so what's behind you isn't drawn, and each level square of it 20 wide is a fan of 40 triangles and not 200.
+- **Glowing edges** (`Bars`) are ribbons, two triangles each, that the graphics card turns to face you and never draws thinner than about a pixel, only dimmer. All of a chunk's are one draw. Each can be put out by itself, for what rockets do. High draws them again, wider and softer, for a glow in their own colors (`HALO`), as most of them aren't
+  bright enough for bloom to pick out.
+- **Windows** are worked out in the wall's shader, where the other maps' office windows are, so broken panes and window frames fit them. Which are lit goes by whole numbers (`firstTile`).
+- **The wet road** (Medium and High) mirrors the strip: for each pixel it works out where its reflection meets the line of shop fronts on that side, and looks that spot up in a picture of all of them, painted once with the same windows, edges and signs. People, cars and the side streets' buildings aren't in it, and what isn't a shop is the sky. Low's road only shines with the sky.
+- **Measured** on seed 5 in a headless browser on a server (20 views at eye height, the same spots for each level; the map alone, with no people or pickups, shadows counted). Loading is the map's own two steps, which says nothing of a real Chromebook:
+
+MEASURED
 
 **Rough ground** (`bumps.ts` works it out, `hillside.ts` draws it, issue #540). At Medium and High the big hills' ground is really moved by a picture of
 how high it is (displacement mapping), so it has an outline and things stand in front of others, which shading alone can't do.
