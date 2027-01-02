@@ -15,6 +15,7 @@ export const manifest: GameManifest = {
   testOnly: true,
   minPlayers: 1,
   maxPlayers: 8,
+  bots: true,
   controls: [
     { action: 'Steer', keys: 'A and D, or ← and →', pad: 'Left stick, or d-pad ← and → (full lock)', touch: '◀ and ▶ buttons' },
     { action: 'Gas', keys: 'W or ↑', pad: 'R2 (RT), by how far it’s squeezed, or ✕ (A)', touch: 'Automatic on touch' },

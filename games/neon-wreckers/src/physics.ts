@@ -1,7 +1,8 @@
 import { bowlAt, bowlSlope, ceilingAt, FLAT_RADIUS, groundAt, RIM_HEIGHT, RIM_RADIUS, wallsAt } from './arena.ts';
 import {
-  AIR_TURN, BOUNCE, BRAKE, CAR_HEIGHT, CAR_RADIUS, CLIMB_FADE, DRIFT_GRIP, DRIFT_SLIDE, DRIFT_TURN, GAS, GRAVITY, GRIP, LAUNCH, PART_SPEED,
-  REVERSE_GAS, REVERSE_SPEED, RIM_BRAKE, RIM_IN, RIM_OVER, RIM_TURN, ROOF_HOP, ROOF_SECONDS, SLOPE_KEEP, SLOPE_PULL, SLOW_CLIMB, SWING,
+  AIR_TURN, BOUNCE, BRAKE, CAR_HEIGHT, CAR_RADIUS, CLIMB_FADE, DRIFT_GRIP, DRIFT_SLIDE, DRIFT_TURN, GAS, GRAVITY, GRIP, LAUNCH, PART_SPEED, PULL,
+  REVERSE_GAS, REVERSE_SPEED, RIM_BRAKE, RIM_IN, RIM_OVER, RIM_TURN, ROOF_HOP, ROOF_SECONDS, SLIP_GAS, SLIP_GRIP, SLIP_RATE, SLIP_SWAY, SLOPE_KEEP,
+  SLOPE_PULL, SLOW_CLIMB, SWING,
   TOP_SPEED, TURBO_AIR_FILL, TURBO_DRIFT_FILL, TURBO_FILL, TURBO_GAS, TURBO_MAX, TURBO_NEEDED, TURBO_SPEED, TURBO_USE, TURN_FAST, TURN_SLOW,
 } from './tuning.ts';
 
@@ -32,6 +33,11 @@ export interface Body {
   turbo: number;
   boosting: boolean;
   drifting: boolean;
+  /** Seconds left of sliding about on hairspray. */
+  slip: number;
+  /** The speed a magnet is dragging it at, laid out flat like its yaw. 0 and 0 when none is. */
+  pullX: number;
+  pullZ: number;
 }
 
 export interface Drive {
@@ -97,6 +103,7 @@ export function speedOf(b: Body): number {
 export function newBody(x: number, z: number, yaw: number, turbo: number): Body {
   return {
     x, y: groundAt(x, z, 50).y, z, vx: 0, vy: 0, vz: 0, yaw, roll: 0, spin: 0, roof: 0, air: 0, turbo, boosting: false, drifting: false,
+    slip: 0, pullX: 0, pullZ: 0,
   };
 }
 
@@ -111,10 +118,12 @@ export function stepCar(b: Body, drive: Drive, dt: number): void {
   /** Flying at or over the top of the bowl, where the car turns itself to come down nose first. */
   const over = !grounded && tip.sin > 0.5;
   const steer = helpless ? 0 : drive.steer;
-  const gas = helpless ? 0 : drive.gas;
+  const slipping = b.slip > 0;
+  const gas = (helpless ? 0 : drive.gas) * (slipping ? SLIP_GAS : 1);
+  const pulled = b.pullX !== 0 || b.pullZ !== 0;
 
   // --- Turbo ---
-  b.boosting = drive.turbo && !helpless && !over && b.turbo > (b.boosting ? 0 : TURBO_NEEDED);
+  b.boosting = drive.turbo && !helpless && !slipping && !over && b.turbo > (b.boosting ? 0 : TURBO_NEEDED);
   if (b.boosting) b.turbo = Math.max(0, b.turbo - TURBO_USE * dt);
   else b.turbo = Math.min(TURBO_MAX, b.turbo + (!grounded ? TURBO_AIR_FILL : b.drifting ? TURBO_DRIFT_FILL : TURBO_FILL) * dt);
 
@@ -154,18 +163,28 @@ export function stepCar(b: Body, drive: Drive, dt: number): void {
     if (gas > 0 && bite >= 0) bite = Math.max(bite, 0.4);
     const pace = Math.min(1, Math.abs(ahead) / TURBO_SPEED);
     b.yaw = wrapAngle(b.yaw - steer * bite * (TURN_SLOW + (TURN_FAST - TURN_SLOW) * pace) * (drive.drift ? DRIFT_TURN : 1) * dt);
+    // On hairspray the tail swings from side to side while the car carries on the way it was going.
+    if (slipping) b.yaw = wrapAngle(b.yaw + Math.sin(b.slip * SLIP_RATE) * SLIP_SWAY * dt);
     fx = Math.sin(b.yaw);
     fz = Math.cos(b.yaw);
     ahead = b.vx * fx + b.vz * fz;
     side = b.vz * fx - b.vx * fz;
     const before = Math.hypot(ahead, side);
-    side *= Math.exp(-(drive.drift ? DRIFT_GRIP : GRIP) * dt);
+    side *= Math.exp(-(slipping || pulled ? SLIP_GRIP : drive.drift ? DRIFT_GRIP : GRIP) * dt);
     // The tires turn most of the slide into going forward, so corners don't cost much speed.
     const kept = Math.sqrt(Math.max(0, before * before - side * side));
     ahead += (Math.sign(ahead) * kept - ahead) * 0.75;
     b.vx = fx * ahead - fz * side;
     b.vz = fz * ahead + fx * side;
     b.drifting = drive.drift && Math.abs(side) > DRIFT_SLIDE;
+  }
+
+  b.slip = Math.max(0, b.slip - dt);
+  if (pulled) {
+    const [dx, dz] = [b.pullX - b.vx, b.pullZ - b.vz];
+    const part = Math.min(1, (PULL * dt) / Math.max(0.01, Math.hypot(dx, dz)));
+    b.vx += dx * part;
+    b.vz += dz * part;
   }
 
   // --- Moving, and the walls ---
@@ -397,6 +416,17 @@ export function collide(a: Body, b: Body, solid = false): Crash | null {
   shove(a, -overlap * (solid ? 1 : 0.5), -kick * forA);
   if (!solid) shove(b, overlap * 0.5, kick * (1 - forA));
   return { nx, nz, closing, share };
+}
+
+/** Throws a car along the ground (x and z laid out flat like a yaw, 1 long) at this much more speed, and `pop` up off it. */
+export function throwCar(b: Body, x: number, z: number, speed: number, pop: number): void {
+  const t = tipOf(b);
+  const [px, py, pz] = tipUp(t, x, z);
+  b.vx += px * speed - t.rx * t.sin * pop;
+  b.vz += pz * speed - t.rz * t.sin * pop;
+  b.vy = Math.max(b.vy, 0) + py * speed + pop * t.cos;
+  b.y += 0.01;
+  b.air = Math.max(b.air, 0.001);
 }
 
 /** Throws a car into a tumble, off the ground or the slope it's on. `way` is 1 or -1. */
