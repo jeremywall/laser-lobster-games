@@ -85,7 +85,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
 
       // --- The page ---
 
-      const wrap = el('df', root);
+      const wrap = el(look.skin ? `df ${look.skin}` : 'df', root);
       for (const [name, color] of Object.entries(look.colors)) wrap.style.setProperty(`--${name}`, color);
       renderer.domElement.className = 'df-canvas';
       wrap.append(renderer.domElement);

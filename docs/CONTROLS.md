@@ -531,6 +531,23 @@ the history book (tap or click it), which also turns by itself.
 | Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
 | Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
 
+## Neon Aces
+
+Test tools only. From the flight engine's `src/controls.ts` and `src/gamepad.ts` in `packages/dogfight`, the same as
+[Dogfight Club](#dogfight-club), whose notes all go for this too. The Missile button shows how many you have, and turns yellow when
+you're locked on.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Fly | WASD or arrow keys | Left stick | Thumb joystick (appears where you touch, on the left) |
+| Shoot (hold) | Space | R2 (RT) | Shoot button |
+| Launch a missile, once you’re locked on | F or Enter | R1 (RB) | Missile button |
+| Boost (hold) | Shift | ✕ (A) | Boost button |
+| Brake, to turn tighter (hold) | C | L2 (LT) | Brake button |
+| Roll | Q (left) and E (right) | □ (X) (left) and ○ (B) (right) | Roll button, the way you’re steering |
+| Loop | R | △ (Y) | Loop button |
+| Turn up and down round | I | Share (View) | “Up climbs” button, top left (tap or click it) |
+
 ## Neon Wreckers
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the car drives itself; the
