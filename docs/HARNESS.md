@@ -190,12 +190,16 @@ approve, because `github-actions[bot]` opens them, and showed an "Approve workfl
 
 **Keeping checks quick.** `checks.yml` runs only on pull requests, not again on the push to
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
-use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's, Bonk
-Royale X's and Bonk Royale Z's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
-touch them checks in well under a minute. Claude does the same before it opens the pull request, with
-`pnpm test --changed`, so a small change doesn't wait for every game's tests. That also counts
-files not committed yet. The list of root setup files is in both `checks.yml` and
-`tools/test-runner/src/changed.ts`; keep the two the same.
+use them (`pnpm test --changed`), unless the root setup changed. Bonk Royale Z's tests take
+about 7 minutes, Bonk Royale's about 3, Bonk Royale X's about 2 and the rest a few seconds, so a pull
+request that doesn't touch them checks in well under a minute. Claude runs the same command before it
+opens the pull request, which also counts files not committed yet.
+
+The root setup is the root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `tsconfig.json`. Two
+changes to it don't test everything, because they can't break another game: a new site version, and a game
+or package added to the lockfile, or asking for something else, when nothing else in it changes. So a new
+game tests itself, the site and the server. A new or updated library does test everything. The rules are in
+`tools/test-runner/src/changed.ts`. Checks are stopped after 30 minutes, and then the pull request can't merge.
 
 **Following the tests in a log.** Every finished test's line says how far along the run is, such as
 `[ 812 of 3200] ✔ bonk-golf: the ball stops at the wall (12 ms)`, the same in a harness run, in
@@ -366,6 +370,7 @@ Done once, by the repo owner:
 | Claude's session | 90 min, 200 turns | `harness.yml` |
 | Finishing session | 25 min, 80 turns | `harness.yml` |
 | Unpushed work kept on the run's page | 14 days | `harness.yml` |
+| Checks on a pull request | 30 min | `checks.yml` |
 | Daily look for work | 09:17 UTC | `harness-next.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |
