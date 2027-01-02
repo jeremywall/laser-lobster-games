@@ -89,7 +89,7 @@ const tricky = (t: number): Partial<Stick> => ({
 test('your own plane stays close to where the server has it, near and far', () => {
   for (const oneWay of [10, 60, 120, 200]) {
     const { worst } = online(oneWay, weave);
-    assert.ok(worst < 5, `${oneWay} ms each way: ${worst} units off`);
+    assert.ok(worst < 4, `${oneWay} ms each way: ${worst} units off`);
   }
 });
 
@@ -97,15 +97,15 @@ test('in rolls and loops too', () => {
   for (const oneWay of [10, 60, 120, 200]) {
     const { worst, tipped, tricks } = online(oneWay, tricky);
     assert.ok(tricks > 60, `only ${tricks} ticks of tricks`);
-    assert.ok(worst < 7, `${oneWay} ms each way: ${worst} units off`);
-    assert.ok(tipped < 1.3, `${oneWay} ms each way: ${tipped} radians off`);
+    assert.ok(worst < 5, `${oneWay} ms each way: ${worst} units off`);
+    assert.ok(tipped < 0.8, `${oneWay} ms each way: ${tipped} radians off`);
   }
 });
 
 test('on a bumpy connection', () => {
   for (const [oneWay, vary] of [[40, 60], [100, 100]] as const) {
     const { worst } = online(oneWay, tricky, { vary });
-    assert.ok(worst < 12, `${oneWay} to ${oneWay + vary} ms each way: ${worst} units off`);
+    assert.ok(worst < 6, `${oneWay} to ${oneWay + vary} ms each way: ${worst} units off`);
   }
 });
 
@@ -113,7 +113,8 @@ test('skimming off things as well', () => {
   for (const oneWay of [10, 60, 120]) {
     for (const [x, y, z, yaw] of [[2, 60, 60, 0], [120, 12, -120, 0], [-60, 91, -130, 0], [0, 20, -120, Math.PI]] as [number, number, number, number][]) {
       const { worst, bumps } = online(oneWay, (t) => ({ steer: t > 4 ? Math.sin(t) : 0 }), { world: BUSY, start: [x, y, z, yaw], seconds: 8 });
-      assert.ok(worst < 9, `${oneWay} ms each way from ${x}, ${z}: ${worst} units off after ${bumps} bumps`);
+      assert.ok(bumps > 0, `nothing in the way from ${x}, ${z}`);
+      assert.ok(worst < 4, `${oneWay} ms each way from ${x}, ${z}: ${worst} units off after ${bumps} bumps`);
     }
   }
 });

@@ -25,6 +25,7 @@
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/diner-rush": "workspace:*",
     "@lobster/dodgeball": "workspace:*",
+    "@lobster/dogfight-club": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/grandmas-purse": "workspace:*",
     "@lobster/haunted-burrito": "workspace:*",

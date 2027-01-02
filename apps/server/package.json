@@ -32,6 +32,7 @@
     "@lobster/bonk-royale-z": "workspace:*",
     "@lobster/diner-rush": "workspace:*",
     "@lobster/dodgeball": "workspace:*",
+    "@lobster/dogfight-club": "workspace:*",
     "@lobster/neon-wreckers": "workspace:*",
     "@lobster/paint-party": "workspace:*",
     "@lobster/paper-pilots": "workspace:*",
