@@ -28,6 +28,10 @@
   a { color: inherit; }
   .filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 16px; }
   .filters label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+  .top > div { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 13px; }
+  button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
   select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; max-width: 220px; }
   .tiles, .cards { display: grid; gap: 12px; }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); margin-bottom: 12px; }
@@ -55,7 +59,10 @@
 </head>
 <body>
 <main>
-  <h1>Harness dashboard</h1>
+  <div class="top">
+    <h1>Harness dashboard</h1>
+    <div><span id="updated" aria-live="polite"></span><button id="refresh" type="button">Refresh</button></div>
+  </div>
   <p id="status">Loading the builds…</p>
   <div class="filters" id="filters"></div>
   <div class="tiles" id="tiles"></div>
@@ -64,7 +71,11 @@
 <div id="tip" hidden></div>
 <script type="module">
 const REPO = 'jeremywall/laser-lobster-games';
-const DATA = `https://raw.githubusercontent.com/${REPO}/harness-data/builds.jsonl`;
+/** The first is up to date, but GitHub allows each visitor 60 an hour. The second has no such limit, but can be 5 minutes old. */
+const SOURCES = [
+  [`https://api.github.com/repos/${REPO}/contents/builds.jsonl?ref=harness-data`, { headers: { Accept: 'application/vnd.github.raw' } }],
+  [`https://raw.githubusercontent.com/${REPO}/harness-data/builds.jsonl`, {}],
+];
 const TESTS = 'Running tests', THINKING = 'Thinking and writing';
 const DAY = 86_400_000;
 /** More bars than this don't fit, so they're put together by day. */
@@ -138,9 +149,10 @@ const column = (x, y, w, h, color, round) => {
   return el('path', { d: `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`, style: `fill:var(${color})` });
 };
 
-/** Stacked columns. Each bar is { label, title, rows, values: [[amount, color]] }. */
+/** Stacked columns. Each bar is { label, title, rows, values: [[amount, color]] }, and `number` if it's one build. */
 function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
-  const height = 240, left = 40, right = 8, top = 12, foot = 24;
+  const numbered = bars.some(({ number }) => number), slot = (width - 48) / bars.length, upright = numbered && slot < 36;
+  const left = 40, right = 8, top = 12, foot = numbered ? (upright ? 56 : 42) : 24, height = 216 + foot;
   const high = fixed ?? Math.max(whole ? 4 : 1, ...bars.map((bar) => sum(bar.values.map(([v]) => v))));
   const step = Math.max(whole ? 1 : 0, niceStep(high)), end = fixed ?? Math.ceil(high / step) * step;
   const y = (v) => top + (height - top - foot) * (1 - v / end);
@@ -148,8 +160,9 @@ function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
   for (let v = 0; v <= end + step / 100; v += step) {
     svg.append(el('line', { x1: left, x2: width - right, y1: y(v), y2: y(v), style: `stroke:var(${v ? '--grid' : '--axis'})` }), el('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${+v.toFixed(2)}${unit}`));
   }
-  const slot = (width - left - right) / bars.length, w = Math.max(1.5, Math.min(24, slot - 2));
-  const every = Math.ceil(bars.length / Math.floor((width - left) / 64));
+  const w = Math.max(1.5, Math.min(24, slot - 2));
+  const every = Math.ceil(12 / slot); // Numbers that fit side by side, counted back from the newest.
+  let dated = -Infinity, date = '';
   bars.forEach((bar, i) => {
     const x = left + slot * i + (slot - w) / 2;
     let under = 0;
@@ -160,7 +173,16 @@ function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
       svg.append(column(x, to + gap, w, Math.max(0.5, from - to - gap), color, last));
       under += v;
     });
-    if (i % every === 0) svg.append(el('text', { x: x + w / 2, y: height - 6, 'text-anchor': 'middle' }, bar.label));
+    const middle = x + w / 2, foots = height - foot + 14;
+    if (bar.number && (upright ? (bars.length - 1 - i) % every === 0 : true)) {
+      svg.append(el('text', upright ? { x: middle + 4, y: foots - 8, 'text-anchor': 'end', transform: `rotate(-90 ${middle + 4} ${foots - 8})` } : { x: middle, y: foots, 'text-anchor': 'middle' }, `#${bar.number}`));
+    }
+    // Each date once, under its first bar, if there's room.
+    if (bar.label !== date && middle - dated >= 46) {
+      svg.append(el('text', { x: Math.min(middle, width - 20), y: height - 6, 'text-anchor': 'middle' }, bar.label));
+      dated = middle;
+    }
+    date = bar.label;
     svg.append(hit({ x: left + slot * i, y: top, width: slot, height: height - top - foot }, bar.title, bar.rows));
   });
   return svg;
@@ -190,7 +212,7 @@ function timeBars(builds, parts, average) {
   return (group ? byDay(builds) : builds.map((build) => [build])).map((set) => {
     const values = parts.map(([key, name, color]) => [average(set, key), name, color]);
     return {
-      label: day(set[0].at), title: group ? `${day(set[0].at)}, average of ${s(set.length, 'build')}` : nameOf(set[0]),
+      label: day(set[0].at), number: group ? null : set[0].issue, title: group ? `${day(set[0].at)}, average of ${s(set.length, 'build')}` : nameOf(set[0]),
       values: values.map(([v, , color]) => [v / 60, color]),
       rows: [...(parts.length > 1 ? [[clock(sum(values.map(([v]) => v))), 'in all']] : []), ...values.filter(([v]) => v > 0).map(([v, name, color]) => [clock(v), name, color])],
     };
@@ -290,7 +312,7 @@ function draw() {
       const sets = split.length > MOST_BARS ? byDay(split) : split.map((build) => [build]);
       return columns(width, sets.map((set) => {
         const share = sum(set.map(({ parts }) => parts.tests)) / sum(set.map((build) => build.split));
-        return { label: day(set[0].at), title: set.length > 1 ? `${day(set[0].at)}, ${s(set.length, 'build')}` : nameOf(set[0]), values: [[share * 100, '--tests']], rows: [[percent(share), 'on tests']] };
+        return { label: day(set[0].at), number: split.length > MOST_BARS ? null : set[0].issue, title: set.length > 1 ? `${day(set[0].at)}, ${s(set.length, 'build')}` : nameOf(set[0]), values: [[share * 100, '--tests']], rows: [[percent(share), 'on tests']] };
       }), { unit: '%', top: 100 });
     },
   });
@@ -315,22 +337,38 @@ function draw() {
   card('Every build', 'The numbers behind the charts, newest first.', { wide: true, draw: () => table(builds) });
 }
 
+async function getLog() {
+  let problem;
+  for (const [url, options] of SOURCES) {
+    try {
+      const answer = await fetch(url, { ...options, cache: 'no-cache' });
+      if (answer.ok) return { text: await answer.text(), old: url !== SOURCES[0][0] };
+      problem = new Error(`GitHub answered ${answer.status}`);
+    } catch (error) { problem = error; }
+  }
+  throw problem;
+}
+
 async function load() {
+  $('refresh').disabled = true;
   try {
-    const answer = await fetch(DATA, { cache: 'no-cache' });
-    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
-    const lines = (await answer.text()).split('\n').filter(Boolean);
+    const { text, old } = await getLog();
+    const lines = text.split('\n').filter(Boolean);
     all = lines.map((line) => read(JSON.parse(line))).sort((a, b) => a.at - b.at);
     $('status').textContent = `${s(all.length, 'build')} logged. The last started ${all.at(-1)?.at.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) ?? 'never'}. Times are in your time zone.`;
+    $('updated').textContent = `Last updated ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}${old ? ', from a copy up to 5 minutes old' : ''}`;
     drawFilters();
     draw();
   } catch (error) {
     $('status').textContent = `Couldn't load the builds: ${error.message}. ${all.length ? 'Showing the ones from before.' : 'Try again in a few minutes.'}`;
+  } finally {
+    $('refresh').disabled = false;
   }
 }
+$('refresh').addEventListener('click', load);
 let width = innerWidth;
 addEventListener('resize', () => { if (all.length && innerWidth !== width) { width = innerWidth; draw(); } });
-setInterval(() => { if (!document.hidden) load(); }, 300_000); // GitHub serves a copy up to 5 minutes old.
+setInterval(() => { if (!document.hidden) load(); }, 300_000); // Well inside GitHub's 60 an hour.
 load();
 </script>
 </body>

@@ -182,7 +182,8 @@ game touched, ticket type and result, and a filtered view can be bookmarked.
 - **Games touched** are the folders in `games/` that the pull request changed, with the lines changed in each. A
   build with no pull request goes by the issue's `game:` labels. The log also says which other parts changed.
 - **The page** is one file, `docs/harness-dashboard.html`, and has no server: the browser reads the log from GitHub,
-  which can be 5 minutes behind. GitHub Pages serves it from the `docs` folder on `main` (Settings > Pages >
+  every 5 minutes and when you press **Refresh**. If GitHub's limit of 60 reads an hour runs out, it uses a copy that can
+  be 5 minutes old, and says so next to the time it was last updated. GitHub Pages serves it from the `docs` folder on `main` (Settings > Pages >
   Deploy from a branch > `main`, `/docs`), so everything in `docs` is on that site too.
 - **Builds before January 2, 2027** were filled in from GitHub's own records. Those can't say what Claude spent its
   time on, so they show as "Claude, not split up". For a few early ones the issue isn't known.
