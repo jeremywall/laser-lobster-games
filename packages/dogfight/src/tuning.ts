@@ -32,7 +32,7 @@ export const LOOP = { lasts: 1.7, speed: 46, steer: 0.35, wait: 0.8, even: 0.4 }
 
 // Guns
 /** `speed` is the same whatever the plane's doing. They fly straight, for `range` units. */
-export const SHOT = { speed: 220, range: 200, damage: 7, each: 1 / 8 } as const;
+export const SHOT = { speed: 220, range: 200, damage: 8, each: 1 / 8 } as const;
 /** How close to a plane's middle a shot has to come, in both games, however the plane is drawn. */
 export const HIT_SIZE = 3;
 /** How far in front of a plane's middle its shots start. */
@@ -43,7 +43,7 @@ export const MUZZLE = 3;
  */
 export const HEAT = { most: 100, shot: 3.6, wait: 0.3, cools: 25, again: 30 } as const;
 /** How far a shot bends toward where it'll meet somebody, at most, in radians, if that makes it hit. */
-export const AIM_HELP = { touch: 0.08, other: 0.045 } as const;
+export const AIM_HELP = { touch: 0.08, other: 0.05 } as const;
 /** The mark shows where to aim at the plane nearest to straight ahead, within this angle. */
 export const MARK_ANGLE = 0.6;
 
