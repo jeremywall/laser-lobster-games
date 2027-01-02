@@ -798,6 +798,19 @@ importers:
         specifier: 0.188.0
         version: 0.188.0
 
+  packages/dogfight:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
+
   packages/game-sdk: {}
 
   packages/protocol:
