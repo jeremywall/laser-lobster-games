@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, canSee, crownTop, floorAt, groundAt, isInside, MAP_KINDS, pushOut, rayHit, seeded, trunkHeight } from '../src/arena.ts';
+import { canSee, crownTop, floorAt, groundAt, isInside, MAP_KINDS, pushOut, rayHit, seeded, trunkHeight } from '../src/arena.ts';
 import type { Arena, Box, MapKind, Tree } from '../src/arena.ts';
-import { Bot } from '../src/bot.ts';
 import { DISGUISES } from '../src/disguise.ts';
 import { Match } from '../src/match.ts';
 import { findWay } from '../src/physics.ts';

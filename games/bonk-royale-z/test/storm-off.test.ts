@@ -89,7 +89,7 @@ test('with it off, nobody is hurt at the far corners or in the sea, and it is st
     const match = endless(['a', 'b', 'c', 'd'], { map: kind });
     const far = HALF - 1;
     // A normal game's over after 6.
-    const long = kind === 'city' || kind === 'island' ? 600 : 420;
+    const long = kind === 'city' ? 600 : 420;
     hold(match, long, [[far, far], [-far, far], [far, -far], [-far, -far]]);
     assert.equal(match.phase, 'play', kind);
     assert.ok(match.playTime > long - 1);

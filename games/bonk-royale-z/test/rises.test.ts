@@ -5,10 +5,8 @@ import {
   buildArena, DISGUISE_COUNT, groundAt, HALF, isInside, LOOT_COUNT, PAD_COUNT, padAt, RISE_STEEP, RISES, seeded, slopeAt, VEHICLES_ON,
 } from '../src/arena.ts';
 import type { Arena, Box, Strip } from '../src/arena.ts';
-import { Bot } from '../src/bot.ts';
 import { drawnAt } from '../src/drape.ts';
 import { moveGnome, wakeGnomes } from '../src/gnomes.ts';
-import { Match } from '../src/match.ts';
 import { stepWalk } from '../src/physics.ts';
 import type { Body } from '../src/physics.ts';
 import { arrive, perchFor, PIGEON_ROOFS } from '../src/pigeon.ts';

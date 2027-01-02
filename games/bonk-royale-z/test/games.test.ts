@@ -1,28 +1,47 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dugAt, groundAt, MAP_KINDS, seeded } from '../src/arena.ts';
+import type { MapKind } from '../src/arena.ts';
+import type { AmmoMode } from '../src/ammo.ts';
 import { Bot } from '../src/bot.ts';
 import { CATCH_SECONDS } from '../src/bubble.ts';
 import { GAME_SECONDS, Match } from '../src/match.ts';
-import { TICK_MS } from '../src/shared.ts';
+import { isAboard } from '../src/vehicles.ts';
 import { rocketsFor, ruin, thingCount, thingOf } from '../src/smash.ts';
+import type { TeamMode } from '../src/teams.ts';
+import { DT } from './drive.ts';
 
 /**
  * Whole games with bots, on every map, checking everything that any game should have in it at once: playing one
  * takes seconds, so anything new that's true of them all goes in here too, and not in more games of its own.
  */
-test('bots play whole games to the end on every map: with guns reloaded, ammo and loot boxes opened, people bubbled and hiding, and nobody stuck', () => {
-  let [catches, changes] = [0, 0];
-  // One of them with endless ammo, and no UFO forced.
-  for (const [n, [map, ammo]] of [...MAP_KINDS.map((kind) => [kind, 'limited'] as const), ['island', 'endless'] as const].entries()) {
-    const name = `${map}, ${ammo} ammo`;
+test('bots play whole games to the end on every map: with guns reloaded, ammo and loot boxes opened, people bubbled, hiding and driving, and nobody stuck', () => {
+  let [catches, changes, trips, furthest] = [0, 0, 0, 0];
+  const games: [MapKind, AmmoMode, TeamMode][] = [
+    ['city', 'limited', 'none'], ['island', 'limited', 'pairs'], ['suburbs', 'limited', 'none'], ['forest', 'limited', 'none'], ['neon', 'limited', 'pairs'], ['island', 'endless', 'none'],
+  ];
+  assert.deepEqual(new Set(games.map(([map]) => map)), new Set(MAP_KINDS));
+  for (const [n, [map, ammo, teams]] of games.entries()) {
+    const name = `${map}, ${ammo} ammo, ${teams} teams`;
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
     const random = seeded(n + 11);
-    const match = new Match(ids, random, ammo === 'limited' ? { map, ufos: 1 } : { map }, ammo);
+    // The one with endless ammo is as it comes. The rest have a UFO, and a third of everything that can break gone from the start.
+    const plain = ammo === 'endless';
+    const match = new Match(ids, random, plain ? { map } : { map, ufos: 1 }, ammo, teams, ids);
     const bots = ids.map((id) => new Bot(id, random));
     const caught = new Map<string, number>();
-    let [reloads, boxes] = [0, 0];
-    for (let i = 0; i < 20 * (GAME_SECONDS + 30) && !match.finished; i++) {
+    /** Where everyone in a vehicle last got somewhere, and when. */
+    const since = new Map<string, { x: number; z: number; t: number }>();
+    let [reloads, boxes, ruined] = [0, 0, plain];
+    for (let i = 0; i < 20 * (GAME_SECONDS + 60) && !match.finished; i++) {
+      if (!ruined && match.phase === 'play') {
+        ruined = true;
+        const a = match.arena!;
+        const all = Array.from({ length: thingCount(a) }, (_, id) => id).filter((id) => rocketsFor(a, thingOf(a, id)) > 0);
+        const { smashed } = match as unknown as { smashed: number[] };
+        smashed.push(...all.filter((_, k) => k % 3 === 0));
+        ruin(a, smashed, []);
+      }
       for (const bot of bots) bot.think(match);
       match.tick();
       const view = match.view('a');
@@ -31,12 +50,21 @@ test('bots play whole games to the end on every map: with guns reloaded, ammo an
       reloads += view.players.filter((p) => p.reload > 0).length;
       boxes += view.gone.filter((g) => match.arena!.pickups[g]!.kind === 'ammo').length;
       assert.equal(view.props.length, match.players.filter((p) => p.hiding).length);
+      const t = i * DT;
       for (const p of match.players) {
         assert.ok(Number.isFinite(p.x + p.y + p.z), name);
         for (const [loaded, spare] of p.ammo) assert.ok(loaded >= 0 && spare >= 0, name);
         caught.set(p.id, p.caught ? (caught.get(p.id) ?? 0) + 1 : 0);
-        assert.ok(caught.get(p.id)! <= CATCH_SECONDS / (TICK_MS / 1000) + 1, `${name}: ${p.id} was left in a bubble`);
+        assert.ok(caught.get(p.id)! <= CATCH_SECONDS / DT + 1, `${name}: ${p.id} was left in a bubble`);
         assert.ok(!p.hiding || (p.alive && p.disguise === p.hiding.kind), name);
+        if (!p.alive || !isAboard(p)) {
+          since.delete(p.id);
+          continue;
+        }
+        const at = since.get(p.id);
+        if (!at && p.driving >= 0) trips++;
+        if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 3) since.set(p.id, { x: p.x, z: p.z, t });
+        else assert.ok(t - at.t < 12, `${name}: ${p.id} has sat in one at ${p.x}, ${p.z} since ${at.t}`);
       }
     }
     assert.ok(match.finished, name);
@@ -45,12 +73,15 @@ test('bots play whole games to the end on every map: with guns reloaded, ammo an
     assert.equal(match.view().props.length, 0, name);
     assert.ok(match.lootOpened.length >= 1, `${name}: nobody opened a loot box`);
     assert.equal(new Set(match.lootOpened).size, match.lootOpened.length, name);
+    furthest = Math.max(furthest, ...match.players.map((p) => p.tally.driven));
     if (ammo === 'endless') continue;
     assert.ok(reloads > 0, `${name}: nobody reloaded`);
     assert.ok(boxes > 0, `${name}: nobody took an ammo box`);
   }
   assert.ok(catches > 0, 'nobody was caught in a bubble');
   assert.ok(changes > 0, 'nobody hid');
+  assert.ok(trips >= 3, `${trips} trips`);
+  assert.ok(furthest > 40, `${furthest} m at most`);
 });
 
 test('in the Forest, bots finish whole games with everything happening, and go down into valleys and come out again', () => {
@@ -99,33 +130,5 @@ test('in the City and the Suburbs, bots finish whole games with everything that 
     }
     assert.equal(match.phase, 'done', `${kind}: still ${match.phase} after ${ticks} ticks`);
     assert.ok(match.players.filter((p) => p.alive).length <= 1);
-  }
-});
-
-test('bots finish whole games with lots destroyed', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = Array.from({ length: 8 }, (_, i) => `bot${i}`);
-    const match = new Match(ids, seeded(31), {}, 'limited', 'none', ids);
-    match.useMap(kind, 5);
-    const random = seeded(9);
-    const bots = ids.map((id) => new Bot(id, random, 'normal'));
-    for (const id of ids) match.noGhosts.add(id);
-    while (match.phase !== 'play') {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-    }
-    // A third of everything there is, gone from the start.
-    const a = match.arena!;
-    const all = Array.from({ length: thingCount(a) }, (_, id) => id).filter((id) => rocketsFor(a, thingOf(a, id)) > 0);
-    const inside = match as unknown as { smashed: number[] };
-    inside.smashed.push(...all.filter((_, i) => i % 3 === 0));
-    ruin(a, inside.smashed, []);
-    for (let i = 0; i < 20 * 600 && match.phase === 'play'; i++) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-      for (const p of match.players) assert.ok([p.x, p.y, p.z].every(Number.isFinite));
-    }
-    assert.equal(match.phase, 'done', kind);
-    assert.ok(match.winnerIds().length > 0);
   }
 });

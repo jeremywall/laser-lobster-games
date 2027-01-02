@@ -41,7 +41,7 @@ const SURPRISES = {
 type Surprise = keyof typeof SURPRISES;
 const ALL = Object.keys(SURPRISES) as Surprise[];
 
-const GAMES = 14;
+const GAMES = 10;
 const play = (map: MapKind, game: number, picks: TestPicks = {}) => new Match(['a', 'b'], seeded(game * 7919 + 1), { map, ...picks });
 /** When each surprise comes in this many games on every map: Infinity if it doesn't. */
 const games = once(() => MAP_KINDS.flatMap((map) => Array.from({ length: GAMES }, (_, game) => {

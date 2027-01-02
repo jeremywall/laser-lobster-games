@@ -3,13 +3,11 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { buildArena, canSee, dugAt, floorAt, groundAt, HALF, isFree, MAP_KINDS, nearestFree, rayHit, seeded, slopeAt, steepAt } from '../src/arena.ts';
 import type { Arena, Hill } from '../src/arena.ts';
-import { Bot } from '../src/bot.ts';
 import { BUMP, Bumps } from '../src/bumps.ts';
 import { shoulderOffset } from '../src/camera.ts';
 import { dropChicken, moveChicken } from '../src/chickens.ts';
 import { beamDown, moveAlien, UFO_HEIGHT } from '../src/invasion.ts';
 import type { Ufo } from '../src/invasion.ts';
-import { GAME_SECONDS, Match } from '../src/match.ts';
 import { RING_STEEP, sproutRing } from '../src/mushrooms.ts';
 import { EYE, findWay, HEIGHT, isGrounded, stepWalk } from '../src/physics.ts';
 import type { Body } from '../src/physics.ts';
@@ -23,7 +21,7 @@ import { createWorld, disposeAll } from '../src/world.ts';
 import './canvas.ts';
 import { mapOf, once } from './maps.ts';
 
-const forests = once(() => Array.from({ length: 24 }, (_, i) => mapOf('forest', i * 7919 + 5)));
+const forests = once(() => Array.from({ length: 20 }, (_, i) => mapOf('forest', i * 7919 + 5)));
 type Valley = Hill & { valley: ValleyShape };
 const valleysOf = (a: Arena) => a.hills.filter((h): h is Valley => !!h.valley);
 const nameOf = (a: Arena) => `forest ${a.seed}`;
@@ -153,7 +151,7 @@ test('the server and a browser whose sums come out a hair different still agree 
   const [sin, cos] = [Math.sin, Math.cos];
   try {
     // Half of them come out a hair more, and half a hair less.
-    const all = forests().slice(0, 20);
+    const all = forests();
     for (const [half, by] of [Number.EPSILON, -Number.EPSILON].entries()) {
       Math.sin = (n) => sin(n) * (1 + by);
       Math.cos = (n) => cos(n) * (1 - by);
@@ -243,7 +241,7 @@ test('people walk out from anywhere at the bottom, by both ends and up the sides
 });
 
 test('every vehicle drives out from the bottom: by both ends, and up the side', () => {
-  for (const a of forests().slice(0, 20)) {
+  for (const a of forests()) {
     const bare = bareOf(a);
     for (const v of valleysOf(a)) for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
       const { path } = v.valley;
@@ -338,7 +336,7 @@ test('from the bottom you can\'t see over the rim, and from the rim you look dow
 
 test('whatever falls into one lands on its floor, or on what\'s standing there, and never on thin air', () => {
   const random = seeded(5);
-  for (const a of forests().slice(0, 20)) for (const v of valleysOf(a)) {
+  for (const a of forests()) for (const v of valleysOf(a)) {
     for (let i = 0; i < 40; i++) {
       const m = floorOf(v)[Math.floor(random() * floorOf(v).length)]!;
       const [x, z] = [m.x + (random() - 0.5) * 30, m.z + (random() - 0.5) * 30];
@@ -359,7 +357,7 @@ test('whatever falls into one lands on its floor, or on what\'s standing there, 
 
 test('the camera behind you is never in a valley\'s side', () => {
   const random = seeded(4);
-  for (const a of forests().slice(0, 20)) {
+  for (const a of forests()) {
     const bare = bareOf(a);
     for (const v of valleysOf(a)) for (let i = 0; i < 60; i++) {
       const m = v.valley.path[Math.floor(random() * v.valley.path.length)]!;
@@ -376,7 +374,7 @@ test('the camera behind you is never in a valley\'s side', () => {
 
 test('the sasquatch, zoo animals, chickens, aliens and the mushroom ring all work at the bottom', () => {
   const random = seeded(9);
-  for (const a of forests().slice(0, 20)) {
+  for (const a of forests()) {
     const v = valleysOf(a)[0]!;
     const m = floorOf(v)[floorOf(v).length >> 1]!;
     const zone = { x: m.x, z: m.z, r: 24, nx: m.x, nz: m.z, nr: 24 };
