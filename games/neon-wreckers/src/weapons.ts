@@ -62,7 +62,7 @@ export const LASER = {
 } as const;
 
 export const MISSILE = {
-  damage: 24,
+  damage: 22,
   /** Its speed, plus this share of the car's. */
   speed: 46,
   share: 0.8,
@@ -108,8 +108,8 @@ export const BLAST = {
 } as const;
 
 export const SLICK = {
-  damage: 12,
-  radius: 4.5,
+  damage: 15,
+  radius: 5,
   /** Seconds before it's slippery, which is long enough to drive off it. */
   arm: 0.6,
   life: 15,

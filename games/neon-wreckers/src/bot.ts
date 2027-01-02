@@ -147,7 +147,7 @@ export class Bot {
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
     this.random = random;
-    this.sway = 0.05 + random() * 0.07;
+    this.sway = 0.04 + random() * 0.06;
     this.phase = random() * 10;
     this.react = 0.15 + random() * 0.3;
     this.timid = 28 + random() * 20;
@@ -188,7 +188,7 @@ export class Bot {
     let steer = clamp(-off * 2.4, -1, 1);
     let gas = 1;
     // Too close and too far round to make the turn: slow down for it.
-    if (d < 20 && Math.abs(off) > 0.6 && speed > 13 && this.goal?.kind !== 'car') gas = -0.5;
+    if (d < 20 && Math.abs(off) > 0.6 && speed > (d < 9 ? 6 : 13) && this.goal?.kind !== 'car') gas = -0.5;
     if (this.backOff(me)) {
       gas = -1;
       steer = this.reverseSteer;

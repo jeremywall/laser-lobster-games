@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { NEON } from './scene.ts';
 import { Build } from './shapes.ts';
-import type { WeaponId } from './weapons.ts';
+import type { PadItem } from './weapons.ts';
 
 /** The car and the things round it. They all face +z, with y 0 at the ground. */
 
@@ -48,15 +48,113 @@ export function flameShape(): THREE.BufferGeometry {
   return b.place(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).done();
 }
 
-/** What floats over a pad. Each weapon has its own shape, so you can tell them apart without the color. */
-export const PICKUPS: Record<WeaponId, () => THREE.BufferGeometry> = {
+type V = readonly [number, number, number];
+const circle = (x: number, y: number, r: number, z: number, sides = 10): V[] =>
+  Array.from({ length: sides }, (_, i) => [x + Math.cos((i / sides) * Math.PI * 2) * r, y + Math.sin((i / sides) * Math.PI * 2) * r, z]);
+
+/**
+ * What floats over a pad. Each has its own shape, so you can tell them apart without the color.
+ * The same shapes are used for the weapons at work: a cassette in flight, a mirror ball on the
+ * floor, and the boombox and the magnet on a car's roof.
+ */
+export const PICKUPS: Record<PadItem, () => THREE.BufferGeometry> = {
   laser: () => new Build()
     .box(0, 0, 0.1, 0.5, 0.55, 2, '#e9e4ff')
     .box(0, 0.05, 1.3, 0.28, 0.28, 0.7, '#3b2f66')
     .box(0, 0.05, 1.72, 0.42, 0.42, 0.18, NEON.lime, 'glow')
     .box(0, 0.4, 0, 0.16, 0.25, 1.1, NEON.lime, 'glow')
     .box(0, -0.6, -0.4, 0.34, 0.8, 0.45, '#3b2f66').done(),
+  // A cassette lying flat, so it flies like a frisbee. Its label is the shooter's color.
+  missile: () => {
+    const b = new Build().box(0, 0, 0, 2.1, 0.34, 1.35, '#f4eeff').box(0, 0, 0.72, 1.3, 0.24, 0.16, '#3b2f66');
+    for (const y of [0.18, -0.18]) b.box(0, y, -0.12, 1.75, 0.04, 0.9, '#ffffff', 'paintGlow').box(0, y * 1.1, -0.06, 1.15, 0.06, 0.42, '#1b1230');
+    // The two reels, standing out from both sides.
+    for (const x of [-0.36, 0.36]) b.drum(x, -0.27, -0.06, 0.17, 0.17, 0.54, 6, '#ffffff', 'glow').box(x, 0, -0.06, 0.3, 0.52, 0.06, '#ff2438');
+    return b.done();
+  },
+  // A mirror ball.
+  mine: () => {
+    const b = new Build();
+    const colors = ['#f2ecff', '#8f7cc9', NEON.cyan, '#cfc4f2', NEON.magenta, '#a99ade'];
+    const at = (i: number, k: number): V => {
+      const [a, up] = [(i / 10) * Math.PI * 2, (k / 6) * Math.PI - Math.PI / 2];
+      return [Math.cos(a) * Math.cos(up) * 0.95, Math.sin(up) * 0.95, Math.sin(a) * Math.cos(up) * 0.95];
+    };
+    for (let k = 0; k < 6; k++) {
+      for (let i = 0; i < 10; i++) {
+        const corners = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)];
+        const color = colors[(i * 5 + k * 7 + ((i * k) % 3)) % colors.length]!;
+        b.face(k === 0 ? corners.slice(1) : k === 5 ? [corners[0]!, corners[1]!, corners[3]!] : corners, color, color.startsWith('#f') || color === NEON.cyan ? 'glow' : 'matte');
+      }
+    }
+    return b.drum(0, 0.9, 0, 0.25, 0.2, 0.25, 6, '#3b2f66').done();
+  },
+  blast: () => {
+    const b = new Build().box(0, 0, 0, 2.5, 1.3, 0.7, '#3b2f66').box(0, 0.42, 0.37, 0.8, 0.22, 0.06, NEON.cyan, 'glow').box(0, -0.15, 0.37, 0.7, 0.5, 0.06, '#1b1230');
+    for (const x of [-0.8, 0.8]) {
+      b.face(circle(x, -0.08, 0.48, 0.37), NEON.orange, 'glow').face(circle(x, -0.08, 0.38, 0.39), '#1b1230').face(circle(x, -0.08, 0.16, 0.41), '#f4eeff', 'glow');
+      b.box(x, 0.85, 0, 0.14, 0.45, 0.2, '#d9d2f0');
+    }
+    return b.box(0, 1.05, 0, 1.75, 0.14, 0.2, '#d9d2f0').strip([0.95, 0.65, -0.2], [1.5, 1.6, -0.2], 0.07, '#d9d2f0', 'matte').done();
+  },
+  // A tall can with a puff coming out of it.
+  slick: () => new Build()
+    .drum(0, -1, 0, 0.5, 0.5, 1.45, 10, '#ff8fcf').drum(0, -0.6, 0, 0.53, 0.53, 0.5, 10, '#ffffff', 'glow')
+    .drum(0, 0.45, 0, 0.5, 0.28, 0.2, 10, '#d9d2f0').drum(0, 0.65, 0, 0.2, 0.2, 0.3, 8, NEON.magenta, 'glow')
+    .box(0, 0.85, 0.5, 0.25, 0.25, 0.25, '#ffd3ec', 'glow').box(0.05, 0.9, 0.85, 0.4, 0.4, 0.35, '#ffb3de', 'glow').box(-0.05, 0.85, 1.3, 0.6, 0.6, 0.45, '#ff8fcf', 'glow').done(),
+  // A horseshoe, its ends pointing forward.
+  magnet: () => {
+    const b = new Build();
+    const at = (a: number): V => [Math.cos(a) * 0.85, 0, -0.2 - Math.sin(a) * 0.85];
+    for (let i = 0; i < 7; i++) b.strip(at((i / 7) * Math.PI), at(((i + 1.15) / 7) * Math.PI), 0.55, '#ff2438', 'matte');
+    for (const x of [-0.85, 0.85]) b.box(x, 0, 0.2, 0.55, 0.55, 0.85, '#ff2438').box(x, 0, 0.85, 0.57, 0.57, 0.5, '#ffffff', 'glow');
+    return b.done();
+  },
+  // A white box with a green plus on every side.
+  repair: () => {
+    const b = new Build().box(0, 0, 0, 1.9, 1.5, 1.2, '#f4eeff').box(0, 0.95, 0, 0.9, 0.16, 0.2, '#3b2f66');
+    for (const x of [-0.4, 0.4]) b.box(x, 0.82, 0, 0.16, 0.2, 0.2, '#3b2f66');
+    b.box(0, 0, 0, 1, 0.32, 1.28, '#12a84c', 'glow').box(0, 0, 0, 0.32, 1, 1.28, '#12a84c', 'glow');
+    return b.box(0, 0, 0, 1.98, 0.3, 0.8, '#12a84c', 'glow').box(0, 0, 0, 1.98, 0.9, 0.3, '#12a84c', 'glow').done();
+  },
+  // A lightning bolt.
+  turbo: () => new Build()
+    .prism([[-0.75, -0.1], [0.25, -0.1], [0.85, 1.35], [0, 1.35]], 0, 0.45, 0.45, '#ffe14a', 'glow')
+    .prism([[-0.35, -1.5], [0.8, 0.2], [-0.15, 0.2]], 0, 0.45, 0.45, '#ffe14a', 'glow')
+    .prism([[-0.15, 0.1], [0.8, 0.1], [0.8, 0.2], [-0.1, 0.2]], 0, 0.5, 0.5, NEON.cyan, 'glow').done(),
 };
+
+/** A band 1 unit out, lying on the floor: round a mine, and a blast spreading out. In the player's color. */
+export function ringShape(): THREE.BufferGeometry {
+  const b = new Build();
+  const n = 32;
+  const at = (i: number, r: number, y: number): V => [Math.cos((i / n) * Math.PI * 2) * r, y, Math.sin((i / n) * Math.PI * 2) * r];
+  for (let i = 0; i < n; i++) {
+    b.face([at(i, 1, 0), at(i, 0.98, 0.22), at(i + 1, 0.98, 0.22), at(i + 1, 1, 0)], '#ffffff', 'paintGlow');
+    b.face([at(i + 1, 0.92, 0), at(i + 1, 0.94, 0.22), at(i, 0.94, 0.22), at(i, 0.92, 0)], '#ffffff', 'paintGlow');
+    b.face([at(i, 0.94, 0.22), at(i + 1, 0.94, 0.22), at(i + 1, 0.98, 0.22), at(i, 0.98, 0.22)], NEON.white, 'glow');
+  }
+  return b.done();
+}
+
+/** A puddle of hairspray, 1 unit out: a wobbly pink patch with lighter swirls and bubbles on it. */
+export function puddleShape(): THREE.BufferGeometry {
+  const b = new Build();
+  const blob = (x: number, z: number, r: number, y: number, color: string) => {
+    const at = (i: number): V => {
+      const a = (i / 24) * Math.PI * 2;
+      const out = r * (0.9 + 0.1 * Math.sin(a * 5 + x * 9));
+      return [x + Math.cos(a) * out, y, z + Math.sin(a) * out];
+    };
+    for (let i = 0; i < 24; i++) b.face([[x, y, z], at(i + 1), at(i)], color, 'glow');
+  };
+  blob(0, 0, 1, 0.07, '#e0479c');
+  blob(0, 0, 0.9, 0.09, '#ff7cc6');
+  blob(-0.25, 0.3, 0.34, 0.11, '#ffb3de');
+  blob(0.4, -0.25, 0.24, 0.11, '#ffb3de');
+  for (const [x, z, r] of [[0.15, 0.55, 0.08], [-0.5, -0.3, 0.1], [0.62, 0.2, 0.07], [-0.1, -0.6, 0.06]] as const) blob(x, z, r, 0.13, '#ffffff');
+  return b.done();
+}
 
 /** The driver, floating down. */
 export function chuteShape(): THREE.BufferGeometry {
