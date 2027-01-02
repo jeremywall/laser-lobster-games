@@ -225,8 +225,9 @@ test('foundations moved nothing: everything stands where it did before there wer
   const where = (a: Arena) => createHash('sha256').update(JSON.stringify([
     a.boxes.map((b) => [b.x0, b.x1, b.z0, b.z1, b.look, b.tint]), a.trees, a.hills, a.strips, a.pickups, a.loot, a.pads, a.bushes, a.vehicles,
   ])).digest('hex').slice(0, 16);
+  // The Forest was laid out afresh for its valleys in 1.19.0, and this is how.
   const before = {
-    island: { 5: '9b7765eab7647e94', 77: 'a18b5bf8b7de02b4', 1234: '022a1ffd2f62a71b' }, forest: { 5: '1f7c265b754a5359', 77: 'ccf8954821abf5ee', 1234: '494a158584b463c1' },
+    island: { 5: '9b7765eab7647e94', 77: 'a18b5bf8b7de02b4', 1234: '022a1ffd2f62a71b' }, forest: { 5: '1f93c10f78647471', 77: '7e3fbe988e944820', 1234: 'fc1dd8276e45e0e0' },
   };
   for (const kind of ['island', 'forest'] as const) for (const seed of [5, 77, 1234] as const) assert.equal(where(maps.find((a) => a.kind === kind && a.seed === seed)!), before[kind][seed], `${kind} ${seed}`);
 });

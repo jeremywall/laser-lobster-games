@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISGUISES_ON, FOOT_DEEP, groundAt, HALF, INLAND, raiseAt, raiseOf, raiseUnder, RISES, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, dugAt, FOOT_DEEP, groundAt, HALF, INLAND, raiseAt, raiseOf, raiseUnder, RISES, ROOFS, SHORE, isFree, seeded, steepAt, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { bittenMaterial, createBites } from './bites.ts';
 import { trimGone } from './cracks.ts';
@@ -150,10 +150,12 @@ function swayingShadow(wind: Wind, amount: number, from: number, to: number, key
 /**
  * How the hills look: the bare earth on their steep sides and how steep that starts and is all there
  * is, how much a ridge is lightened and a gully darkened for each unit it's above or below what's
- * `round` it, and how much of a hill this high still shows through the thickest fog.
+ * `round` it, and how much of a hill this high still shows through the thickest fog. A valley's floor is mossy from
+ * the first of these depths, and as dark as `moss` makes the ground from the second, and its sides are bare from a bit less steep (`dugBare`).
  */
 const HILL_LOOK = {
   earth: { island: 0x9c8f66, forest: 0x6f6853 }, bare: [0.42, 0.66] as const, round: 5, fold: 0.22, shows: 0.1, high: [3, 20] as const,
+  moss: [0.5, 0.66, 0.42] as const, mossy: [3, 8] as const, dugBare: [0.33, 0.55] as const,
 };
 /**
  * The upper part of a hill never quite disappears into the fog, so you can make out its shape from
@@ -799,14 +801,18 @@ export function createWorld(arena: Arena, rung: number): World {
     earth.setRGB(earth.r / under.r, earth.g / under.g, earth.b / under.b);
     /** The color at (x, z), `y` up on ground this steep, and how light it is. */
     const look = (x: number, y: number, z: number, steep: number): [number, number, number, number] => {
-      if (y <= 0) return [1, 1, 1, 1];
+      const dug = dugAt(arena, x, z);
+      if (y <= 0 && dug <= 0) return [1, 1, 1, 1];
       const d = HILL_LOOK.round;
       const fold = y - (height(x + d, z) + height(x - d, z) + height(x, z + d) + height(x, z - d)) / 4;
       const light = 1 + THREE.MathUtils.clamp(fold * HILL_LOOK.fold, -0.35, 0.3);
       const patchy = 0.06 * (Math.sin(x * 0.9 + z * 0.4) + Math.sin(z * 0.7 - x * 0.5));
-      const bare = THREE.MathUtils.smoothstep(steep + patchy, ...HILL_LOOK.bare) * 0.85;
-      const part = (c: number) => (1 + (c - 1) * bare) * light;
-      return [part(earth.r), part(earth.g), part(earth.b), light];
+      const [from, all] = dug > 1 ? HILL_LOOK.dugBare : HILL_LOOK.bare;
+      const bare = THREE.MathUtils.smoothstep(steep + patchy, from, all) * 0.85;
+      const mossy = THREE.MathUtils.smoothstep(dug, ...HILL_LOOK.mossy);
+      const part = (c: number, moss: number) => (1 + (moss - 1) * mossy + (c - 1 - (moss - 1) * mossy) * bare) * light;
+      const [red, green, blue] = HILL_LOOK.moss;
+      return [part(earth.r, red), part(earth.g, green), part(earth.b, blue), light];
     };
     const colors = new Float32Array(position.count * 3);
     for (let i = 0; i < position.count; i++) {
@@ -918,7 +924,15 @@ export function createWorld(arena: Arena, rung: number): World {
   };
   if (!arena.round) {
     ground.base.setColor(mood.ground);
-    ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
+    const spread = baseGrass ? 6 : 5;
+    if (arena.deepest < 0) {
+      // The flat ground stops just inside the map's edge, which nothing's dug out of, or it would be a lid on the valleys.
+      const hole = HALF - 1;
+      ground.base.top(-far, far, -0.02, hole, far, spread);
+      ground.base.top(-far, far, -0.02, -far, -hole, spread);
+      ground.base.top(hole, far, -0.02, -hole, hole, spread);
+      ground.base.top(-far, -hole, -0.02, -hole, hole, spread);
+    } else ground.base.top(-far, far, -0.02, -far, far, spread);
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
       const sheet = new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / cell, (HALF * 2) / cell);

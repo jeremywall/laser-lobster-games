@@ -11,9 +11,11 @@ import { bigHeight, bigHill, exact } from './hills.ts';
 import type { BigShape } from './hills.ts';
 import { STANDS } from './ground.ts';
 import type { GroundItem } from './ground.ts';
-import { footOn, leanBox, leanHit, leanOut, leanTop, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
+import { footOn, leanBox, leanHit, leanOut, leanTop, NOWHERE, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
 import type { Footing, Lean, Rest, Run, Up } from './lean.ts';
 import type { PickupKind } from './shared.ts';
+import { digValley, planValley, shapeAt, THIRD_CHANCE } from './valleys.ts';
+import type { ValleyPlan, ValleyShape } from './valleys.ts';
 import type { VehicleKind } from './vehicles.ts';
 
 export type MapKind = 'city' | 'island' | 'suburbs' | 'forest';
@@ -93,8 +95,18 @@ const BIG_APART = 0.8;
 const BIG_CLEARING = 16;
 /** Island hills stay this far inside the grass, so the beach stays flat. */
 const HILL_BEACH = 8;
-/** Forest hills stay this far inside the map's edge, so the low wall round it stays on flat ground. */
+/** Forest hills and valleys stay this far inside the map's edge, so the low wall round it stays on flat ground. */
 const HILL_EDGE = 12;
+/** Valleys' rims stay this far from the very middle of the Forest, so its clearing is on flat ground... */
+const VALLEY_CLEARING = 26;
+/** ...and the other hills keep their middles at least this share of their radius from anywhere that's dug out. */
+const VALLEY_APART = 0.72;
+/** What's put on each valley's floor first, to fight behind, on top of whatever else ends up there: from the first of these to the second. */
+const VALLEY_ROCKS = [3, 5] as const;
+const VALLEY_LOGS = [2, 3] as const;
+const VALLEY_TREES = [6, 10] as const;
+/** And what's worth going down there for: each valley has one of the first and one of the second. */
+const VALLEY_PICKUPS: readonly (readonly PickupKind[])[] = [['sniper', 'rpg', 'shotgun'], ['armor', 'shield']];
 /**
  * Change these to tune the rises in the City and the Suburbs: wide and low, so you notice a street climbing or
  * dipping, not a hill. How many each map tries for, how wide they are (the radius), how high, and how steep the ground
@@ -193,9 +205,9 @@ function roofFor(b: { x0: number; x1: number; z0: number; z1: number; h: number;
   return { x0, x1, z0, z1, base: b.h, top, slopes };
 }
 
-/** How high a roof is at (x, z), or -1 if that's off its edge. */
+/** How high a roof is at (x, z), or `NOWHERE` if that's off its edge. */
 export function roofAt(r: Roof, x: number, z: number): number {
-  if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1) return -1;
+  if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1) return NOWHERE;
   let y = r.top;
   for (const [nx, nz, d] of r.slopes) y = Math.min(y, d - nx * x - nz * z);
   return y;
@@ -217,7 +229,11 @@ export interface Pad { x: number; z: number; y?: number }
  * A hill: `h` high, and down to nothing by `r` from its middle. A plain one is round, easing smoothly
  * down from the middle. A big one has a shape of its own, and its top is at or near its middle.
  */
-export interface Hill { x: number; z: number; r: number; h: number; big?: BigShape }
+export interface Hill {
+  x: number; z: number; r: number; h: number; big?: BigShape;
+  /** It's a valley instead (see valleys.ts): `h` is how low its floor gets, which is less than 0, and this is what's dug out. */
+  valley?: ValleyShape;
+}
 /** A garden gnome standing on a lawn, a bush, or a trash can, facing `yaw`. Just for show: nothing bumps into it. */
 export interface Ornament { x: number; z: number; yaw: number }
 /** A vehicle to drive, standing on the ground facing `yaw` (see vehicles.ts). The parked cars in `boxes` are only cover. */
@@ -246,10 +262,12 @@ export interface Arena {
   trashcans: Ornament[];
   /** Where the vehicles start. */
   vehicles: VehicleSpot[];
-  /** The Island's and the Forest's hills, and the City's and the Suburbs' rises. */
+  /** The Island's and the Forest's hills, the City's and the Suburbs' rises, and the Forest's valleys, which come last. */
   hills: Hill[];
   /** No ground anywhere is higher than this. */
   peak: number;
+  /** And none is lower than this. It's 0 but in the Forest, which has valleys. */
+  deepest: number;
 }
 
 export const trunkRadius = (t: Pick<Tree, 'size'>) => 0.4 * t.size;
@@ -275,7 +293,7 @@ export function seeded(seed: number) {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-/** How high the ground is at (x, z): 0, except on a hill. */
+/** How high the ground is at (x, z): 0, except on a hill, and less than that in a valley. */
 export function groundAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
   return heightOf(a.hills, x, z);
 }
@@ -287,7 +305,19 @@ function heightOf(hills: readonly Hill[], x: number, z: number): number {
     const dz = z - hill.z;
     const near = (dx * dx + dz * dz) / (hill.r * hill.r);
     if (near >= 1) continue;
-    y += hill.big ? bigHeight(hill.big, dx, dz) : hill.h * (1 - near) * (1 - near);
+    const shape = hill.big ?? hill.valley;
+    y += shape ? bigHeight(shape, dx, dz) : hill.h * (1 - near) * (1 - near);
+  }
+  return y;
+}
+
+/** How much a valley's been dug out at (x, z): how far below the land round it the ground is, or 0 if it isn't in one. */
+export function dugAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
+  let y = 0;
+  for (const hill of a.hills) {
+    if (!hill.valley) continue;
+    const [dx, dz] = [x - hill.x, z - hill.z];
+    if (dx * dx + dz * dz < hill.r * hill.r) y -= bigHeight(hill.valley, dx, dz);
   }
   return y;
 }
@@ -371,8 +401,9 @@ function buildHills(kind: MapKind, seed: number): Hill[] {
   const random = seeded(seed ^ 0x5bd1e995);
   const between = (min: number, max: number) => min + random() * (max - min);
   const bigs = Array.from({ length: spec.big }, (_, i) => bigHill(random, i === 0));
+  const digs = kind === 'forest' ? seeded(seed ^ 0x19a4c116) : null;
   /** Puts one down somewhere it doesn't pile up on the others, if there's room. */
-  const place = (hills: Hill[], hill: Hill) => {
+  const place = (hills: Hill[], hill: Hill, dug: readonly Dug[] = []) => {
     const { r } = hill;
     if (kind === 'island') {
       const angle = random() * Math.PI * 2;
@@ -385,22 +416,83 @@ function buildHills(kind: MapKind, seed: number): Hill[] {
     }
     // Hills can run into each other, but not pile up into one big mountain.
     if (hills.some((o) => Math.hypot(o.x - hill.x, o.z - hill.z) < (o.r + r) * (o.big && hill.big ? BIG_APART : HILL_APART))) return;
+    // And only the foot of one is ever in a valley's way.
+    if (dug.some(([x, z]) => (x - hill.x) * (x - hill.x) + (z - hill.z) * (z - hill.z) < r * r * VALLEY_APART * VALLEY_APART)) return;
     hills.push(hill);
   };
   // Now and then the first few leave no room for the rest, so it starts again.
   let best: Hill[] = [];
+  let valleys: ValleyPlan[] = [];
   for (let round = 0; round < 60 && best.length < spec.count; round++) {
     const hills: Hill[] = [];
     for (let i = 0; i < spec.big * 20 && hills.length < spec.big; i++) place(hills, { x: 0, z: 0, ...bigs[hills.length]! });
     if (hills.length < spec.big) continue;
+    const plans = digs ? planValleys(hills, digs) : [];
+    if (!plans) continue;
+    const dug = plans.flatMap((plan) => plan.rim);
     for (let i = 0; i < spec.count * 30 && hills.length < spec.count; i++) {
       const r = exact(between(...spec.radius));
-      place(hills, { x: 0, z: 0, r, h: exact(r * between(...HILL_STEEP)) });
+      const hill: Hill = { x: 0, z: 0, r, h: exact(r * between(...HILL_STEEP)) };
+      place(hills, hill, dug);
     }
-    if (hills.length > best.length) best = hills;
+    if (hills.length > best.length) [best, valleys] = [hills, plans.map(({ plan }) => plan)];
   }
+  const land = [...best];
+  for (const plan of valleys) best.push(digValley(plan, (x, z) => heightOf(land, x, z)));
   return best;
 }
+
+/** A spot on the outline of what a valley digs out, or inside it. */
+type Dug = readonly [x: number, z: number];
+
+/**
+ * Where a Forest's valleys run, and spots all over what each digs out: the main one, then one or two others. They go clear of its middle, its
+ * edge, its big hills and each other, though one can run right along a big hill's foot. Null if the big hills left no room for them.
+ */
+function planValleys(bigs: readonly Hill[], random: () => number): { plan: ValleyPlan; rim: Dug[] }[] | null {
+  const plans: { plan: ValleyPlan; rim: Dug[] }[] = [];
+  const edge = HALF - HILL_EDGE;
+  /** Whether its middle can go here, with `by` of it either side. Most don't fit, and this finds nearly all of those quickly. */
+  const fits = (x: number, z: number, by: number) => Math.abs(x) < edge - by && Math.abs(z) < edge - by && x * x + z * z > (VALLEY_CLEARING + by) * (VALLEY_CLEARING + by)
+    && bigs.every((o) => heightOf([o], x, z) < 0.5 && (by < 12 || [[by, 0], [-by, 0], [0, by], [0, -by]].every(([dx, dz]) => heightOf([o], x + dx!, z + dz!) < 4)))
+    && plans.every(({ plan }) => shapeAt(plan, x, z) > 8 + by * 0.5);
+  const dig = (kind: 'main' | 'other' | 'third', tries: number): boolean => {
+    for (let i = 0; i < tries; i++) {
+      const room = edge - 30;
+      const plan = planValley(random, kind, exact((random() * 2 - 1) * room), exact((random() * 2 - 1) * room), random() * Math.PI * 2, fits);
+      if (!plan) continue;
+      const rim: Dug[] = [];
+      let clear = true;
+      // A rough look first: that's enough to tell for most of the ones that don't fit.
+      for (const step of [VALLEY_LOOK * 4, VALLEY_LOOK]) for (let x = Math.floor(plan.x0); clear && x <= plan.x1; x += step) for (let z = Math.floor(plan.z0); clear && z <= plan.z1; z += step) {
+        const shape = shapeAt(plan, x, z);
+        // No big hill's higher than this, so it's well clear, and it's a while before it isn't.
+        if (shape > 30) {
+          z += Math.floor((shape - 30) / step) * step;
+          continue;
+        }
+        // A big hill's side has to be well under it, or it'd cut into it.
+        for (const o of bigs) if (clear && (x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < o.r * o.r) {
+          const y = heightOf([o], x, z);
+          if (y > 0.5 && shape < y + 4) clear = false;
+        }
+        if (shape > 4 || !clear) continue;
+        // Another valley's rim is at least a path's width from this one's.
+        clear = Math.abs(x) < edge - VALLEY_LOOK && Math.abs(z) < edge - VALLEY_LOOK && x * x + z * z > VALLEY_CLEARING * VALLEY_CLEARING && plans.every((o) => shapeAt(o.plan, x, z) >= 8);
+        if (step === VALLEY_LOOK) rim.push([x, z]);
+      }
+      if (!clear) continue;
+      plans.push({ plan, rim });
+      return true;
+    }
+    return false;
+  };
+  if (!dig('main', 400) || !dig('other', 400)) return null;
+  if (random() < THIRD_CHANCE) dig('third', 1500);
+  return plans;
+}
+/** How far apart a valley's looked at, for whether it fits. */
+const VALLEY_LOOK = 4;
 
 /** How steep a hill with nothing but a height and a radius is at its steepest, for a height the same as its radius. */
 const PLAIN_STEEP = 8 / (3 * Math.sqrt(3));
@@ -463,6 +555,12 @@ function peakOf(a: Pick<Arena, 'hills'>): number {
   return top + 0.5;
 }
 
+/** And the lowest. */
+function deepestOf(a: Pick<Arena, 'hills'>): number {
+  const floors = a.hills.filter((hill) => hill.valley).map((hill) => hill.h);
+  return floors.length === 0 ? 0 : Math.min(...floors) - 0.5;
+}
+
 /** Whether a point is on the map at all, keeping `margin` from the edge. */
 export function isInside(a: Arena, x: number, z: number, margin = 0): boolean {
   if (a.round) return Math.hypot(x, z) <= SHORE - margin;
@@ -492,9 +590,10 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?: Hill[]): Arena {
   const hills = land ?? buildHills(kind, seed);
   const a: Arena = {
-    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, peak: 0,
+    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, peak: 0, deepest: 0,
   };
   a.peak = peakOf(a);
+  a.deepest = deepestOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
   const groundUnder = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
@@ -570,6 +669,9 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   };
   const crate = (x: number, z: number) => box(x, z, 1.5, 1.5, 1.5, 'crate', 1.5);
   const rock = (x: number, z: number) => box(x, z, between(1.6, 4.5), between(1.6, 4.5), between(0.9, 2.8), 'rock', 2.5);
+  const log = (x: number, z: number) => (random() < 0.5 ? box(x, z, 6, 0.9, 0.9, 'log', 2.5) : box(x, z, 0.9, 6, 0.9, 'log', 2.5));
+  /** The random numbers for what's put in valleys. */
+  const down = seeded(seed ^ 0x748f82ee);
 
   if (kind === 'city') buildCity(a, random, box, tree, crate);
   else if (kind === 'suburbs') buildSuburbs(a, random, box, tree);
@@ -589,15 +691,25 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
       return spot;
     })];
     const inClearing = (x: number, z: number) => clearings.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+    for (const { valley } of hills) {
+      if (!valley) continue;
+      const some = ([least, most]: readonly [number, number]) => least + Math.floor(down() * (most - least + 1));
+      const furnish = (count: number, place: (x: number, z: number) => boolean) => {
+        for (let i = 0, placed = 0; i < count * 30 && placed < count; i++) if (place(...floorSpot(valley, down))) placed++;
+      };
+      furnish(some(VALLEY_ROCKS), rock);
+      furnish(some(VALLEY_LOGS), log);
+      furnish(some(VALLEY_TREES), (x, z) => tree(x, z, 0.9 + down() * 0.6, down() < 0.7 ? 'pine' : 'round', 5));
+    }
       // Up to 16 cabins. Hills leave less room, so it keeps trying a while.
     for (let i = 0, built = 0; i < 80 && built < 16; i++) {
       const { x, z } = anywhere(15);
       if (Math.hypot(x, z) > 25 && box(x, z, 8, 6, 4, 'cabin', 6)) built++;
     }
-    scatter(150, 1600, rock);
-    scatter(75, 1200, (x, z) => (random() < 0.5 ? box(x, z, 6, 0.9, 0.9, 'log', 2.5) : box(x, z, 0.9, 6, 0.9, 'log', 2.5)));
+    scatter(150 - a.boxes.filter((b) => b.look === 'rock').length, 1600, rock);
+    scatter(75 - a.boxes.filter((b) => b.look === 'log').length, 1200, log);
     scatter(45, 900, crate);
-    scatter(1100, 13000, (x, z) => !inClearing(x, z)
+    scatter(1100 - a.trees.length, 13000, (x, z) => !inClearing(x, z)
       && tree(x, z, between(0.9, 1.5), random() < 0.7 ? 'pine' : 'round', 3.4));
     for (const c of clearings) {
       const r = c.r - 2;
@@ -619,6 +731,16 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
     ['shotgun', 3], ['sniper', 2], ['rpg', 2], ['health', 4], ['shield', 3], ['armor', 3],
   ];
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
+  // Each valley gets a couple first, so there's a reason to go down there.
+  for (const { valley } of hills) {
+    if (!valley) continue;
+    for (const kinds of VALLEY_PICKUPS) for (let i = 0; i < 300; i++) {
+      const [x, z] = floorSpot(valley, down);
+      if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD) || steepAt(a, x, z) > PICKUP_STEEP) continue;
+      a.pickups.push({ x, z, y: groundAt(a, x, z), kind: kinds[Math.floor(down() * kinds.length)]! });
+      break;
+    }
+  }
   for (let i = 0; i < 16000 && a.pickups.length < PICKUP_COUNT; i++) {
     const { x, z } = anywhere(6);
     if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
@@ -670,6 +792,14 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   // And the vehicles last, with their own random numbers too, so they move nothing.
   placeVehicles(a, seeded(seed ^ 0x428a2f98));
   return a;
+}
+
+/** Somewhere on a valley's floor. */
+function floorSpot({ path }: ValleyShape, random: () => number): [x: number, z: number] {
+  const low = Math.min(...path.map((m) => m.y));
+  const floor = path.filter((m) => m.y < low * 0.8);
+  const { x, z, wide } = floor[Math.floor(random() * floor.length)]!;
+  return [x + (random() * 2 - 1) * wide, z + (random() * 2 - 1) * wide];
 }
 
 /** The bounce pad someone standing here is on, or -1. */
@@ -961,27 +1091,27 @@ export function upAt(a: Arena, x: number, z: number, y: number): Up {
 
 /**
  * If you were standing on a roof or a leaning top and its surface now drops away under (x, z) by no more than a
- * step, the height to follow it down to. Otherwise -1.
+ * step, the height to follow it down to. Otherwise `NOWHERE`.
  */
 export function roofBelow(a: Arena, x: number, z: number, y: number): number {
-  let best = -1;
+  let best = NOWHERE;
   for (const s of a.boxes) {
     if (!s.roof && !s.lean && !s.run) continue;
-    const top = s.lean ? leanTop(s.lean, x, z) : s.roof ? roofAt(s.roof, x, z) : x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 ? flatTop(s, x, z) : -1;
-    if (top >= 0 && top <= y && top >= y - ROOF_STEP && top > best) best = top;
+    const top = s.lean ? leanTop(s.lean, x, z) : s.roof ? roofAt(s.roof, x, z) : x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 ? flatTop(s, x, z) : NOWHERE;
+    if (top <= y && top >= y - ROOF_STEP && top > best) best = top;
   }
   return best;
 }
 
 /**
  * If you were standing on the ground and it now drops away under (x, z) by no more than
- * SLOPE_STEP, with nothing in between, the height to follow it down to. Otherwise -1. That's
+ * SLOPE_STEP, with nothing in between, the height to follow it down to. Otherwise `NOWHERE`. That's
  * walking down a hill.
  */
 export function slopeBelow(a: Arena, x: number, z: number, y: number): number {
-  if (a.hills.length === 0) return -1;
+  if (a.hills.length === 0) return NOWHERE;
   const ground = groundAt(a, x, z);
-  if (ground >= y || ground < y - SLOPE_STEP || floorAt(a, x, z, y) > ground) return -1;
+  if (ground >= y || ground < y - SLOPE_STEP || floorAt(a, x, z, y) > ground) return NOWHERE;
   return ground;
 }
 
@@ -1090,8 +1220,9 @@ const ends: number[] = [];
  * it, taking longer steps the higher above it is, then narrows down where it went in.
  */
 function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
-  /** Where it would reach y = 0, which is as low as the ground gets. */
-  const bottom = dy < -1e-6 ? Math.min(max, -oy / dy) : max;
+  /** Where it would reach y = 0, which is as low as the ground gets but in a valley. */
+  const zero = dy < -1e-6 ? -oy / dy : max;
+  const bottom = Math.min(max, zero);
   if (a.hills.length === 0) return bottom;
   // Only the part of the ray below the highest hilltop can hit one.
   let from = 0;
@@ -1100,7 +1231,7 @@ function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy:
     if (dy > -1e-6) return max;
     from = (oy - a.peak) / -dy;
   }
-  if (dy < -1e-6) to = Math.min(to, oy / -dy);
+  if (dy < -1e-6) to = Math.min(to, (oy - a.deepest) / -dy);
   else if (dy > 1e-6) to = Math.min(to, (a.peak - oy) / dy);
   if (from >= to) return max;
   // Only hills it passes over matter.
@@ -1138,7 +1269,7 @@ function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy:
     }
     if (!over) {
       // On to the next hill, over ground that's flat.
-      if (next >= to) return bottom;
+      if (next >= to || (zero >= t && zero <= next)) return bottom;
       [t, was] = [next, Math.max(0, oy + dy * next)];
       continue;
     }
@@ -1157,8 +1288,8 @@ function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy:
     }
     [t, was] = [next, now];
   }
-  // Below y = 0 is always under the ground.
-  return was >= 0 ? bottom : max;
+  // Below y = 0 is always under the ground, on a map with no valleys.
+  return was >= 0 && a.deepest === 0 ? bottom : max;
 }
 
 /**
