@@ -18,12 +18,13 @@ interface Kind { deep: [number, number]; long: [number, number]; wide: [number, 
 /**
  * Change these to tune the valleys. How deep the floor is, how long a valley is along its middle from rim to rim, half
  * how wide its floor is, and how steep its sides are (rise over run). Each Forest has one main one and one
- * other. A third, if there's room, is as small as the others get.
+ * other. A third, if there's room, is as small as the others get. Neon has one of its own, which is folded out of flat pieces afterwards (see mountains.ts).
  */
-export const VALLEYS: Record<'main' | 'other' | 'third', Kind> = {
+export const VALLEYS: Record<'main' | 'other' | 'third' | 'canyon', Kind> = {
   main: { deep: [11.6, 13.2], long: [128, 172], wide: [5.5, 8.5], steep: [0.54, 0.645] },
   other: { deep: [7.6, 9.3], long: [98, 134], wide: [7.5, 11], steep: [0.45, 0.61] },
   third: { deep: [7.6, 8.4], long: [94, 104], wide: [7.5, 9], steep: [0.52, 0.58] },
+  canyon: { deep: [9.5, 11.5], long: [118, 158], wide: [7.5, 10], steep: [0.5, 0.58] },
 };
 /** How often there's a third, if there's room, which there isn't very often. */
 export const THIRD_CHANCE = 0.75;

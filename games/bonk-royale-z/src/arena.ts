@@ -1,5 +1,5 @@
 /**
- * The four maps. The server and every browser build exactly the same one from
+ * The five maps. The server and every browser build exactly the same one from
  * the same kind and seed, so only those two numbers cross the network.
  *
  * x and z run along the ground and y is up. One unit is about a meter. A yaw of
@@ -13,13 +13,15 @@ import { STANDS } from './ground.ts';
 import type { GroundItem } from './ground.ts';
 import { footOn, leanBox, leanHit, leanOut, leanTop, NOWHERE, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
 import type { Footing, Lean, Rest, Run, Up } from './lean.ts';
+import { buildNeon, LOW_COUNT, neonLand, neonStrip, TALL_COUNT } from './neon.ts';
+import type { NeonStrip } from './neon.ts';
 import type { PickupKind } from './shared.ts';
 import { digValley, planValley, shapeAt, THIRD_CHANCE } from './valleys.ts';
 import type { ValleyPlan, ValleyShape } from './valleys.ts';
 import type { VehicleKind } from './vehicles.ts';
 
-export type MapKind = 'city' | 'island' | 'suburbs' | 'forest';
-export const MAP_KINDS: MapKind[] = ['city', 'island', 'suburbs', 'forest'];
+export type MapKind = 'city' | 'island' | 'suburbs' | 'forest' | 'neon';
+export const MAP_KINDS: MapKind[] = ['city', 'island', 'suburbs', 'forest', 'neon'];
 
 /** Square maps run from -HALF to HALF both ways. */
 export const HALF = 210;
@@ -42,7 +44,7 @@ export const AMMO_COUNT = 45;
 export const BUBBLE_GUN_COUNT = 20;
 /** The disguises that fit in on each map (see disguise.ts), and how many there are to find: half of each. */
 export const DISGUISES_ON: Record<MapKind, readonly [DisguiseKind, DisguiseKind]> = {
-  forest: ['bush', 'tree'], suburbs: ['gnome', 'bush'], city: ['crate', 'trashcan'], island: ['palm', 'crate'],
+  forest: ['bush', 'tree'], suburbs: ['gnome', 'bush'], city: ['crate', 'trashcan'], island: ['palm', 'crate'], neon: ['crate', 'palm'],
 };
 export const DISGUISE_COUNT = 28;
 /** How many bushes the Forest gets, the share of Suburbs houses with one or two against a wall, and how many trash cans the City gets. */
@@ -59,6 +61,7 @@ export const VEHICLES_ON: Record<MapKind, Record<VehicleKind, number>> = {
   suburbs: { car: 3, kart: 2, cart: 2, trike: 3, tub: 3, basket: 3 },
   forest: { car: 0, kart: 3, cart: 3, trike: 3, tub: 3, basket: 4 },
   island: { car: 0, kart: 3, cart: 3, trike: 3, tub: 4, basket: 3 },
+  neon: { car: 3, kart: 3, cart: 2, trike: 2, tub: 3, basket: 3 },
 };
 /** How far apart they keep, how much room each has round it, and how much clear road in front. */
 const VEHICLE_SPREAD = 45;
@@ -80,11 +83,12 @@ export const PAD_RADIUS = 1.7;
  * Change these to tune the hills on the Island and in the Forest: how many each map gets, how many
  * of those are big ones (see hills.ts), how wide the others are (the radius, picked at random in this
  * range) and how steep (each one's height is its radius times a share picked in this range). The
- * City and the Suburbs have rises instead (`RISES`).
+ * City and the Suburbs have rises instead (`RISES`), and Neon has folded mountains, which neon.ts puts down by its own rules.
  */
 export const HILLS: Partial<Record<MapKind, { count: number; big: number; radius: [number, number] }>> = {
   island: { count: 9, big: 3, radius: [26, 50] },
   forest: { count: 16, big: 5, radius: [26, 58] },
+  neon: { count: 1 + TALL_COUNT + LOW_COUNT, big: 1 + TALL_COUNT, radius: [30, 45] },
 };
 export const HILL_STEEP: [number, number] = [0.1, 0.19];
 /** Two hills' middles stay at least this share of their radii added together apart. */
@@ -149,7 +153,7 @@ const CLEARING_TILT = 3;
 
 export type Look =
   | 'building' | 'house' | 'shed' | 'crate' | 'rock' | 'car' | 'fence' | 'hedge' | 'hut' | 'cabin' | 'log'
-  | 'tower' | 'fountain' | 'bench';
+  | 'tower' | 'fountain' | 'bench' | 'cube' | 'pyramid' | 'wall';
 
 /**
  * A pitched roof on top of a box's walls. It's a solid wedge from `base` (the wall top) up to
@@ -182,6 +186,8 @@ export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyram
   house: { rise: 2.6, overhang: 0.6, pyramid: false },
   cabin: { rise: 2.2, overhang: 0.7, pyramid: false },
   hut: { rise: 2.6, overhang: 0.9, pyramid: true },
+  // All roof, but for a low edge round its foot. Any steeper and a step up it would be too high.
+  pyramid: { rise: 2.2, overhang: 0, pyramid: true },
 };
 
 /** Builds the roof for a box, if its look has one. The ridge runs along the longer side. */
@@ -262,11 +268,13 @@ export interface Arena {
   trashcans: Ornament[];
   /** Where the vehicles start. */
   vehicles: VehicleSpot[];
-  /** The Island's and the Forest's hills, the City's and the Suburbs' rises, and the Forest's valleys, which come last. */
+  /** The Island's and the Forest's hills, the City's and the Suburbs' rises, Neon's mountains, and the Forest's valleys or Neon's canyon, which come last. */
   hills: Hill[];
+  /** Where Neon's town is. */
+  strip?: NeonStrip;
   /** No ground anywhere is higher than this. */
   peak: number;
-  /** And none is lower than this. It's 0 but in the Forest, which has valleys. */
+  /** And none is lower than this. It's 0 but in the Forest and on Neon, which have somewhere lower. */
   deepest: number;
 }
 
@@ -397,6 +405,7 @@ export function raiseUnder(a: Pick<Arena, 'hills' | 'round' | 'strips'>, x0: num
  */
 function buildHills(kind: MapKind, seed: number): Hill[] {
   const spec = HILLS[kind];
+  if (kind === 'neon') return neonLand(seeded(seed ^ 0x5bd1e995), HALF, neonStrip(seeded(seed ^ 0x6c62272e)));
   if (!spec) return buildRises(kind, seed);
   const random = seeded(seed ^ 0x5bd1e995);
   const between = (min: number, max: number) => min + random() * (max - min);
@@ -592,6 +601,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   const a: Arena = {
     kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, peak: 0, deepest: 0,
   };
+  if (kind === 'neon') a.strip = neonStrip(seeded(seed ^ 0x6c62272e));
   a.peak = peakOf(a);
   a.deepest = deepestOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
@@ -675,6 +685,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
 
   if (kind === 'city') buildCity(a, random, box, tree, crate);
   else if (kind === 'suburbs') buildSuburbs(a, random, box, tree);
+  else if (kind === 'neon') buildNeon(a, HALF, { random, down, box, tree, floorSpot: (hill) => floorSpot(hill.valley!, down) });
   else if (kind === 'forest') {
     // A clearing in the middle and four more further out, so there's somewhere open to fight.
     const turn = random() * Math.PI * 2;
