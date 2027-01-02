@@ -10,7 +10,7 @@ The plan is issue #599, built in four stages:
 3. **Stage 3 (#602), built:** synthwave music made live in code, and the sounds.
 4. **Stage 4 (#603), built:** six cars, damage you can see, the full look, the ending and quality levels.
 
-1 to 8 players, everyone for themselves. The lobby's bots fill the empty places. It's tagged Action and Racing (`src/manifest.ts`). It's 3D, drawn with
+1 to 8 players, everyone for themselves. The lobby's bots fill the empty places, and the host picks Easy, Normal or Hard ones (see [Bots](#bots)). It's tagged Action and Racing (`src/manifest.ts`). It's 3D, drawn with
 three.js, with the camera behind your car. How it stays smooth online follows [Road Rascals](../road-rascals/DESIGN.md), though games can't import from each other.
 
 **Beta only for now:** the manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless test tools are on (see the README).
@@ -215,20 +215,52 @@ Low, Medium, High and Auto, the same way as Bonk Royale and our other 3D games. 
 
 Bots (`src/bot.ts`) send the same steering, gas and buttons as a browser, and drive the same car. They don't get any help from the server.
 
+The host's **Bots** option in the lobby is **Easy** (the default), **Normal** or **Hard** (`options` in `src/manifest.ts`, read by `levelOf` in `src/bot.ts`). It changes only how the bots play, never the cars, damage or weapons. Each
+bot picks a spot between the best and the worst of its level (`LEVELS` in `src/bot.ts`) and uses it for every number, so some are easier to beat than others. Hard is the same for all of them, with none of these handicaps.
+
+| | Easy, best to worst | Normal, best to worst | Hard |
+|---|---|---|---|
+| How late they see the other cars | 0.6 to 0.9 s | 0.35 to 0.55 s | 0.25 s |
+| How far to one side of somebody they can steer, picked anew each chase. The more it is, the less they allow for where that car is heading | up to 0.1 to 0.3 radians | up to 0.03 to 0.12 | none |
+| How far off dead ahead they'll shoot (missiles and magnet never past what those can aim at) | ×2 to 3.5 | ×1.3 to 2 | ×1 |
+| Noticing a chance to use a weapon (twice the extra on the gap between two uses) | 0.15 to 0.45 s, and 0.2 to 0.5 s more | and 0.05 to 0.2 s more | 0.15 to 0.45 s |
+| Wait after picking up a weapon | 1 to 2.5 s | 0.6 to 1.4 s | none |
+| Chases they use turbo in | 15% to 5% | 70% to 40% | all |
+| Gives up on a chase after, and leaves them for 6 s (`GIVEN_UP`) | 4 to 2.5 s | 10 to 6 s | never |
+| Bots after the same person at once | 2 | 2 | any number |
+| Leaves a person who's just back alone for | 6 s | 4 s | no time |
+
+**On Easy and Normal they leave people room.** As well as the last two rows, only one goes for a person who's badly hurt (smoking the most), and each bot picks on people no more often than on other bots, as long as there's
+another bot about. They don't shoot at somebody they're leaving alone, either. They tell each other who they're going for, and who's a bot, through `Pack` in `src/bot.ts`. Other bots get no such room.
+
+What they do at every level:
+
 - **What they know** is what `look` gives them, and it's only what a player could see: where the cars are, who's in a bubble, how much each is smoking (not its health, nor its dents), what's on the pads within 130 units,
   mines and puddles that are ready, and whether a missile's after them. They don't know what anybody's holding or how much turbo they have.
-- **They're 0.25 s late** seeing what the other cars do, and guess where they've got to since. They overlook some mines and puddles. Nobody steers perfectly straight: they wander by 2 to 6°, so about a third of their lasers hit a weaving car.
+- **They're late** seeing what the other cars do, and guess where they've got to since. They overlook some mines and puddles. Nobody steers perfectly straight: they wander by 2 to 6°. In whole games 18% of their lasers hit somebody on Easy, 24% on Normal and 33% on Hard.
 - **What they do,** thought over about every 0.7 s:
   - **Hurt** (below 28 to 48 health, each its own): go for a repair kit. With none in sight, get away from everybody, with turbo if somebody's close.
   - **Empty-handed:** fetch a weapon from a nearby pad, or ram somebody close if they have the turbo for it.
-  - **Armed:** go for somebody close, ahead or smoking, and use turbo once they're lined up.
+  - **Armed:** go for somebody close, ahead or smoking, and use turbo once they're lined up, in as many chases as their level says.
   - **Every 12 to 28 s:** jump a ramp, for the turbo and the fun of it.
 - **Weapons:** lasers, missiles and the magnet when somebody's in front and nothing's in the way. The boombox when somebody's within 13. Mines and hairspray when somebody's following, or by a pad if nobody has for 5 to 10 s.
 - **Finding the way:** they try nine headings and take the one closest to where they want to go that isn't straight at a wall or a mine. For a pad on a raised road they line up with a ramp and slow
   down at the top, and for one in a tunnel they go in by the nearer end.
 - **Stuck** (under 5 units a second for 0.8 s): back off for 0.8 s and turn.
 
-In 60 games of 8 bots there were 43 wrecks a game. 62% of those with somebody to thank were rams. Of the other 952: magnet 22%, missiles 22%, mine 19%, laser 16%, boombox 15% and hairspray 7%. They wrecked themselves about once in two games, and
+**How the levels compare.** A stand-in for an average player (`test/standin.ts`) played 200 games against 7 bots at each level. It drives about, rams whoever's near, sees everything 0.4 s late and aims poorly. It isn't a real person,
+so this only shows how the levels compare. `test/levels.test.ts` plays 40 games at each and checks it loosely; `GAMES=200 node --test test/levels.test.ts` gives these numbers again.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| The stand-in is in the top three | 71% of games | 24% | 3% |
+| Times it's wrecked a game | 3.0 | 4.2 | 5.8 |
+| Its score | 3.9 | 3.0 | 2.6 |
+| Wrecks a game, everyone's | 20.5 | 30.1 | 41.4 |
+| Wrecks that are rams, of those with somebody to thank | 67% | 62% | 64% |
+| The longest any bot was nearly stopped (under 4 units a second) | 2.1 s | 2.7 s | 1.9 s |
+
+In 60 games of 8 Hard bots there were 43 wrecks a game. 62% of those with somebody to thank were rams. Of the other 952: magnet 22%, missiles 22%, mine 19%, laser 16%, boombox 15% and hairspray 7%. They wrecked themselves about once in two games, and
 nobody was nearly stopped (under 4 units a second) for longer than 1.9 s. A test plays 12 such games and checks all this loosely.
 
 ## Sounds
@@ -323,7 +355,8 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 | `SLICK`: damage / radius / arm / life / most / slip / rest | 18 / 5 / 0.6 s / 15 s / 4 / 1.3 s / 1.5 s (`src/weapons.ts`) |
 | `MAGNET`: range / cone / seconds / speed / snap | 50 / 0.6 rad / 1.7 / 20 / 65 (`src/weapons.ts`) |
 | `SLIP_GRIP` / `SLIP_GAS` / `SLIP_SWAY` / `SLIP_RATE` / `PULL` | 0.35 per second / ×0.35 / 3.4 rad per second / 9.5 / 110 per second |
-| Bots: late / pads in sight | 5 ticks / 130 (`src/bot.ts`) |
+| Bots: each level | `LEVELS` (`src/bot.ts`), in the table under [Bots](#bots) |
+| Bots: pads in sight / leave somebody they've given up on | 130 / 6 s (`src/bot.ts`) |
 | Warnings / how a weapon works | 1 s at least / 5 s, twice (`src/client.ts`) |
 | Arena sizes | `src/arena.ts` |
 | Music: `MIX` / low / early / most notes / dip | 0.33 / ×0.45 / 0.4 s / 28 / 0.35 (`src/music.ts`) |
@@ -399,4 +432,6 @@ Stage 1's arena was half as wide, with 9 pads and not 35. Medium costs the same 
 - **The weapons are balanced with bots, not people.** People will aim lasers better and dodge mines more. Worth trying: whether missiles are too easy to shake off or not easy enough, whether the magnet feels fair to whoever's pulled, and whether the warnings come in time.
 - **The looks have only been checked in pictures** from a machine with no graphics chip. Worth trying on real ones: whether it's smooth at Low on a Chromebook, and whether the glow at High is too much or too little.
 - **Bots don't dodge** lasers or missiles, except by using turbo.
+- **The bot levels were set with a stand-in, not people.** Worth trying: whether Easy is easy enough, or too easy, and whether its bots still look lively.
+- **Crawling on the steep part of the bowl:** very rarely, a car that's sliding back down sideways after a hit crawls for up to 3 or 4 s even with the gas down. It's in the driving, not the bots, and was seen about once in 100 games.
 - **Players who both ram at once on slow connections** each see their own side of it first, and then the server settles it.
