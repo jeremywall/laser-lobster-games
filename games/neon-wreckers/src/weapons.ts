@@ -6,12 +6,13 @@ import { CAR_RADIUS } from './tuning.ts';
 /**
  * What pads give you. To add a weapon: put its id in WeaponId and its numbers in WEAPONS, and say
  * what using it does in `fire` in match.ts. Pads, holding, ammo, the button and the screen
- * already work from this list. Its picture and shape go in `icons.ts` and `models.ts`.
+ * already work from this list. Its shape goes in PICKUPS in models.ts.
  */
 export type WeaponId = 'laser';
 
 export interface Weapon {
   name: string;
+  icon: string;
   /** How many times you can use it before it's gone. */
   uses: number;
   /** Seconds between uses while the button is held. */
@@ -19,7 +20,7 @@ export interface Weapon {
 }
 
 export const WEAPONS: Record<WeaponId, Weapon> = {
-  laser: { name: 'Laser blaster', uses: 14, every: 0.16 },
+  laser: { name: 'Laser blaster', icon: '🔫', uses: 14, every: 0.16 },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
 
