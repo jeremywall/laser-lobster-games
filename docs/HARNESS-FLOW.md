@@ -3,7 +3,7 @@
 An issue reaches beta with no one touching it; prod waits for you. Add `harness:ready` and Claude
 builds it, checks run, and the pull request merges itself into `main`, which Railway deploys to
 beta. Ready issues are a pool: after each merge the harness picks the next one by its labels, and it
-builds up to two at once if they're for different games. Prod changes only when you merge the "Release to prod" pull request.
+builds up to four at once if they're for different games. Prod changes only when you merge the "Release to prod" pull request.
 
 This is the picture; [HARNESS.md](HARNESS.md) has the details. [harness-flow.html](harness-flow.html)
 draws the same thing as a web page (a copy of the Harness flow artifact on claude.ai), and
@@ -20,7 +20,7 @@ flowchart TB
 
   subgraph actions["GitHub Actions"]
     direction LR
-    next["harness-next.yml<br/>picks the next ready issues<br/>by their labels, up to two<br/>at once; also daily"]
+    next["harness-next.yml<br/>picks the next ready issues<br/>by their labels, up to four<br/>at once; also daily"]
     harness["harness.yml<br/>builds one issue;<br/>two can be on at once"]
     claude["claude.yml<br/>makes the asked change"]
     checks["checks.yml<br/>typecheck, test, build"]
@@ -73,7 +73,7 @@ are branches, pull requests and sites. The orange path is auto-merge.
    label.
 2. **Add `harness:ready`.** The only thing that starts work. `harness-next.yml` picks the next ready
    issue (`priority:high` first, `priority:low` last, otherwise oldest first) written by someone with
-   write access, unless two are being built already, its game is, or it's blocked by an open issue, and `harness.yml` marks it `harness:in-progress`. Claude
+   write access, unless four are being built already, its game is, or it's blocked by an open issue, and `harness.yml` marks it `harness:in-progress`. Claude
    reads only the issue and comments from people with write access, and the harness's own.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for every kind of ticket, unless a
    `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, the tests of what it changed and build, brings in the latest `main`, and
@@ -108,7 +108,7 @@ are branches, pull requests and sites. The orange path is auto-merge.
 
 ## Worth knowing
 
-- **Ready issues are a pool, not a line of runs.** Marking ten ready starts at most two builds. When one has
+- **Ready issues are a pool, not a line of runs.** Marking ten ready starts at most four builds. When one has
   merged, the next is picked.
 - **Two at once, for different games.** A `game:<folder>` label says which game an issue changes. Two for
   the same game never build together, so each starts from a `main` that has the last one. An issue with no
