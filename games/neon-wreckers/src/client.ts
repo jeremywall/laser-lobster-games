@@ -60,7 +60,7 @@ const THEIR_GAS = 0.6;
 const NEWS_SECONDS = 2.2;
 const FEED_SECONDS = 6;
 const SHAKE_SIZE = 0.4;
-const STAGE_FOV = 46;
+const STAGE_FOV = 58;
 /** How far ahead of the car the aiming mark is. */
 const AIM_AT = 26;
 /** The arrows at the edge of the screen are biggest for cars this close, and smallest this far off. */

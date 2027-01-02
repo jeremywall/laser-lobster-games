@@ -59,11 +59,12 @@ export function createPaint(): THREE.ShaderMaterial {
           float finish = two.w;
           vec3 color = three.rgb;
           vLocal = at + look.x;
-          vHurt = look.y;
-          if (one.w > 1.5) {
+          // Drivers never get a scratch.
+          vHurt = one.w > 2.5 ? 0.0 : look.y;
+          if (one.w > 1.5 && one.w < 2.5) {
             // Pop-up headlights, folded down into the hood.
             at.y -= (1.0 - look.w) * 0.28;
-          } else if (one.w > 0.5 && look.z > 0.0) {
+          } else if (one.w > 0.5 && one.w < 1.5 && look.z > 0.0) {
             // The bumper hangs from its left end and trails along the ground.
             vec2 arm = vec2(at.x + 0.9, at.y - three.w);
             at.y = three.w + arm.y * cos(look.z) - arm.x * sin(look.z);
@@ -72,7 +73,7 @@ export function createPaint(): THREE.ShaderMaterial {
           }
           // Dents push whole corners in, the same way for every face that shares one.
           vec3 bend = vec3(sin(at.z * 3.3 + at.y * 5.1 + look.x), sin(at.x * 2.9 + at.z * 2.3), sin(at.y * 4.3 + at.x * 3.7 + at.z * 1.3));
-          at += bend * vec3(-0.5 * sign(at.x) * sign(bend.x), 0.45, 0.5) * 0.36 * look.y;
+          if (one.w < 0.5) at += bend * vec3(-0.5 * sign(at.x) * sign(bend.x), 0.45, 0.5) * 0.36 * look.y;
         #else
           vec3 at = position;
           vec3 n = normal;

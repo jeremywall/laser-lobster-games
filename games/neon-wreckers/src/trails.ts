@@ -29,13 +29,20 @@ export class Trails {
     const g = new THREE.BufferGeometry();
     const corners = CARS * 2 * (MOST - 1) * 6;
     this.place = new THREE.BufferAttribute(new Float32Array(corners * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.shade = new THREE.BufferAttribute(new Float32Array(corners * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.shade = new THREE.BufferAttribute(new Float32Array(corners * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.place);
     g.setAttribute('shade', this.shade);
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute vec3 shade; varying vec3 c; void main() { c = shade; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 c; void main() { gl_FragColor = vec4(c, 1.0); }',
+      vertexShader: 'attribute vec4 shade; varying vec4 c; void main() { c = shade; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      // White hot down the middle, and soft at the edges. c.a goes from -1 to 1 across.
+      fragmentShader: /* glsl */ `
+        varying vec4 c;
+        void main() {
+          float inside = 1.0 - abs(c.a);
+          float most = max(c.r, max(c.g, c.b));
+          gl_FragColor = vec4(pow(c.rgb, vec3(0.55)) * smoothstep(0.0, 0.5, inside) + vec3(0.55 * most) * smoothstep(0.55, 1.0, inside), 1.0);
+        }`,
     });
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;
@@ -77,7 +84,7 @@ export class Trails {
       const x = aside + edge * HALF * (0.35 + 0.65 * fade);
       this.place.setXYZ(n, k.at.x + k.right.x * x, k.at.y + k.right.y * x, k.at.z + k.right.z * x);
       const b = BRIGHT * fade * fade;
-      this.shade.setXYZ(n++, color.r * b, color.g * b, color.b * b);
+      this.shade.setXYZW(n++, color.r * b, color.g * b, color.b * b, edge);
     };
     for (const [id, r] of this.ribbons) {
       for (const k of r.knots) k.age += dt;

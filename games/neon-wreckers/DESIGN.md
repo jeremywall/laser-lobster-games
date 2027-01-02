@@ -8,7 +8,7 @@ The plan is issue #599, built in four stages:
    The arena was doubled and the bowl opened at the top after it (#609).
 2. **Stage 2 (#601), built:** the other weapons, repair kits and turbo refills, and bots.
 3. **Stage 3 (#602), built:** synthwave music made live in code, and the sounds.
-4. **Stage 4 (#603):** six cars, the full look, and polish.
+4. **Stage 4 (#603), built:** six cars, damage you can see, the full look, the ending and quality levels.
 
 1 to 8 players, everyone for themselves. The lobby's bots fill the empty places. It's tagged Action and Racing (`src/manifest.ts`). It's 3D, drawn with
 three.js, with the camera behind your car. How it stays smooth online follows [Road Rascals](../road-rascals/DESIGN.md), though games can't import from each other.
@@ -26,11 +26,48 @@ real car makes, brands, songs or film characters.
 |---|---|---|
 | `ready` | 4 s | 3, 2, 1, GO! Nobody can move. It says how to play. |
 | `play` | 4 minutes | The fight. The clock counts down. |
-| `done` | 8 s | Says who won while the cars roll to a stop, then back to the lobby. |
+| `done` | 13 s | Says who won while the cars roll to a stop. After 2 s, the top three and everyone's titles, then back to the lobby. |
 
 - **Most wrecks wins,** and a tie for first shares the win. That includes a tie at 0, so a game with no wrecks is shared by everyone.
 - **In the last 30 s wrecks count double.** The clock turns yellow and "Wrecks ×2" shows under it.
 - **Leaving** takes your car, your shots and your score out.
+
+### The ending (`src/stage.ts` and `src/titles.ts`)
+
+- **The stage** floats over the arena in front of the sun. The top three cars stand on blocks with their place on them, good as new, while their drivers jump about on top and confetti goes off. People
+  with the same score share a place, and the next one down is counted past them: 1, 2, 2, 4. There are only ever three blocks, so a tie for third shows whoever joined first.
+- **Everyone gets a silly title,** under the stage with their place and score, and what they did to earn it. Nobody shares one. It goes to whoever did the most of it first, then to somebody who came close, so
+  the words say how much they did and not that it was the most.
+
+| Title | For | At least |
+|---|---|---|
+| Own Worst Enemy | wrecking themselves | 1 |
+| Human Battering Ram | big rams, where they brought 30% or more of the crash | 3 |
+| Frequent Flyer | time in the air | 8 s |
+| Tire Donor | tires lost: 4 every time they're wrecked | 2 wrecks |
+| Button Masher | hitting people with weapons | 4 |
+| Upside-Down Turtle | time on their roof | 1.5 s |
+| Sideways Driver | drifting | 6 s |
+| Over the Edge | flights over the rim | 2 |
+| Hairspray Tester | slipping | 2 |
+| Target Practice | being hit by weapons | 4 |
+| Duct Tape Collector | repair kits | 2 |
+| Lead Foot | turbo | 15 s |
+| Gadget Hoarder | weapons picked up | 3 |
+| Sunday Driver | how far they drove | 400 units |
+| Just Here for the Music | none of the above. Any number of people can have it. | |
+
+## The six cars (`src/bodies.ts`)
+
+A wedge sports car, a boxy van, a tiny hatchback, a long convertible, a pickup and a square sedan. None is a real make.
+
+- **A random one each game,** in your color. Nobody gets the same one as somebody else until all six are out (`dealCars` in `src/match.ts`, from the same number as the music).
+- **They only look different.** They all drive, hit and get hit the same, and share the same four wheels.
+- **Pop-up headlights** on the wedge and the convertible come up as the countdown ends. The convertible's driver is out in the open.
+- **Damage shows** (`Pose.wear` in `src/cars.ts`): dents and soot build up from 90 health down. Below 50 the back bumper hangs off at one end, and throws sparks as it drags. Smoke and sparks come from the hood as
+  before. It all goes again with a repair kit. Then, if they're wrecked, the burst of neon bits, bouncing tires and the driver's parachute.
+- **Two ribbons of light** trail behind a car using turbo for 0.75 s (`src/trails.ts`). They're only for show.
+- **Adding a car:** add it to `CARS` and raise `KINDS` in `src/shared.ts`.
 
 ## Rules
 
@@ -73,7 +110,7 @@ The bowl works like a skate ramp: it gets steeper to the rim, and has no wall at
 
 ### Health, wrecks and coming back
 
-- **100 health.** It doesn't come back by itself (grab a repair kit). Cars smoke below 60, and smoke more, darker and with sparks below 30.
+- **100 health.** It doesn't come back by itself (grab a repair kit). Dents build up (see the six cars), cars smoke below 60, and smoke more, darker and with sparks below 30.
 - **Who gets the wreck:** whoever hurt the car last, with anything, within 8 s. That's 1 point, or 2 in the last 30 s. The list of wrecks shows what did it.
 - **Wrecking yourself** takes 1 off your score, never below 0. That's when your own ram, mine or puddle finishes you off and nobody else has hurt you for 8 s. What you take from a ram only
   counts as the other car's doing if they brought at least 30% of the closing speed.
@@ -117,6 +154,8 @@ It's 368 across. There's nearly always a ramp, a pillar or a raised road within 
 - **Cover:** 28 pillars and four wide towers, and the raised roads' legs.
 - **Sixteen start spots,** eight nearer the middle (63 and 78) and eight further out (123 and 126), taking turns.
 - **Nothing but pads past the flat.** The bowl's driving code doesn't look for walls, and a test checks that.
+- **Round the outside** (`src/backdrop.ts`), where nobody can drive: clumps of palms, and six neon signs for places that don't exist, such as Uncle Flick's Tires ("You lose 'em, we sell 'em").
+- **The sky:** the striped sun on one side, a skyline with lit windows on the other, two rows of angular mountains between them, and stars higher up. Nothing in it moves.
 
 ## Controls
 
@@ -131,6 +170,7 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 | Drift (hold while steering) | Space | □ (X) | Drift button |
 | Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button |
 | Music: normal, low or off | N | Click the right stick (R3) | "Music" button, top left |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
 
 - **Steering eases** to full lock in 0.17 s and back in 0.11 s (`src/controls.ts`).
 - **A quick tap counts:** a button pressed and let go between two messages is still sent, and the server remembers a tap until its next tick.
@@ -141,22 +181,41 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 
 ## Screen
 
-- **Top left:** the time left, the "Music" button, "Wrecks ×2" in the last 30 s, and who wrecked whom, and with what (💥 is a ram), for the last 6 s.
+- **Top left:** the time left, the "Music" and "Quality" buttons, "Wrecks ×2" in the last 30 s, and who wrecked whom, and with what (💥 is a ram), for the last 6 s.
 - **Top right:** everyone's score, most first, faded while they're wrecked, with a 🗣️ by anyone talking in voice chat.
 - **Bottom:** your health and turbo, and your weapon with the uses it has left. On touch the bars move to the top, or above the buttons on a phone held upright.
 - **Middle:** the countdown, who you wrecked or who wrecked you, and who won.
 - **Warnings** (`warningText` in `src/words.ts`) show near the top in a red box when something's coming for you, for at least a second each.
 - **How your weapon works** shows for 5 s the first two times you hold each one.
 - **A green diamond** ahead of the car shows where the laser's pointing while you hold one. With missiles or the magnet it's bigger, on the car they'd go for. A ✕ shows while your weapons are hitting.
-- **Nothing flashes.** Glowing edges pulse by 7% every 6 s. The ✕ fades in and out and stays on through a burst of hits.
+- **At the end** everything but those two buttons and who won makes way for the stage and the titles.
+- **Nothing flashes.** Glowing edges pulse by 7% every 6 s. The stars and the lit windows stay as they are. The ✕ fades in and out and stays on through a burst of hits.
 - **Names** float over the other cars. They show through things, and stay readable from the far side of the arena.
 - **Arrows** round the edge of the screen, in each player's color, point at the cars you can't see (`src/finder.ts`). The bottom is behind you, and closer cars have bigger arrows.
+
+## Quality levels (`src/quality.ts`)
+
+Low, Medium, High and Auto, the same way as Bonk Royale and our other 3D games. The game is the same at every level, and so is what you can see: only how it's drawn changes.
+
+| Step | What it adds | From |
+|---|---|---|
+| `sharp` | up to 1.75 pixels for each screen pixel, not 1 | Medium |
+| `bits` | up to 180 sparks, bits and puffs at once, not 90 | Medium |
+| `shine` | paint and glass that mirror the sky and the sun | High |
+| `sharpest` | up to 2 pixels for each screen pixel | High |
+| `smooth` | edge smoothing: drawn through a 4-sample picture (`src/finish.ts`) | High |
+| `bloom` | lights glow | High |
+
+- **Auto** starts Chromebooks, phones, tablets and anything with 2 cores or fewer at Low, and the rest at High. After 3 s of mostly slow frames (under 38 a second) it drops the top step, then the next. Below Low it draws
+  fewer pixels, down to 0.6. Where it settled is remembered on the device, and after 3 games without slowing down it tries one step higher.
+- **The browser's own edge smoothing** is on unless the game starts at Low. It can't change in the middle of a game.
+- **Only lights glow.** At High they're drawn up to 1.3 times as bright as full, and only things brighter than full glow. So pale cars and names don't.
 
 ## Bots
 
 Bots (`src/bot.ts`) send the same steering, gas and buttons as a browser, and drive the same car. They don't get any help from the server.
 
-- **What they know** is what `look` gives them, and it's only what a player could see: where the cars are, who's in a bubble, how much each is smoking (not its health), what's on the pads within 130 units,
+- **What they know** is what `look` gives them, and it's only what a player could see: where the cars are, who's in a bubble, how much each is smoking (not its health, nor its dents), what's on the pads within 130 units,
   mines and puddles that are ready, and whether a missile's after them. They don't know what anybody's holding or how much turbo they have.
 - **They're 0.25 s late** seeing what the other cars do, and guess where they've got to since. They overlook some mines and puddles. Nobody steers perfectly straight: they wander by 2 to 6°, so about a third of their lasers hit a weaving car.
 - **What they do,** thought over about every 0.7 s:
@@ -237,7 +296,7 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 
 | Setting | Value |
 |---|---|
-| `READY_SECONDS` / `PLAY_SECONDS` / `DONE_SECONDS` / `DOUBLE_SECONDS` | 4 / 240 / 8 / 30 |
+| `READY_SECONDS` / `PLAY_SECONDS` / `DONE_SECONDS` / `DOUBLE_SECONDS` / `STAGE_AFTER` | 4 / 240 / 13 / 30 / 2 |
 | `TOP_SPEED` / `TURBO_SPEED` / `REVERSE_SPEED` | 32 / 46 / 13 |
 | `GAS` / `TURBO_GAS` / `BRAKE` / `REVERSE_GAS` | 26 / 60 / 55 / 20 per second |
 | `TURN_SLOW` / `TURN_FAST` / `DRIFT_TURN` / `AIR_TURN` | 2.7 / 1.8 rad per second / ×1.4 / 1.3 |
@@ -281,8 +340,14 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 | `EASE` / `BIG_MISS` / `BIG_KICK` | 0.2 / 4 units / 9 units a second (`src/self.ts`) |
 | Camera: back / up / ahead / closest | 9.5 to 12 / 4.1 / 8 / 3.6 (`src/camera.ts`) |
 | Camera by the rim: furthest out / extra height going up | 181 / 5 (`src/camera.ts`) |
-| Bits in the air at once | 180, or 90 on touch and weak machines (`src/client.ts`) |
-| Sharpness | up to 1.75, 1.25 on touch, 1 on weak machines (`src/client.ts`) |
+| Titles: the least that earns each | `TITLES` (`src/titles.ts`) |
+| Bits in the air at once: `MOST_BITS` | 180, or half at Low (`src/effects.ts`) |
+| `LOOSE_BUMPER` / `FIRST_DENT` | 50 / 90 health (`src/cars.ts`) |
+| `TRAIL_LASTS` | 0.75 s (`src/trails.ts`) |
+| What's on a pad: `ITEM_FADE` / `ITEM_GONE` | 130 / 150 units off (`src/client.ts`). Its light shows from anywhere. |
+| `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` / `CALM_ROUNDS` | 1/38 s / 3 s / 0.2 s / 6 s / 3 (`src/quality.ts`) |
+| `GLOW_FROM` / `GLOW_STRENGTH` / `GLOW_RADIUS` / `EDGE_SAMPLES` | 1.08 / 0.2 / 0.3 / 4 (`src/finish.ts`) |
+| `BLAZE` | 1.3 (`src/scene.ts`) |
 
 ## How it's built
 
@@ -303,15 +368,26 @@ Almost every number that changes how it plays is in `src/tuning.ts`, and the wea
 - **Hairspray and the magnet** are in the car's own state (`slip`, `pullX` and `pullZ` in `Body`), so your browser slides and gets dragged the same way the server does, once it's heard.
 - **Other cars** (`src/playback.ts`) are drawn 100 ms in the past, gliding between states by their stamps. On a bumpy connection that grows, up to 350 ms.
 - **Your own shots** leave your car as soon as you press, drawn by the browser. The server's are the ones that count, so once in a while one looks like a hit and isn't. Your missiles are the server's, drawn a little ahead at first so they leave from your car's nose.
-- **Drawing:** the whole arena is one mesh, and so are all the car bodies, all the wheels, and so on (`src/cars.ts`, `src/crew.ts`). What floats over a pad is the same shape that's used at work: the cassette in flight, the mirror ball on the floor, and the boombox and magnet on a roof. Blasts are drawn from `booms` in the state. Shapes are built in code (`src/shapes.ts`) with flat
+- **Drawing:** the arena is two draws, its middle and as many slices of the rest as are in view (`Arena` in `src/scene.ts`). All the wheels are one, all the bits are one, and so on (`src/crew.ts`).
+- **Many shapes in one draw** (`src/assorted.ts`): all six kinds of car are one draw, and so are the eight things on the pads. The corners of every shape are kept in a texture, and each copy looks up its own. Dents, soot, the dangling
+  bumper and the headlights are done there too, so a battered car costs the same as a new one. Names are one draw too (`src/names.ts`).
+- **What can't be seen isn't drawn:** pads, cars and names out of view are left out.
+- **Shapes at work:** What floats over a pad is the same shape that's used at work: the cassette in flight, the mirror ball on the floor, and the boombox and magnet on a roof. Blasts are drawn from `booms` in the state. Shapes are built in code (`src/shapes.ts`) with flat
   colors baked in, and one small shader (`createPaint` in `src/scene.ts`) draws them with no lights, shadows or textures. It also draws the floor's grid lines.
-- **The sky** is one dome with the sunset, the striped sun and the mountains worked out in its shader, drawn last so only the part you can see costs anything.
+- **The sky** is one box, with the sunset, the stars, the striped sun, the mountains and the skyline worked out in its shader. It's drawn last so only the part you can see costs anything.
 - **The camera** (`src/camera.ts`) comes in closer and higher rather than go through a wall, and stays under tunnel roofs and raised roads.
   By the rim it never goes further out than 181. It looks down on the car on the way up, swings round with it, and goes up over it instead of back through the rim on the way down.
-- **On the beta site** the line under the frame counter shows draws, triangles, notes of music playing and the game's own milliseconds a frame (moving everything and giving it to the graphics chip).
+- **On the beta site** the line under the frame counter shows the quality level, pixels for each screen pixel, draws, triangles, notes of music playing and the game's own milliseconds a frame (moving everything and giving it to the graphics chip).
 
-With 8 cars fighting for 80 s at 1280 by 720, that line said 10 to 27 draws (usually 20), 17,800 to 22,200 triangles and usually 1.0 ms (0.8 to 10.3) on the build machine, which has no graphics chip. Those are
-the numbers for stage 4 to stay within. Before stage 2 it was 11 to 19 draws and 18,600 to 21,100 triangles: each kind of thing on the pads is a draw.
+With 8 simple test drivers fighting for 45 s at 1280 by 720, on the same build machine with no graphics chip:
+
+| | Draws | Triangles | The game's own time a frame |
+|---|---|---|---|
+| Stage 1 | 8 to 19, usually 14 | 10,900 to 12,500, usually 11,700 | usually 0.9 ms |
+| Stage 3 | 11 to 27, usually 19 | 18,500 to 23,100, usually 21,300 | usually 1.3 ms |
+| Stage 4 at Low | 11 to 19, usually 15 | 5,000 to 17,900, usually 10,700 | usually 1.4 ms |
+
+Stage 1's arena was half as wide, with 9 pads and not 35. Medium costs the same as Low but for its pixels. The glow effect at High adds about 14 draws, each covering some or all of the screen.
 
 ## Known issues
 
@@ -319,7 +395,8 @@ the numbers for stage 4 to stay within. Before stage 2 it was 11 to 19 draws and
   the music's too loud or too quiet under the engines and crashes, whether your own engine gets tiring, and whether the low-health and missile beeps are annoying.
 - **Nobody has played it by hand yet.** It's been played through in a real browser by a script, with keys, touch and a pretend controller, and since stage 2 by bots. Worth trying: how steering and drifting
   feel, how high and how long the flights over the rim are, whether two players find each other fast enough, whether wrecks come too often with 8 players, and whether rams feel fair on a slow connection.
-- **Not tried with a real controller, or on a Chromebook or phone.** It drops sharpness on those, but there are no quality levels until stage 4.
+- **Not tried with a real controller, or on a Chromebook or phone.** Auto starts those at Low.
 - **The weapons are balanced with bots, not people.** People will aim lasers better and dodge mines more. Worth trying: whether missiles are too easy to shake off or not easy enough, whether the magnet feels fair to whoever's pulled, and whether the warnings come in time.
+- **The looks have only been checked in pictures** from a machine with no graphics chip. Worth trying on real ones: whether it's smooth at Low on a Chromebook, and whether the glow at High is too much or too little.
 - **Bots don't dodge** lasers or missiles, except by using turbo.
 - **Players who both ram at once on slow connections** each see their own side of it first, and then the server settles it.

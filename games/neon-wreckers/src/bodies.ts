@@ -66,8 +66,10 @@ function wing(b: Build, y: number, z: number, rise: number, wide: number, deep =
 }
 /** Whoever's driving, where you can see them. */
 function driver(b: Build, x: number, y: number, z: number): void {
+  b.part = [PART.driver, 0];
   b.box(x, y, z, 0.5, 0.5, 0.32, PAINT, 'paint').box(x, y + 0.44, z, 0.38, 0.38, 0.38, NEON.white);
   panel(b, x, y + 0.46, z + 0.2, 0.34, 0.14, 1, '#120a2c', 'matte');
+  b.part = [PART.body, 0];
 }
 
 /** A low wedge with a big wing and louvers. */

@@ -7,11 +7,11 @@ import type { Build, V } from './shapes.ts';
 /** Everything is this many degrees round from +x toward +z. The sun's at 45. */
 const at = (deg: number, r: number, y: number): V => [Math.cos((deg * Math.PI) / 180) * r, y, Math.sin((deg * Math.PI) / 180) * r];
 
-/** Clumps of palms, with none in front of a sign. */
+/** Clumps of palms, with none in front of a sign. They're far enough out that nobody can fly into their leaves. */
 const PALMS: readonly (readonly [deg: number, r: number, height: number])[] = [
-  [14, 198, 41], [18, 206, 49], [23, 199, 37], [66, 199, 39], [71, 207, 50], [76, 198, 43],
-  [112, 199, 42], [117, 206, 49], [160, 200, 47], [164, 196, 38], [204, 199, 41], [208, 206, 50], [212, 198, 37],
-  [248, 200, 47], [253, 197, 39], [292, 199, 42], [297, 206, 50], [301, 198, 38], [336, 200, 46], [340, 196, 38],
+  [14, 213, 41], [18, 221, 49], [23, 214, 37], [66, 214, 39], [71, 222, 50], [76, 213, 43],
+  [112, 214, 42], [117, 221, 49], [160, 215, 47], [164, 211, 38], [204, 214, 41], [208, 221, 50], [212, 213, 37],
+  [248, 215, 47], [253, 212, 39], [292, 214, 42], [297, 221, 50], [301, 213, 38], [336, 215, 46], [340, 211, 38],
 ];
 const FRONDS = 7;
 /** The rim hides everything below about here. */

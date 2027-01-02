@@ -44,7 +44,7 @@ export const TITLES: readonly { counts: keyof Tally; from: number; title: string
   { counts: 'roof', from: 1.5, title: 'Upside-Down Turtle', why: (n) => `${n.toFixed(1)} s on their roof` },
   { counts: 'drift', from: 6, title: 'Sideways Driver', why: (n) => `${Math.round(n)} s of drifting` },
   { counts: 'rim', from: 2, title: 'Over the Edge', why: (n) => `${n} flights over the rim` },
-  { counts: 'slips', from: 2, title: 'Hairspray Tester', why: (n) => `slipped ${n} times` },
+  { counts: 'slips', from: 2, title: 'Hairspray Tester', why: (n) => `slipped ${n === 2 ? 'twice' : `${n} times`}` },
   { counts: 'taken', from: 4, title: 'Target Practice', why: (n) => `hit by ${n} weapons` },
   { counts: 'repairs', from: 2, title: 'Duct Tape Collector', why: (n) => count(n, 'repair kit', 'repair kits') },
   { counts: 'turbo', from: 15, title: 'Lead Foot', why: (n) => `${Math.round(n)} s of turbo` },

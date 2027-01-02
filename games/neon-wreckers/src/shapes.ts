@@ -19,8 +19,8 @@ export const FINISH = {
 } as const;
 export type Finish = keyof typeof FINISH;
 
-/** Parts of a car that move by themselves. */
-export const PART = { body: 0, bumper: 1, lamps: 2 } as const;
+/** Parts of a car that move by themselves, or never get dented. */
+export const PART = { body: 0, bumper: 1, lamps: 2, driver: 3 } as const;
 
 const raised = (p: V, up: number): V => [p[0], p[1] + up, p[2]];
 

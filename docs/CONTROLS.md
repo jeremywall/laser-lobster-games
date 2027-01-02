@@ -525,6 +525,7 @@ off all round you. Repair kits and turbo refills work as you drive over them.
 | Drift (hold while steering) | Space | □ (X) | Drift button |
 | Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button, which shows what you have |
 | Music: normal, low or off | N | Click the right stick (R3) | "Music" button, top left |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
 
 ## Paper Pilots
 

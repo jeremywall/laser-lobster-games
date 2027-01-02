@@ -113,16 +113,11 @@ export class Stage {
   /** Puts the camera in front, drifting slowly from side to side, far enough back for the shape of the screen. `low` is how much of the bottom of the screen the titles cover. */
   aim(camera: THREE.PerspectiveCamera, low: number): void {
     const tall = Math.tan((camera.fov * Math.PI) / 360);
-    const back = Math.max(21 / (1 - low), WIDTH / 2 / (tall * camera.aspect));
+    const back = Math.max(16 / (1 - low), WIDTH / 2 / (tall * camera.aspect));
     const sway = Math.sin(this.age * 0.35) * 0.16;
-    camera.position.set(Math.sin(sway) * back, 5.5, Math.cos(sway) * back).applyMatrix4(this.frame);
+    camera.position.set(Math.sin(sway) * back, 3.4, Math.cos(sway) * back).applyMatrix4(this.frame);
     // Looking below the stage's middle lifts it clear of the titles.
-    const look = new THREE.Vector3(0, 4.2 - low * tall * back, 0).applyMatrix4(this.frame);
+    const look = new THREE.Vector3(0, 4.8 - low * tall * back, 0).applyMatrix4(this.frame);
     camera.lookAt(look);
-  }
-
-  dispose(): void {
-    this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
-    this.drivers.mesh.dispose();
   }
 }
