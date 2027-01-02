@@ -6,12 +6,13 @@ import { world } from './world.ts';
 
 const engine = createServer(manifest, world);
 
-/** The engine's game, and who has which puppy, so that everyone sees the same ones. */
+/** The engine's game, and who has which puppy and the seed of the music, so that everyone sees and hears the same ones. */
 export const game: ServerGame = {
   manifest,
   create(ctx) {
     const round = engine.create(ctx);
     const pups = dealPups(ctx.players.map((p) => p.id));
-    return { ...round, view: (playerId) => ({ ...(round.view(playerId) as object), pups }) };
+    const tune = Math.floor(Math.random() * 2 ** 31);
+    return { ...round, view: (playerId) => ({ ...(round.view(playerId) as object), pups, tune }) };
   },
 };
