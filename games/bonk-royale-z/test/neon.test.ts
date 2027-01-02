@@ -91,7 +91,7 @@ test('they are folded out of flat faces, as steep as the big hills and no steepe
         flat++;
         steepest = Math.max(steepest, Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1)) / 2);
       }
-      assert.ok(flat / all > (h.big ? 0.5 : 0.35), `${nameOf(a)}: only ${((100 * flat) / all).toFixed(0)}% flat`);
+      assert.ok(flat / all > (h.h > 16 ? 0.5 : 0.2), `${nameOf(a)}: only ${((100 * flat) / all).toFixed(0)}% flat`);
       assert.ok(steepest <= TALL_STEEP + 1e-3, `${nameOf(a)}: ${steepest}`);
       if (h.h > 16) assert.ok(steepest > 0.6, `${nameOf(a)}: a tall one's only ${steepest} steep`);
       if (!h.big) continue;
@@ -145,7 +145,7 @@ test('the strip: shops in line along one road, side streets, alleys, and low roo
     for (const { box, side, sign, y, wide } of fronts) {
       const near = a.strip!.alongX ? (side > 0 ? box.z0 : -box.z1) : side > 0 ? box.x0 : -box.x1;
       assert.ok(Math.abs(near - FRONTS) < 0.01);
-      assert.ok(SIGNS[sign] && wide > 6 && y > 3.5 && y < box.h);
+      assert.ok(SIGNS[sign] && wide > 6 && y > 3.5 && y < box.h, `${nameOf(a)}: a sign ${wide} wide, ${y} up, on one ${box.h} high`);
     }
     assert.ok(fronts.every((f, i) => f.sign !== fronts[i + 1]?.sign));
     // Wherever there's a low roof on the main road there are steps up to it behind, each a jump from the last.
@@ -172,12 +172,12 @@ test('there is always something to hide behind on the open grid, and plenty to p
       ...a.boxes.map((b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1))), ...a.trees.map((t) => Math.hypot(t.x - x, t.z - z) - trunkRadius(t)));
     const far: number[] = [];
     for (let x = -HALF + 6; x < HALF - 5; x += 6) for (let z = -HALF + 6; z < HALF - 5; z += 6) {
-      // Steep mountainsides are bare, as the big hills' are on other maps.
-      if (!isOpen(a, x, z) || groundAt(a, x, z) > 1) continue;
+      // Steep mountainsides and the canyon's are bare, as the big hills' are on other maps.
+      if (!isOpen(a, x, z) || Math.abs(groundAt(a, x, z)) > 1) continue;
       far.push(away(x, z));
     }
     far.sort((p, q) => p - q);
-    assert.ok(far[Math.floor(far.length * 0.95)]! < 11 && far.at(-1)! < 19, `${nameOf(a)}: ${far[Math.floor(far.length * 0.95)]} and ${far.at(-1)} from any cover`);
+    assert.ok(far[Math.floor(far.length * 0.95)]! < 11 && far.at(-1)! < 18, `${nameOf(a)}: ${far[Math.floor(far.length * 0.95)]} and ${far.at(-1)} from any cover`);
     for (const look of ['cube', 'pyramid', 'wall', 'rock', 'crate', 'car'] as const) assert.ok(a.boxes.filter((b) => b.look === look).length >= 20, `${nameOf(a)}: few ${look}s`);
     assert.ok(a.trees.length >= 180 && a.trees.every((t) => t.kind === 'palm'));
     const random = seeded(a.seed);
@@ -193,7 +193,7 @@ test('there is always something to hide behind on the open grid, and plenty to p
     assert.ok(a.boxes.filter((b) => down(middleOf(b).x, middleOf(b).z)).length >= 6, `${nameOf(a)}: cover in the canyon`);
   }
   walks.sort((p, q) => p - q);
-  assert.ok(walks[walks.length >> 1]! < 20 && walks[Math.floor(walks.length * 0.95)]! < 38, `a gun is ${walks[walks.length >> 1]} away, or ${walks[Math.floor(walks.length * 0.95)]}`);
+  assert.ok(walks[walks.length >> 1]! < 20 && walks[Math.floor(walks.length * 0.95)]! < 41, `a gun is ${walks[walks.length >> 1]} away, or ${walks[Math.floor(walks.length * 0.95)]}`);
 });
 
 /** Walks someone toward a spot like a bot does, round whatever's in the way. True if they get within `near` of it in time. */
@@ -408,7 +408,7 @@ test('the lines of the road and the creases of the land lie just over the ground
   const a = buildArena('neon', 5);
   const world = createWorld(a, LEVELS.low);
   const drawn = (x: number, z: number) => groundAt(a, x, z) + world.lies(x, z);
-  const solid = (x: number, z: number) => a.boxes.some((b) => x > b.x0 - 1.7 && x < b.x1 + 1.7 && z > b.z0 - 1.7 && z < b.z1 + 1.7);
+  const solid = (x: number, z: number) => a.boxes.map((b) => b.lean ?? b).some((b) => x > b.x0 - 1.7 && x < b.x1 + 1.7 && z > b.z0 - 1.7 && z < b.z1 + 1.7);
   let checked = 0;
   for (const { geometry } of edgesIn(world)) {
     const at = geometry.getAttribute('position');

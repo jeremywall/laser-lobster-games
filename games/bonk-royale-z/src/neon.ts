@@ -176,7 +176,7 @@ export function buildNeon(a: Arena, half: number, { random, down, box, tree, gro
       for (let u = from + 2; to - 2 - u >= WIDE[0];) {
         const room = to - 2 - u;
         // What's left over goes on the last one, if it isn't too much.
-        const wide = room < WIDE[1] + 2 ? Math.min(room, WIDE[1] + 2) : Math.min(between(...WIDE), room - WIDE[0] - GAP[1]);
+        const wide = room < WIDE[1] + 2 ? Math.min(room, WIDE[1] + 2) : Math.max(WIDE[0], Math.min(between(...WIDE), room - WIDE[0] - GAP[1]));
         const low = random() < LOW_SHARE;
         if (random() < full) {
           put(u + wide / 2, s * (near + deep / 2), wide, deep, low ? LOW_ROOF : between(...HIGH), 'building');
@@ -253,9 +253,14 @@ export function buildNeon(a: Arena, half: number, { random, down, box, tree, gro
   scatter(190, 5000, (x, z) => tree(x, z, between(0.9, 1.35), 'palm', 5));
   // Then wherever there's still a long way to run with nothing to hide behind. A low crate of its own is enough.
   const lonely = (x: number, z: number) => !a.boxes.some((b: Box) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) < LONELY);
-  for (const x of range(-half + 8, half - 7, 9)) for (const z of range(-half + 8, half - 7, 9)) {
+  for (const x of range(-half + 8, half - 2, 9)) for (const z of range(-half + 8, half - 2, 9)) {
     if (!lonely(x, z) || !open(x, z)) continue;
     const kinds = [cube, wall, pyramid, rock, crate];
-    for (let i = 0; i < 14; i++) if (kinds[Math.floor(random() * kinds.length)]!(x + between(-3.5, 3.5), z + between(-3.5, 3.5))) break;
+    for (let i = 0; i < 24; i++) if (kinds[Math.floor(random() * kinds.length)]!(x + between(-3.5, 3.5), z + between(-3.5, 3.5))) break;
+  }
+  // On the road that's another parked car.
+  for (const u of range(-half + 8, half - 7, 9)) {
+    if (Math.abs(u) < reach || !lonely(...(alongX ? [u, 0] as const : [0, u] as const))) continue;
+    put(u, (random() < 0.5 ? -1 : 1) * (MAIN_HALF - 1.5), 4.6, 2.2, 1.5, 'car', 1);
   }
 }
