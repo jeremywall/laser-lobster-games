@@ -1,0 +1,19 @@
+{
+  "name": "@lobster/dogfight",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node ../../tools/test-runner/src/main.ts" },
+  "exports": {
+    "./world": "./src/world.ts",
+    "./server": "./src/server.ts",
+    "./client": "./src/client.ts",
+    "./flight": "./src/flight.ts",
+    "./tuning": "./src/tuning.ts"
+  },
+  "dependencies": {
+    "@lobster/game-sdk": "workspace:*",
+    "three": "0.188.0"
+  },
+  "devDependencies": { "@types/three": "0.188.0" }
+}

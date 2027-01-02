@@ -31,6 +31,7 @@ import { game as paperPilots } from '@lobster/paper-pilots/server';
 import { game as kittyCatwalk } from '@lobster/kitty-catwalk/server';
 import { game as bonkRoyaleZ } from '@lobster/bonk-royale-z/server';
 import { game as neonWreckers } from '@lobster/neon-wreckers/server';
+import { game as dogfightClub } from '@lobster/dogfight-club/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [neonWreckers, bonkRoyaleZ, kittyCatwalk, paperPilots, snackBombers, hauntedBurrito, lawnTimeAgo, tinyKaiju, reverseZoo, grandmasPurse, booPatrol, yesterdaysGhost, shadowTag, statueSneak, dodgeball, bonkBilliards, dinerRush, bonkGolf, basketball, inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleX, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
+export const games: ServerGame[] = [dogfightClub, neonWreckers, bonkRoyaleZ, kittyCatwalk, paperPilots, snackBombers, hauntedBurrito, lawnTimeAgo, tinyKaiju, reverseZoo, grandmasPurse, booPatrol, yesterdaysGhost, shadowTag, statueSneak, dodgeball, bonkBilliards, dinerRush, bonkGolf, basketball, inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleX, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];

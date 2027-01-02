@@ -65,7 +65,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <body>
 <header class="band"><div class="in">
 <h1>An issue reaches beta with no one touching it; prod waits for you</h1>
-<p>Add <code>harness:ready</code> and Claude builds it, checks run, and the pull request merges itself into <code>main</code>, which Railway deploys to beta. Ready issues are a pool: after each merge the harness picks the next one by its labels, and builds up to two at once if they’re for different games. Prod changes only when you merge the Release to prod pull request. Branch protection means everything reaches <code>main</code> and <code>release</code> through a pull request. The auto-merge path, and going back for the next issue, are in orange.</p>
+<p>Add <code>harness:ready</code> and Claude builds it, checks run, and the pull request merges itself into <code>main</code>, which Railway deploys to beta. Ready issues are a pool: after each merge the harness picks the next one by its labels, and builds up to four at once if they’re for different games. Prod changes only when you merge the Release to prod pull request. Branch protection means everything reaches <code>main</code> and <code>release</code> through a pull request. The auto-merge path, and going back for the next issue, are in orange.</p>
 </div></header>
 
 <section class="band"><div class="in">
@@ -127,7 +127,7 @@ const N=[
  ['You',col[0],46,'Add harness:ready','to an issue'],
  ['You',col[1],46,'Comment @claude','on a harness PR'],
  ['You',col[4],46,'Merge Release to prod','when beta looks good'],
- ['wf',col[0],200,'harness-next + harness','builds up to two at once'],
+ ['wf',col[0],200,'harness-next + harness','builds up to four at once'],
  ['wf',col[1],200,'claude.yml','makes the asked change'],
  ['hot',col[2],175,'harness-automerge.yml','merges once checks pass'],
  ['wf',col[3],175,'release-pr.yml','opens or updates it'],
@@ -171,7 +171,7 @@ document.getElementById('edges').innerHTML=E.map(([d,,,,,h,x])=>`<path class="e$
 
 const steps=[
  ['File an issue','Pick a template: Bug, New game, Feature or Harness. It adds a ticket: label.'],
- ['Add harness:ready','The only thing that starts work. harness-next.yml picks the next ready issue (priority:high first, priority:low last, otherwise oldest first) written by someone with write access, unless two are being built already, its game is, or it\u2019s blocked by an open issue, and harness.yml marks it harness:in-progress. Claude reads only the issue and comments from people with write access, and the harness\u2019s own.'],
+ ['Add harness:ready','The only thing that starts work. harness-next.yml picks the next ready issue (priority:high first, priority:low last, otherwise oldest first) written by someone with write access, unless four are being built already, its game is, or it\u2019s blocked by an open issue, and harness.yml marks it harness:in-progress. Claude reads only the issue and comments from people with write access, and the harness\u2019s own.'],
  ['Claude builds it','On harness/issue-n: Opus for every kind of ticket, unless a model:sonnet or model:fable label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, the tests of what it changed and build, and opens a PR.'],
  ['Blocked or failed?','If it has questions it changes nothing and labels harness:blocked. Answer, then add harness:ready again; the next run builds on whatever the last one pushed.'],
  ['Checks run','checks.yml runs typecheck, the tests of what changed, and build on the PR. Comment @claude to ask for changes; each push runs checks again.'],
@@ -194,8 +194,8 @@ const wf=[
 document.getElementById('wf').innerHTML=wf.map(([a,b,c,h])=>`<tr${h?' class="h"':''}><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('');
 
 const notes=[
- ['Ready issues are a pool, not a line of runs','Marking ten ready starts at most two builds. When one has merged, the next is picked.'],
- ['Two at once, for different games','A game:<folder> label says which game an issue changes. Two for the same game never build together, so each starts from a main that has the last one. An issue with no game: label, such as a change to the site, builds alone.'],
+ ['Ready issues are a pool, not a line of runs','Marking ten ready starts at most four builds. When one has merged, the next is picked.'],
+ ['Four at once, for different games','A game:<folder> label says which game an issue changes. Two for the same game never build together, so each starts from a main that has the last one. An issue with no game: label, such as a change to the site, builds alone.'],
  ['Stages wait for each other','Mark an issue as blocked by another on its page, and the harness passes it over until that one closes.'],
  ['Labels set the order','priority:high puts an issue ahead of the rest and priority:low behind them; otherwise it\u2019s oldest first. planning keeps it out. The labels are read just before each build, so relabel any time. The issue being built now carries on.'],
  ['It stops if Claude can\u2019t start','If a session fails within 3 minutes, usually at a usage limit, that build doesn\u2019t pick another. The harness looks again when a second build ends, at the daily look, at the next harness:ready label, or when you run Harness next.'],

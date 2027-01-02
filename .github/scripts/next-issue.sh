@@ -10,7 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 pause=${PAUSE:-5}
 # How many issues are built at once. Each one draws on the same Claude usage limits.
-max=${MAX_BUILDS:-2}
+max=${MAX_BUILDS:-4}
 say() { echo "$1"; echo "$1" >> "$summary"; }
 
 # The runs of a workflow that haven't finished, newest first, each with the issue in its name ("#12 Title"), or 0.
