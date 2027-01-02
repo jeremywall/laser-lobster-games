@@ -11,7 +11,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Real materials** are on everything too (#534), so cloth looks like cloth and metal like metal: people, weapons,
   hats and parachutes (issue #535, version 1.4.0), the maps and pickups (issue #536, version 1.5.0), then the
   creatures, vehicles and events (issue #537, version 1.6.0). See "Materials" and "The maps' surfaces".
-- **Only the looks change, apart from the land and what rockets do to it.** The rules, weapons, bots, controls and sounds stay as they
+- **Only the looks change, apart from the land, what rockets do to it, and how lag is hidden on a bumpy connection.** The rules, weapons, bots, controls and sounds stay as they
   were copied, and what you see is still what you hit. The **big hills** on the Island and in the
   Forest (issue #539, version 1.7.0) are a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
   "Big hills". The City and the Suburbs have **gentle rises** (issue #561, version 1.13.0); see "Rises". At Medium and High the big hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
@@ -22,7 +22,9 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Rockets mark the map** (issue #569, version 1.14.0): burnt marks that stay until the match is over, and flying bits. See "Scorch marks". They're only a look too.
 - **Rockets destroy trees and smaller things** (issue #570, version 1.15.0), which does change the game: cover can go. See "What rockets destroy".
 - **Rockets damage buildings** (issue #571, version 1.17.0): cracks, broken windows, rubble and smoke, but they never fall. See "Damaged buildings". That's only a look.
-- **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
+- **Smoother players on a bumpy connection** (issue #585, version 1.18.0): the one change brought over from Bonk Royale since (its 1.56.0, issue #559). How far in the past everyone else is drawn stretches when updates
+  come late. See "Everything else" under "How it's built". On a steady connection it plays as it did.
+- **It's a snapshot.** Other than that, later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
 - **Beta only:** the manifest sets `testOnly: true`, so the game browser hides it and the server
@@ -2537,7 +2539,13 @@ which is dropped last, to the top, which is dropped first:
 | `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
 | `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
-| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
+| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s (also limits how far in the past others are drawn) |
+| `playback.ts` | `DELAY_MS` / `SPARE_MS` | 100 ms, the delay when steady and the least it is / 30 ms to spare at its longest |
+| `playback.ts` | `LATE_ROOM` / `LATE_FADE` | 1.5 times how late updates are / 0.97 of it kept after each |
+| `playback.ts` | `GROW` / `SHRINK` / `SHRINK_FAST` | 150 / 30 / 150 ms a second (the last when the round trip gets longer) |
+| `playback.ts` | `DRIFT` / `MOST_DRIFT` | each late update moves the browser's idea of the server's clock by 1% of how late it was / 0.5 ms at most, so a stall hardly counts |
+| `playback.ts` | `SKIP` / `AFRESH` | 300 ms behind skips ahead / 1,000 ms out starts the timing afresh |
+| `client.ts` | `DELAY_MOVED` | 10 ms: while firing, tells the server each time the delay changes by this |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `WHOLE_MAP` | a circle of 430 round the middle: the "zone" with the storm off, wide enough that places picked in the middle 0.6 of it still reach the corners |
 | `disco.ts` | `DISCO_LASTS` | 95 s: a forced disco storm with the storm off, the same as the rest of the 1st zone stage |
@@ -2706,7 +2714,7 @@ which is dropped last, to the top, which is dropped first:
 | `acting.ts` | `AIR_OFF` / `AIR_JUMP` / `AIR_RISE` / `AIR_ON` | in the air 0.55 off the ground / or 0.05 when going up faster than 2 a second / landed 0.06 from it |
 | `acting.ts` | `DROP_SOFT` / `DROP_HARD` / `LAND_SOFT` / `LAND_HARD` / `LAND_RUNNING` | a drop of 1.8 or less lands softly (a jump is 1.6) / 9 or more as hard as it gets / straightening up takes 0.4 s / 0.85 s / on the run they sink 0.55 as far |
 | `acting.ts` | `FLINCH_MOST` / `FLINCH_FULL` / `FLINCH_LEAST` / `FLINCH_KICK` / `FLINCH_SPRING` / `FLINCH_DRAG` / `FLINCH_PUSH` | a hit knocks the chest up to 0.5 rad over / as hard as it gets at 40 damage / never less than 0.3 of that / how hard, how springy and how soon it settles / the hips are pushed 0.28 for each rad |
-| `acting.ts` | `THROWN_TIP` / `THROWN_FLUNG` / `THROWN_SOON` | thrown, they tip 0.42 rad the way they fly / with 0.75 of the fall's flung legs going backward / if they've left the ground within 0.35 s |
+| `acting.ts` | `THROWN_TIP` / `THROWN_FLUNG` / `THROWN_SOON` | thrown, they tip 0.42 rad the way they fly / with 0.75 of the fall's flung legs going backward / if they've left the ground within 0.35 s, and longer by as much as the delay is over 0.1 s |
 | `acting.ts` | `FALL_SECONDS` / `SIT_UP_SECONDS` / `OUT_SECONDS` / `UP_SECONDS` / `UP_HURRY` | falling over takes 0.8 s / then sitting up 1 s / knocked out, they're gone after 1.15 s / getting up takes 0.7 s / skipped going faster than 2.5 a second |
 | `acting.ts` | `CHOP_BEND` / `CHOP_KNEES` | swinging the mallet, all of the recorded bend shows / and the hips sink 0.05 more as it lands |
 | `acting.ts` | `SAT` / `HELPED` | they wait 0.44 of the way through getting up / and being helped gets them to 0.68 |
@@ -3108,8 +3116,26 @@ which is dropped last, to the top, which is dropped first:
 
 - **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
   arrive.
-- **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
-  they keep going in a straight line for up to one tick.
+- **Other players** are drawn a little in the past, gliding between updates: 100 ms on a steady connection, and
+  longer on a bumpy one (below). If an update is later than that allows for, they keep going in a straight line for up to one tick, then stop until it comes (`around` in `moment.ts`).
+- **A delay that stretches** (`Playback` in `playback.ts`, the same as Bonk Royale's but its own copy): for each update, the browser works out how much later than usual it came. It remembers the worst of
+  that with half as much again for room, fading 3% an update, and the delay heads for one tick more than it, but never less than 100 ms. So updates up to about
+  30 ms late change nothing. It gets longer by at most 150 ms a second and shorter by 30, so time on screen runs at most 15% slow or 3% fast, and never jumps or goes backward.
+  Only after a long stall (more than 300 ms behind) does it skip ahead, as everything had stopped anyway.
+- **The most the delay can be** depends on your own round trip, so a good shot never misses because of it. The server checks a shot against where things were on your screen, but
+  looks back 0.35 s at most (`MAX_REWIND` in `match.ts`). So the delay stops at 0.35 s less the round trip, less 30 ms to spare: about 280 ms on home Wi-Fi, and always 100 ms once the round trip is about 0.22 s.
+  The round trip is from sending an input to the tick that used it, less the half a tick inputs wait on average, plus an update's usual trip back (`answer`). How late that update itself came is left out, as it doesn't
+  change how far back the server has to look. When the round trip gets longer, a delay that's now too long shrinks at 150 ms a second.
+- **Everything uses that one delay** (`playback` in `client.ts`): players, vehicles, creatures, rockets, drops, the ride, the events that run on the server's clock, and the `view` sent
+  with shots and jumps. A new drop shows up when the time on screen gets to it. While you hold fire without moving your aim, the browser sends `view`
+  again each time the delay has changed by 10 ms. Your own player moves straight away.
+- **How people move goes with where they're drawn** (`posed` in `moment.ts`):
+  - Strides and turns are worked out from how far they're drawn to go each frame, so they run slow or fast with the time on screen and feet stay put.
+  - Sliding, sprinting and parachutes are as they were at the moment on screen.
+  - Falling down and being helped up, sitting in a vehicle or on the giant pigeon, starting to dance, and tumbling in the tsunami start 0.1 s before the moment on screen gets there (`leadOf`), as they always have on a steady connection. So on a longer delay nobody lies down or sits while they're still drawn running.
+  - Someone thrown has that much longer to leave the ground (`wait` in `throwBack`), and flinches away from where the blow was to where they really stood.
+- **What shows the moment the news arrives**, whatever the delay: sounds, tracers, hits, flinches, puffs, bubbles round people, people being knocked out for good, and everything rockets destroy or mark. Someone drawn on a crate
+  that's just gone is in the air straight away (`loseFooting` in `acting.ts`), and drops when the time on screen gets to it: drawing them lower any sooner would put them where shots don't hit.
 - **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
   (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
@@ -3772,6 +3798,7 @@ the hip and knee are turned. A whole move is 31, with the legs' joints instead, 
   jump, drop or gravity. Stairs and kerbs (under 0.55) don't count. The hips stay at standing height, so shots land where the body is.
 - **Landing** (`extraOf`): only how the hips sink and the back folds comes from `land` and `crash`, mixed by how far they fell, on top of standing or running. The feet stay planted.
 - **Being hit** (`flinch`): the chest is knocked away from whoever or whatever did it and springs back. There's no recording of being hit, so it's worked out. `blowsIn` finds where each hit came from in the state. The zone doesn't count.
+- **Losing their footing** (`loseFooting`): when a rocket destroys what someone's drawn standing on, they're in the air from then on, however low it was.
 - **Being thrown** (`throwBack`) by a blast, a mallet, a vehicle, the sasquatch, a tentacle or the pigeon's gust: they tip the way they fly, with their legs flung out in front going backward, and land with a thump.
 - **Falling over and getting up** (`lyingPose`): knocked down, they fall on their back, sit up and rock about, crouch as they're helped, then stand. Running or jumping skips the rest of standing up. Knocked out for good, they fall
   where they were (dropping to the ground first if they were in the air) and are gone in the puff; there's only the puff for someone in a vehicle, under a parachute, in a bubble, in the tsunami or already down. They lie along the slope they're on.
@@ -3827,7 +3854,7 @@ are posed less often (`poseEvery` in `detail.ts`), spread out so they don't all 
 - Low on a slow device: is the frame rate what it was?
 
 **Tests:** `test/recorded.test.ts` (loops without a jump, planted feet in 16 directions, joints, starting, stopping and changing direction, the aim against 1.9.0's numbers, blending, dances looping on their spot with their feet on the ground, what sets people apart, the size of all the clips), `test/dances.test.ts` (each dance is what it says, nothing snaps from one to another or half way through a spin, nothing left over), `test/mallet.test.ts` (the swing's moments against 1.11.0's, the body folding as it lands, feet staying put), `test/gait.test.ts` (the mix of directions,
-no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landings by how far they fell, flinching from the right side, throws, falling and getting up, staying where shots hit, ending in a normal stance),
+no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landings by how far they fell, flinching from the right side, throws, falling and getting up, staying where shots hit, ending in a normal stance), `test/playback.test.ts` (the same walk through steady and jittery updates),
 `test/moving.test.ts` (rounds of bots on every map, nobody in the ground or floating) and `test/mocap.test.ts` (reading a recording, the recipes).
 
 ## Known issues
@@ -3835,6 +3862,12 @@ no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landin
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **The delay that stretches** (#585) has tests with made-up arrival times and round trips (steady, jittery, stalls, and a shot dead on at the longest delay), and a walk through jittery updates whose strides keep up with the same walk on a steady connection.
+  The real client played rounds with bots in a headless browser through `pnpm lag` on `good`, `bumpy` and `bad` without an error, at about 4 frames a second. Nobody has watched it or played it on a real phone connection. For about the first second a connection turns bumpy, people can still freeze and jump, until the delay has
+  grown. On a round trip as long as `bumpy`'s (about 0.16 s) there's only room for about 150 to 200 ms, so a 0.3 s stall still freezes people for a moment; on `bad` there's no room to grow at all.
+- **Hanging in the air:** someone standing on a crate (or anything else) that a rocket destroys hangs there until the time on screen gets to their drop: 0.1 s as before, and up to about 0.3 s on a bumpy connection.
+- **Shots are checked one tick later than the screen showed.** The server works out how far back to look from the last tick it ran, but checks during the next one, so it looks at a moment 50 ms after
+  the one you saw. People are wide enough to a shot (`HIT_RADIUS`) that one dead on someone walking or sprinting still hits.
 - **The storm off** (#579) has tests (the corners and the sea for 10 minutes, when it ends, teams, every event, the disco storm, and where bots go), and was watched in a headless browser on the City
   with a disco storm. Nobody has play-tested it. A script ran eight bots for an hour on each map, with nobody ever knocked out: an update was about 6.4 KB in the 5th minute and 7.8 KB in the 60th (the rest is burnt marks, at most 60, and broken trees and small things), and about 310 things on the map both times.
 - **Motion capture** (#526, #527, #528) has tests (see "Motion capture"), and was looked at as still frames in a headless browser. The real client ran a whole round with bots in the City at Low, with a disco storm and
