@@ -96,10 +96,11 @@ import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
 import {
-  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  addSlowness, canJudge, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
+import { AutoTip, readIgnored } from './tip.ts';
 import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
 import { createCrackwork } from './crackwork.ts';
@@ -123,6 +124,8 @@ const VIEW_KEY = 'bonk-royale-z-view';
 const QUALITY_KEY = 'bonk-royale-z-quality';
 /** Where Auto settled on this device, so the next round starts there (see quality.ts). */
 const SETTLED_KEY = 'bonk-royale-z-settled';
+/** How many times in a row "Try Auto quality" was left alone (see tip.ts). */
+const TIP_KEY = 'bonk-royale-z-tip-ignored';
 /** How fast easy controls turn you, in radians a second. */
 const EASY_TURN = 2.2;
 const MOUSE_TURN = 0.0022;
@@ -2241,7 +2244,16 @@ export const game: ClientGame<State, Action> = {
     const slimeSplat = el('nr-slime', wrap);
 
     const top = el('nr-top', wrap);
-    const feed = el('nr-feed', top);
+    const left = el('nr-left', top);
+    // "Running slow? Try Auto quality" (see tip.ts), at the top, clear of the crosshair and of both thumbs.
+    const tipBox = el('nr-tip', left);
+    tipBox.setAttribute('role', 'status');
+    el('', tipBox, 'span').textContent = 'Running slow? Try Auto quality';
+    const tipButton = el('nr-pill nr-tip-button', tipBox, 'button') as HTMLButtonElement;
+    el('', tipButton, 'span').textContent = 'Use Auto';
+    const tipKey = el('nr-tip-key', tipButton, 'span');
+    tipBox.hidden = true;
+    const feed = el('nr-feed', left);
     const status = el('nr-status', top);
     const aliveLabel = el('nr-alive', status);
     const zoneLabel = el('nr-zone', status);
@@ -2487,8 +2499,8 @@ export const game: ClientGame<State, Action> = {
       const level = quality === 'auto' ? `Auto (${QUALITY_NAMES[levelAt(rung)]})` : QUALITY_NAMES[quality];
       stats(`${level} · step ${rung}/${LADDER.length} · ${sharpness.toFixed(2)}× px`);
     }
-    function nextQuality() {
-      quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!;
+    function setQuality(choice: Choice) {
+      quality = choice;
       try { localStorage.setItem(QUALITY_KEY, quality); } catch { /* Private browsing. */ }
       // Auto goes back to where this device starts, and steps down from there if it must.
       settled = null;
@@ -2498,8 +2510,40 @@ export const game: ClientGame<State, Action> = {
       applyRung(next.rung);
       slowness = 0;
       settleAt = performance.now() + SETTLE_MS;
+      tip.changed();
+      showTip();
+    }
+    function nextQuality() {
+      setQuality(QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!);
       return quality;
     }
+    /** Says so when a quality picked by hand runs slow (see tip.ts). */
+    let tipIgnored = 0;
+    try { tipIgnored = readIgnored(localStorage.getItem(TIP_KEY)); } catch { /* Private browsing. */ }
+    const tip = new AutoTip(tipIgnored, (ignored) => {
+      try { localStorage.setItem(TIP_KEY, String(ignored)); } catch { /* Private browsing. */ }
+    });
+    function showTip() {
+      tipBox.hidden = !tip.showing;
+      top.classList.toggle('has-tip', tip.showing);
+      // A locked mouse can't click, and a controller never can, so the button says what to press.
+      const key = controls.pad ? 'Options' : touch ? '' : 'Y';
+      setText(tipKey, key);
+      tipKey.hidden = key === '';
+    }
+    function takeTip() {
+      if (!tip.showing) return;
+      setQuality('auto');
+      showToast('Quality: Auto');
+    }
+    tipButton.addEventListener('mousedown', (e) => e.preventDefault());
+    // Not on click: a second finger doesn't always make one while the first is on the joystick.
+    tipButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      takeTip();
+    });
+    // For a keyboard or a screen reader. After a press it's gone already, so this does nothing.
+    tipButton.addEventListener('click', takeTip);
     qualityPill.addEventListener('mousedown', (e) => e.preventDefault());
     qualityPill.addEventListener('click', () => {
       nextQuality();
@@ -2708,6 +2752,10 @@ export const game: ClientGame<State, Action> = {
       if (press === 'view') {
         setView(pov === 'third' ? 'first' : 'third');
         showToast(pov === 'third' ? '3rd person view' : '1st person view');
+        return;
+      }
+      if (press === 'auto') {
+        takeTip();
         return;
       }
       if (press === 'quality') {
@@ -3419,9 +3467,10 @@ export const game: ClientGame<State, Action> = {
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
-      // Only on Auto, and not in the first seconds of a map, while the graphics card builds its shaders, nor on
-      // the ride in: there's far more to see from up there, which says nothing about the fight.
-      if (quality === 'auto' && now > settleAt && state.phase !== 'ready') easeOff(elapsed);
+      // Only Auto steps down. A level picked by hand stays there, and a message says to try Auto.
+      if (quality === 'auto' && canJudge(now, settleAt, state.phase)) easeOff(elapsed);
+      tip.step(quality, elapsed, now, settleAt, state.phase);
+      showTip();
       // A round that ended without slowing down counts as a calm one.
       if (state.phase === 'done' && !saved) {
         saved = true;

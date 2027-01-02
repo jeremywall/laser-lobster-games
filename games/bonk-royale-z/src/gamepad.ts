@@ -6,6 +6,7 @@
  * - Cross jumps. Square reloads, with limited ammo (see ammo.ts), but next to something you can use, holding it uses
  *   that instead (see use.ts). Triangle switches 1st and 3rd person.
  * - Share (Create, or Back/View on an Xbox pad) steps the Quality setting: Auto, Low, Medium, High.
+ * - Options (Menu on an Xbox pad) switches to Auto while "Try Auto quality" shows, and does nothing otherwise (see tip.ts).
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
  * - Clicking the right stick (R3), or pressing ○, while sprinting slides. Let go and it carries on; press again to
@@ -45,6 +46,7 @@ export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.square, 'reload'],
   [BUTTON.triangle, 'view'],
   [BUTTON.share, 'quality'],
+  [BUTTON.options, 'auto'],
   [BUTTON.l3, 'sprint'],
   [BUTTON.l1, 'prev'],
   [BUTTON.r1, 'next'],
