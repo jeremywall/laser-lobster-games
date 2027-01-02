@@ -43,6 +43,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Lawn Time Ago](#lawn-time-ago)
+- [Neon Wreckers](#neon-wreckers)
 - [Paper Pilots](#paper-pilots)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
@@ -506,6 +507,21 @@ the history book (tap or click it), which also turns by itself.
 | Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
 | Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
 | Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
+
+## Neon Wreckers
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the car drives itself; the
+buttons show once you touch the screen and hide if you press a key or use a controller. The weapon button always shows what
+you're holding, and how many uses are left.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Steer | A and D, or ← and → | Left stick, or d-pad ← and → (full lock) | ◀ and ▶ buttons |
+| Gas | W or ↑ | R2 (RT), by how far it’s squeezed, or ✕ (A) | Automatic on touch |
+| Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed, or ○ (B) | Brake button |
+| Turbo (hold) | Shift | R1 (RB) | Turbo button |
+| Drift (hold while steering) | Space | □ (X) | Drift button |
+| Use your weapon (hold to keep firing) | F or Enter | L1 (LB) | Weapon button, which shows what you have |
 
 ## Paper Pilots
 
