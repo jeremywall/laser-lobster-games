@@ -14,9 +14,9 @@ export function outOfView(x: number, y: number, z: number, wide: number, tall: n
   return Math.atan2(x, y);
 }
 
-/** Where on the screen an arrow pointing that way goes: round an oval that keeps clear of the corners and the bars. */
+/** Where on the screen an arrow pointing that way goes: round an oval that keeps clear of the corners, the bars, and the buttons on a phone held upright. */
 export function edgeSpot(angle: number, w: number, h: number): { x: number; y: number } {
-  const [top, bottom] = [34, Math.min(104, h * 0.24)];
+  const [top, bottom] = [34, h > w ? h * 0.32 : Math.min(104, h * 0.24)];
   const tall = (h - top - bottom) / 2;
   return { x: w / 2 + Math.sin(angle) * (w / 2 - 26), y: top + tall - Math.cos(angle) * tall };
 }

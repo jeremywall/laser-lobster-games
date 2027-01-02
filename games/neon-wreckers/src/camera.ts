@@ -97,11 +97,12 @@ export class Chase {
     const low = floorAt(this.x, this.z);
     const y = Math.min(Math.max(low, at.y), roof);
     this.y = first || y < this.y && roof < this.y ? y : Math.max(Math.min(low, roof), this.y + (y - this.y) * ease(12 + steep * 20));
-    // Over the rim it looks down, and a little toward the middle, to keep the arena in view.
-    const on = AHEAD - out * 6 - into * 2;
-    this.lookX = c.x + sx * on - tip.rx * steep * 3;
-    this.lookY = this.height + 1.3 - steep * 2;
-    this.lookZ = c.z + sz * on - tip.rz * steep * 3;
+    // Over the rim it looks closer to the car, a little down and toward the middle, to keep both it and the arena in view.
+    const on = AHEAD - steep * 4 - out * 2 - into * 0.5;
+    const inward = steep * 0.5;
+    this.lookX = c.x + sx * on - tip.rx * inward;
+    this.lookY = this.height + 1.3 - steep * 2.5;
+    this.lookZ = c.z + sz * on - tip.rz * inward;
   }
 }
 

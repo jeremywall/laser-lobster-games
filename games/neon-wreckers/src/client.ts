@@ -232,6 +232,7 @@ export const game: ClientGame<State, Action> = {
     const spot = new THREE.Vector3();
     const turn = new THREE.Quaternion();
     const way = new THREE.Euler();
+    const facing = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
     const driving = (s: State, c: CarView | undefined) => s.phase === 'play' && !!c && c.wrecked === 0;
 
@@ -239,6 +240,8 @@ export const game: ClientGame<State, Action> = {
       bolts.add(m.compose(spot.set(x, y, z), turn.setFromEuler(way.set(-climb, yaw, 0, 'YXZ')), one), color);
     }
 
+    /** How big the game is on the page. Asking the page every frame is slow. */
+    const page = { w: wrap.clientWidth, h: wrap.clientHeight };
     let lastFrame = performance.now();
     /** The game's own work each frame, smoothed, for the beta site's counter. */
     let work = 0;
@@ -384,11 +387,14 @@ export const game: ClientGame<State, Action> = {
 
       // --- Pads ---
       pads.show(state.pads.map((p) => p !== null));
+      camera.getWorldDirection(facing);
       for (const [id, crew] of pickups) {
         crew.start();
         state.pads.forEach((p, i) => {
           if (p !== id) return;
           const at = PADS[i]!;
+          // Not the ones behind you.
+          if ((at.x - camera.position.x) * facing.x + (at.z - camera.position.z) * facing.z < -10) return;
           crew.add(m.compose(spot.set(at.x, at.y + 1.9 + Math.sin(now / 700 + i) * 0.25, at.z), turn.setFromEuler(way.set(0.25, now / 900 + i, 0, 'YXZ')), one));
         });
         crew.finish();
@@ -404,7 +410,7 @@ export const game: ClientGame<State, Action> = {
         camera.position.y += Math.sin(now / 31) * shake * SHAKE_SIZE * 0.6;
       }
       camera.lookAt(chase.lookX, chase.lookY, chase.lookZ);
-      const wide = (wrap.clientWidth / Math.max(1, wrap.clientHeight) < 1 ? 82 : 68) + (self?.body.boosting ? 9 : 0);
+      const wide = (page.w < page.h ? 82 : 68) + (self?.body.boosting ? 9 : 0);
       if (Math.abs(camera.fov - wide) > 0.05) {
         camera.fov += (wide - camera.fov) * (1 - Math.exp(-dt * 5));
         camera.updateProjectionMatrix();
@@ -421,18 +427,20 @@ export const game: ClientGame<State, Action> = {
       const tall = Math.tan((camera.fov * Math.PI) / 360);
       for (const { tag, arrow, body } of cars.values()) {
         if (!tag || !arrow) continue;
-        arrow.hidden = true;
-        if (!body) continue;
+        if (!body) {
+          arrow.hidden = true;
+          continue;
+        }
         tag.position.set(body.x, body.y + 3, body.z);
         const d = tag.position.distanceTo(camera.position);
         const size = Math.max(0.8, d < 70 ? d * 0.05 : 3.5 + (d - 70) * 0.036);
         tag.scale.set(size * 4, size, 1);
         spot.set(body.x, body.y + 1, body.z).applyMatrix4(camera.matrixWorldInverse);
         const angle = outOfView(spot.x, spot.y, spot.z, tall * camera.aspect, tall);
+        arrow.hidden = angle === null;
         if (angle === null) continue;
-        const at = edgeSpot(angle, wrap.clientWidth, wrap.clientHeight);
+        const at = edgeSpot(angle, page.w, page.h);
         const far = Math.max(0, Math.min(1, (d - ARROW_NEAR) / (ARROW_FAR - ARROW_NEAR)));
-        arrow.hidden = false;
         arrow.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) rotate(${angle.toFixed(3)}rad) scale(${(1.25 - far * 0.5).toFixed(2)})`;
       }
 
@@ -462,6 +470,8 @@ export const game: ClientGame<State, Action> = {
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (w === 0 || h === 0) return;
+      page.w = w;
+      page.h = h;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();

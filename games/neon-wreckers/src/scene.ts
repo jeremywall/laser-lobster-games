@@ -84,16 +84,16 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
   };
 
   // The floor and the bowl's curve, in narrower rings where it's steeper.
-  const rings = [0, 70, FLAT_RADIUS, 156, 165, 174.6, 177, 179, 180.6, 181.8, 182.7, 183.3, 183.7, RIM_RADIUS];
-  around(120, (a, c, i) => {
+  const rings = [0, FLAT_RADIUS, 160, 174.6, 177.4, 179.8, 181.6, 182.8, 183.6, RIM_RADIUS];
+  around(96, (a, c, i) => {
     for (let k = 1; k < rings.length; k++) {
       const [r0, r1] = [rings[k - 1]!, rings[k]!];
       const [y0, y1] = [bowlAt(r0), bowlAt(r1)];
       const corners: V[] = [at(a, r0, y0), at(c, r0, y0), at(c, r1, y1), at(a, r1, y1)];
-      b.face(r0 === 0 ? [corners[0]!, corners[2]!, corners[3]!] : corners, r0 < 174 ? '#150a30' : i % 10 < 5 ? '#24104a' : '#1c0c3c', 'grid');
+      b.face(r0 === 0 ? [corners[0]!, corners[2]!, corners[3]!] : corners, r0 < 174 ? '#150a30' : i % 8 < 4 ? '#24104a' : '#1c0c3c', 'grid');
     }
     // Where it turns steep, and the glowing edge cars fly off. It's rounded off outside, so nothing past it looks like floor.
-    const steep = rings[5]!;
+    const steep = rings[3]!;
     b.face([at(a, steep, bowlAt(steep) + 0.05), at(c, steep, bowlAt(steep) + 0.05), at(c, steep + 0.5, bowlAt(steep + 0.5) + 0.05), at(a, steep + 0.5, bowlAt(steep + 0.5) + 0.05)], NEON.cyan, 'glow');
     b.face([at(a, RIM_RADIUS - 0.12, bowlAt(RIM_RADIUS - 0.25)), at(c, RIM_RADIUS - 0.12, bowlAt(RIM_RADIUS - 0.25)), at(c, RIM_RADIUS, RIM_HEIGHT + 0.25), at(a, RIM_RADIUS, RIM_HEIGHT + 0.25)], NEON.magenta, 'glow');
     b.face([at(a, RIM_RADIUS, RIM_HEIGHT + 0.25), at(c, RIM_RADIUS, RIM_HEIGHT + 0.25), at(c, RIM_RADIUS + 0.9, RIM_HEIGHT), at(a, RIM_RADIUS + 0.9, RIM_HEIGHT)], NEON.magenta, 'glow');
@@ -143,7 +143,7 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
     for (let l = -hl + 2.2; l < hl - 2; l += 4) {
       for (const side of [-1, 1]) {
         const corners = [p(l, side * 2.2, rise(l)), p(l + 1.6, 0, rise(l + 1.6)), p(l + 2.3, 0, rise(l + 2.3)), p(l + 0.7, side * 2.2, rise(l + 0.7))];
-        b.face(side > 0 ? corners : corners.reverse(), '#c45a2a', 'glow');
+        b.face(side < 0 ? corners : corners.reverse(), '#c45a2a', 'glow');
       }
     }
   }
@@ -164,9 +164,9 @@ export function createArena(paint: THREE.Material): THREE.Mesh {
 
   for (const q of PILLARS) {
     const leg = q.top < LOOP.y;
-    b.drum(q.x, 0, q.z, q.r, q.r, q.top, 8, '#5a3a9c');
+    b.drum(q.x, 0, q.z, q.r, q.r, q.top, leg ? 6 : 8, '#5a3a9c');
     // Bright rings low down, so you see it coming.
-    for (const h of leg ? [1] : [1, 2, q.top - 0.5]) b.drum(q.x, h, q.z, q.r + 0.12, q.r + 0.12, 0.35, 8, leg ? NEON.violet : NEON.white, 'glow');
+    for (const h of leg ? [1] : [1, q.top - 0.5]) b.drum(q.x, h, q.z, q.r + 0.12, q.r + 0.12, 0.35, leg ? 6 : 8, leg ? NEON.violet : NEON.white, 'glow');
   }
 
   const mesh = new THREE.Mesh(b.done(), paint);

@@ -44,7 +44,8 @@ export class Pose {
     } else {
       const g = groundAt(c.x, c.z, c.y);
       want.set(-g.gx, 1, -g.gz).normalize();
-      if (this.air > 0.35) this.jolt = 1;
+      // Coming down into the bowl is smooth.
+      if (this.air > 0.35 && tip.sin < 0.5) this.jolt = 1;
     }
     this.air = c.air;
     if (this.fresh) {

@@ -1,4 +1,4 @@
-import { bowlAt, bowlSlope, ceilingAt, FLAT_RADIUS, groundAt, RIM_RADIUS, wallsAt } from './arena.ts';
+import { bowlAt, bowlSlope, ceilingAt, FLAT_RADIUS, groundAt, RIM_HEIGHT, RIM_RADIUS, wallsAt } from './arena.ts';
 import {
   AIR_TURN, BOUNCE, BRAKE, CAR_HEIGHT, CAR_RADIUS, CLIMB_FADE, DRIFT_GRIP, DRIFT_SLIDE, DRIFT_TURN, GAS, GRAVITY, GRIP, LAUNCH, PART_SPEED,
   REVERSE_GAS, REVERSE_SPEED, RIM_BRAKE, RIM_IN, RIM_OVER, RIM_TURN, ROOF_HOP, ROOF_SECONDS, SLOPE_KEEP, SLOPE_PULL, SLOW_CLIMB, SWING,
@@ -277,19 +277,19 @@ function easeIn(b: Body, r: number, dt: number): void {
   const rx = b.x / r;
   const rz = b.z / r;
   const out = b.vx * rx + b.vz * rz;
-  const most = Math.sqrt(2 * RIM_BRAKE * Math.max(0, RIM_RADIUS + RIM_OVER - r));
-  let want = Math.min(out, most);
   const home = RIM_RADIUS - RIM_IN;
+  // Going up it can float a little past the rim. Coming down it has to be back inside by then.
+  const most = Math.sqrt(2 * RIM_BRAKE * Math.max(0, (b.vy > 0 ? RIM_RADIUS + RIM_OVER : home) - r));
+  let want = Math.min(out, most);
   if (r > home) want = toward(want, Math.max(-2, (home - r) * 3), RIM_BRAKE * dt);
   want = Math.max(want, out - RIM_BRAKE * 4 * dt);
+  // However hard it was thrown.
+  want = Math.min(want, (RIM_RADIUS + RIM_OVER - r) / dt - 0.1);
   b.vx += rx * (want - out);
   b.vz += rz * (want - out);
-  // However hard it was thrown.
-  const next = Math.hypot(b.x + b.vx * dt, b.z + b.vz * dt);
-  const last = RIM_RADIUS + RIM_OVER;
-  if (next > last) {
-    b.vx += (rx * (last - next)) / dt;
-    b.vz += (rz * (last - next)) / dt;
+  if (r > home && b.vy < 0 && b.y < RIM_HEIGHT + 1) {
+    b.x = rx * home;
+    b.z = rz * home;
   }
 }
 
