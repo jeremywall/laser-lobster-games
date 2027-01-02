@@ -560,8 +560,18 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, valleys, peak: 0,
   };
   a.peak = peakOf(a);
-  /** The lowest and highest ground under a rectangle: its corners and middle. */
+  /** The lowest and highest ground under a rectangle: its corners and middle, and in the Forest, where it bends the other way too, all over. */
   const groundUnder = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
+    if (valleys.length > 0) {
+      let [low, high] = [Infinity, -Infinity];
+      for (let i = 0; i <= 4; i++) {
+        for (let k = 0; k <= 4; k++) {
+          const y = groundAt(a, x0 + ((x1 - x0) * i) / 4, z0 + ((z1 - z0) * k) / 4);
+          [low, high] = [Math.min(low, y), Math.max(high, y)];
+        }
+      }
+      return [low, high];
+    }
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
     return [Math.min(...heights), Math.max(...heights)];
   };
