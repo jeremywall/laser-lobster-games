@@ -1,14 +1,14 @@
 # The dogfight engine
 
 The flight engine that Dogfight Club and Neon Aces share. Everything the two do the same is here: flying,
-guns, missiles, health, takedowns, the round, the server's loop, online play, the camera, the controls and what's on the screen. The plan is
+guns, missiles, health, takedowns, the round, bots, the server's loop, online play, the camera, the controls and what's on the screen. The plan is
 issue #622.
 
 **Only those two games may import it,** and they never import each other. The engine knows nothing about
 either one. The rules and numbers are the same in both, so neither is easier.
 
-Built so far: flying round (stage 1, #623), guns, takedowns and a whole game (stage 2, #624), and seeking
-missiles (stage 3, #625). Bots and sounds come in later stages.
+Built so far: flying round (stage 1, #623), guns, takedowns and a whole game (stage 2, #624), seeking
+missiles (stage 3, #625), and bots (stage 4, #626). Sounds come in a later stage.
 
 ## What a game brings
 
@@ -18,6 +18,8 @@ Two things, and nothing else:
 |---|---|---|
 | **Its world** | `World` in `src/world.ts` | How wide and high it is, how high the ground is anywhere, the obstacles, and where planes start. Plain numbers, as the server reads it too. |
 | **Its look** | `Look` in `src/look.ts` | Colors for the words and boxes on the screen, what its missiles are called, and a `create` that puts the world in the scene and draws the planes, shots, missiles and events the engine reports. |
+
+It also sets `bots: true` in its manifest, so that the lobby's bots play. Nothing else about them is the game's.
 
 Then its two halves are one line each:
 
@@ -121,6 +123,50 @@ Point where you want to go, and the plane does the rest. Every number is in `src
   takedowns: 103 to 15 with six good players, 32 to 6 with six fair ones, and 20 to 12 with eight of all kinds, over 4 games each.
   The pretend players turn hard nearly all the time, so only one missile in 6 to 10 hits. Real players may do better.
 
+## Bots (`src/bot.ts`)
+
+They fill up the game from the lobby, and play by the same rules as everybody. There's nothing to pick. Each has its own skill, spread out evenly from clumsy
+to sharp, and a few bots on their own are all nearer the middle (`spreadSkills`). Their numbers are `BOT` in `src/tuning.ts`.
+
+**What they do,** most pressing first:
+
+| What | How |
+|---|---|
+| **Keep off the edge** | They head for the middle as soon as they're where planes get turned back |
+| **Get away from missiles** | They mean to roll (35% of the time for the clumsiest, 65% for the sharpest) or turn hard (20% to 30%), and otherwise miss it. Some rolls come too soon or too late |
+| **Shake off somebody behind them** | After 0.6 to 1.6 s of it they loop, brake and turn hard, weave or dash off. If they're chasing somebody themselves, they may risk it |
+| **Break off when hurt** | Under 20 to 45 health they fly away from everybody for 5 to 9 s, or until they're back to 70 |
+| **Chase somebody** | They aim ahead of them, boost when they're over 95 units behind and brake under 40. They shoot in bursts under 150 units, and launch 0.5 to 2.5 s after locking on, twice that for their last missile, and never at somebody with one after them already |
+| **Wander** | With nobody to chase, they head for the middle |
+
+- **Who they chase** is whoever's nearest and most in front, but less so if somebody's after them already, if they've just chased them, if they have few takedowns, or if they're at the edge.
+  They leave anybody with 2 others closer behind them. Once somebody's shot down, whoever was chasing them leaves them be for 12 to 20 s, unless they have more takedowns than it does.
+- **They give up** after 9 to 18 s, or 4 to 6 s without having them in front. If they've been going round in one place for 7 to 10 s, they fly off for a few seconds first.
+- **Round things:** they look 1.7 s ahead along the way they're about to fly, and pick the nearest way to the side or over that's clear. Wedged in between two things, they turn
+  hard and climb until they're out.
+- **Fair:** they read the same states that browsers get, and hold the same stick and buttons. Their shots go through the same checks, with the help that the keyboard gets. They know only what's on a player's screen: planes up to 420 units away,
+  which way planes on the radar are heading, and the warnings. They see others 0.2 to 0.4 s late, move the stick at a thumb's speed, and aim up to 6° off for the sharpest, and 19° for the clumsiest.
+
+**How they do,** in 20 games round Dogfight Club's islands:
+
+| | |
+|---|---|
+| Takedowns a game, 8 bots | 25 (15 to 33), a third of them by missile. The clumsiest gets 2 and the sharpest 4.5 |
+| Their shots that hit, and missiles | 30%, and 39% |
+| How long a chase lasts | 4.8 s in the middle, and nine in ten are under 12 s |
+| The longest with more than 3 after one plane | 3.4 s |
+| The longest that one stayed within 60 units of a place | 12 s |
+| The server's time | 7 bots take about 0.06 ms of each 50 ms tick, 0.1%. So does everything else in the match |
+
+**Against people,** one of the tests' pretend players and 7 bots, 20 games each:
+
+| Who | Takedowns | For each bot | Shot down | Where they came |
+|---|---|---|---|---|
+| Good | 7.3 | 3.2 | 3.6 times | Won 18 of 20 |
+| Fair | 3.5 | 3.1 | 3.0 times | Won 3, and about 3rd |
+| Poor | 1.0 | 2.8 | 1.6 times | About 6th |
+| Only flies about, and never dodges | 0 | 3.8 | 5.0 times | Last. Bots spend half as long chasing them as each other: 81 s a game, and 159 s |
+
 ## Health, takedowns and coming back (`src/match.ts`)
 
 - **Health:** 100. It comes back by 6 a second once nobody's hit you for 6 s. Running into something at over 15 units a second takes 0.3 for each unit
@@ -195,4 +241,5 @@ stays out of the ground and obstacles.
 ## Tests
 
 `pnpm test` in this folder runs the engine's. `pnpm test --changed` from the root also runs the tests of every game that uses the
-engine when it changes, so both games are always tested. The worlds in `test/help.ts` are made up, so nothing here depends on a game.
+engine when it changes, so both games are always tested. `test/bots.ts` plays whole games with bots and measures them. It's exported as
+`@lobster/dogfight/test/bots`, so that each game can test them in its own world. The worlds in `test/help.ts` are made up, so nothing here depends on a game.

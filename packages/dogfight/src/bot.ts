@@ -116,7 +116,7 @@ export class Bot {
     }));
   }
 
-  /** Who it's chasing now. */
+  /** Who it's chasing now, for the tests. */
   get chasing(): string | null {
     return this.on;
   }
