@@ -15,6 +15,7 @@ import type { PickupKind, State } from '../src/shared.ts';
 import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from '../src/use.ts';
 import type { Usable } from '../src/use.ts';
 import { giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 const DT = TICK_MS / 1000;
 
@@ -55,7 +56,7 @@ test('every map has 12 loot boxes, in the open, spread out, and the same ones fr
   assert.equal(LOOT_COUNT, 12);
   for (const kind of MAP_KINDS) {
     for (const seed of [1, 5, 99]) {
-      const arena = buildArena(kind, seed);
+      const arena = mapOf(kind, seed);
       assert.equal(arena.loot.length, 12, `${kind} ${seed}`);
       assert.deepEqual(buildArena(kind, seed).loot, arena.loot);
       assert.deepEqual(buildArena(kind, seed, false).loot, arena.loot, 'ammo boxes or not');
@@ -69,7 +70,7 @@ test('every map has 12 loot boxes, in the open, spread out, and the same ones fr
         assert.ok(arena.loot.some((b) => b.x * sx > 0 && b.z * sz > 0), `${kind} ${seed}: none in one quarter`);
       }
     }
-    assert.notDeepEqual(buildArena(kind, 1).loot, buildArena(kind, 2).loot);
+    assert.notDeepEqual(mapOf(kind, 1).loot, mapOf(kind, 2).loot);
   }
 });
 

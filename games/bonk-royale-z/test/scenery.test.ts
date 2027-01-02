@@ -16,22 +16,15 @@ import { cost } from '../src/sculpt.ts';
 import { SQUARE, squareOf } from '../src/squares.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import type { World } from '../src/world.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf } from './maps.ts';
 
 const SEED = 5;
-const arenas = Object.fromEntries(MAP_KINDS.map((kind) => [kind, buildArena(kind, SEED)])) as Record<MapKind, Arena>;
 /** Each map as it's drawn at each level, made once. */
 const worlds = new Map<string, World>();
 const worldOf = (kind: MapKind, level: keyof typeof LEVELS) => {
   const key = `${kind}/${level}`;
-  if (!worlds.has(key)) worlds.set(key, createWorld(arenas[kind], LEVELS[level]));
+  if (!worlds.has(key)) worlds.set(key, createWorld(mapOf(kind, SEED), LEVELS[level]));
   return worlds.get(key)!;
 };
 const triangles = (g: THREE.BufferGeometry) => {
@@ -73,7 +66,7 @@ const BEFORE: Record<MapKind, Made> = {
 const fingerprint = (a: Arena) => createHash('sha256').update(JSON.stringify([a.boxes, a.trees, a.hills, a.pads, a.strips])).digest('hex').slice(0, 16);
 
 test('the maps\' solid shapes are the same as before', () => {
-  for (const kind of MAP_KINDS) assert.equal(fingerprint(arenas[kind]), BEFORE[kind].solid, kind);
+  for (const kind of MAP_KINDS) assert.equal(fingerprint(mapOf(kind, SEED)), BEFORE[kind].solid, kind);
 });
 
 test('without their rises the City and the Suburbs are just as they were when they were flat', () => {
@@ -134,7 +127,7 @@ function seen(world: World, from: THREE.Vector3, way: THREE.Vector3, far: number
 test('the ground is drawn where it is, ridges, gullies and all, and shows through the fog up high', () => {
   const down = new THREE.Vector3(0, -1, 0);
   for (const kind of ['island', 'forest'] as const) {
-    const a = arenas[kind];
+    const a = mapOf(kind, SEED);
     const world = worldOf(kind, 'low');
     const grounds = world.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'));
     assert.equal(grounds.length, 1, kind);
@@ -160,7 +153,7 @@ test('whatever stops a shot is drawn, in every version, and right where the shot
   const versions = new Set<string>();
   for (const kind of MAP_KINDS) {
     const world = worldOf(kind, 'high');
-    const a = arenas[kind];
+    const a = mapOf(kind, SEED);
     world.follow(30, 30);
     const near = (x: number, z: number) => Math.hypot(x - 30, z - 30) < 105;
     const tried: Record<string, number> = {};
@@ -221,14 +214,14 @@ test('every thing on the map is drawn once: high poly or simple, never both and 
       world.group.traverse((o) => {
         if (o instanceof THREE.InstancedMesh && !o.name && o.frustumCulled && (o.material as THREE.MeshStandardMaterial).color.getHex() === (kind === 'neon' ? NEON.trunk : 0x8a6a4e)) simpleTrunks += o.count;
       });
-      const away = arenas[kind].trees.map((t) => Math.hypot(t.x - x, t.z - z));
+      const away = mapOf(kind, SEED).trees.map((t) => Math.hypot(t.x - x, t.z - z));
       assert.equal(simpleTrunks, away.filter((far) => far > TREE_LIGHTER_FADE[0] - 0.5).length, `${kind}: simple trees`);
       const both = away.filter((far) => far > TREE_FULL_FADE[0] && far < TREE_FULL_FADE[1]).length;
       assert.equal(trees, away.filter((far) => far < TREE_LIGHTER_FADE[1]).length + both, `${kind}: high-poly trees`);
       const upClose = (b: { x0: number; x1: number; z0: number; z1: number }) => squareDetailAt(LEVELS.high, awayFrom(x, z, squareOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) !== 'simple';
-      const close = (look: Look) => arenas[kind].boxes.filter((b) => b.look === look && !b.run && upClose(b)).length;
+      const close = (look: Look) => mapOf(kind, SEED).boxes.filter((b) => b.look === look && !b.run && upClose(b)).length;
       // On a slope a fence goes down in pieces.
-      const pieces = arenas[kind].boxes.flatMap((b) => {
+      const pieces = mapOf(kind, SEED).boxes.flatMap((b) => {
         const steps = b.look === 'fence' && b.run ? b.run.feet.length - 1 : 0;
         return Array.from({ length: steps }, (_, i) => ({ ...b, z0: b.z0 + ((b.z1 - b.z0) * i) / steps, z1: b.z0 + ((b.z1 - b.z0) * (i + 1)) / steps }));
       }).filter(upClose).length;

@@ -23,16 +23,10 @@ import { stepDrive, VEHICLES } from '../src/vehicles.ts';
 import type { Drive, VehicleKind } from '../src/vehicles.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import type { World } from '../src/world.ts';
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
-// Signs and the older surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-
-const maps = Array.from({ length: 24 }, (_, i) => buildArena('neon', i * 7919 + 5));
+const maps = once(() => Array.from({ length: 24 }, (_, i) => mapOf('neon', i * 7919 + 5)));
 const nameOf = (a: Arena) => `neon ${a.seed}`;
 const middleOf = (b: Box) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
 /** Where something is along the strip, and across it. */
@@ -46,7 +40,7 @@ const isOpen = (a: Arena, x: number, z: number) => {
 
 test('every map has its mountains, one of them over the town, and a canyon', () => {
   const [ways, places] = [new Set<boolean>(), new Set<string>()];
-  for (const a of maps) {
+  for (const a of maps()) {
     const mountains = mountainsOf(a);
     const [main, ...rest] = mountains;
     ways.add(a.strip!.alongX);
@@ -70,12 +64,12 @@ test('every map has its mountains, one of them over the town, and a canyon', () 
     assert.ok(far > 80 && Math.max(...path.map((m) => Math.abs((m.x - from.x) * (to.z - from.z) - (m.z - from.z) * (to.x - from.x)) / far)) > 3);
   }
   assert.equal(ways.size, 2, 'the road goes both ways');
-  assert.equal(places.size, maps.length, 'every one is different');
+  assert.equal(places.size, maps().length, 'every one is different');
   assert.deepEqual(HILLS.neon!.big, 4);
 });
 
 test('they are folded out of flat faces, as steep as the big hills and no steeper, with a gentler way up each', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (const h of a.hills) {
       const { heights, half, folds } = (h.big ?? h.valley)!;
       const size = half * 2 + 1;
@@ -108,7 +102,7 @@ test('they are folded out of flat faces, as steep as the big hills and no steepe
 });
 
 test('nothing stands on anything else: the land keeps off the town, the road, the edge and itself', () => {
-  for (const a of maps) {
+  for (const a of maps()) {
     for (let u = -HALF; u <= HALF; u += 3) for (let v = -44; v <= 44; v += 2) {
       if (Math.abs(u) > a.strip!.reach && Math.abs(v) > MAIN_HALF + 1) continue;
       assert.equal(groundAt(a, ...(a.strip!.alongX ? [u, v] as const : [v, u] as const)), 0, `${nameOf(a)}: the town's flat`);
@@ -127,7 +121,7 @@ test('the same seed is the same map, and a browser whose sums come out a hair di
     for (const by of [Number.EPSILON, -Number.EPSILON]) {
       Math.sin = (n) => sin(n) * (1 + by);
       Math.cos = (n) => cos(n) * (1 - by);
-      for (const a of maps.slice(0, 20)) assert.equal(print(buildArena('neon', a.seed)), print(a), nameOf(a));
+      for (const a of maps().slice(0, 20)) assert.equal(print(buildArena('neon', a.seed)), print(a), nameOf(a));
     }
   } finally {
     [Math.sin, Math.cos] = [sin, cos];
@@ -136,7 +130,7 @@ test('the same seed is the same map, and a browser whose sums come out a hair di
 
 test('the strip: shops in line along one road, side streets, alleys, and low roofs you can climb to', () => {
   const jump = (JUMP * JUMP) / (2 * GRAVITY);
-  for (const a of maps) {
+  for (const a of maps()) {
     const buildings = a.boxes.filter((b) => b.look === 'building');
     assert.ok(buildings.length >= 24, `${nameOf(a)}: ${buildings.length} buildings`);
     assert.equal(a.strips.filter((s) => s.look === 'road').length, 7, 'one road, and three streets on both sides of it');
@@ -161,13 +155,13 @@ test('the strip: shops in line along one road, side streets, alleys, and low roo
     });
     assert.ok(climbs.length >= low.length * 0.8, `${nameOf(a)}: a way up ${climbs.length} of ${low.length} low roofs`);
   }
-  assert.ok(maps.filter((a) => frontsOf(a).some(({ box }) => box.h === LOW_ROOF)).length > 20);
+  assert.ok(maps().filter((a) => frontsOf(a).some(({ box }) => box.h === LOW_ROOF)).length > 20);
 });
 
 test('there is always something to hide behind on the open grid, and plenty to pick up wherever you land', () => {
   const guns = new Set(['smg', 'shotgun', 'sniper', 'rpg']);
   const walks: number[] = [];
-  for (const a of maps) {
+  for (const a of maps()) {
     const away = (x: number, z: number) => Math.min(
       ...a.boxes.map((b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1))), ...a.trees.map((t) => Math.hypot(t.x - x, t.z - z) - trunkRadius(t)));
     const far: number[] = [];
@@ -220,7 +214,7 @@ function walksTo(a: Arena, from: { x: number; z: number }, to: { x: number; z: n
 }
 
 test('nobody gets stuck on foot: up every mountain, out of the canyon, and through the town', () => {
-  for (const a of maps.slice(0, 20)) {
+  for (const a of maps().slice(0, 20)) {
     const random = seeded(a.seed);
     const spot = (x: number, z: number) => nearestFree(a, x, z, 0.6);
     const trips: [string, { x: number; z: number }, { x: number; z: number }][] = [];
@@ -242,7 +236,7 @@ test('nobody gets stuck on foot: up every mountain, out of the canyon, and throu
 });
 
 test('nobody gets stuck in any vehicle: wherever one starts it can drive off, and bare ground never stops one', () => {
-  for (const a of maps.slice(0, 20)) {
+  for (const a of maps().slice(0, 20)) {
     for (const v of a.vehicles) {
       const d: Drive = { x: v.x, y: v.y, z: v.z, yaw: v.yaw, vx: 0, vy: 0, vz: 0 };
       for (let i = 0; i < 20 * 3; i++) stepDrive(a, d, v.kind, 0, 1, 0.05);
@@ -268,7 +262,7 @@ test('nobody gets stuck in any vehicle: wherever one starts it can drive off, an
 test('bots finish whole games there with everything that can happen happening, and go all over it', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   const seen = { town: 0, mountain: 0, canyon: 0, open: 0 };
-  for (const [n, a] of [maps[0]!, maps[7]!, maps[16]!].entries()) {
+  for (const [n, a] of [maps()[0]!, maps()[7]!, maps()[16]!].entries()) {
     const random = seeded(n + 31);
     const match = new Match(ids, random);
     match.useMap('neon', a.seed);
@@ -355,7 +349,7 @@ function linesNear(world: World, [x, y, z]: readonly number[], reach: number): n
 }
 
 test('a building\'s edges break where rockets hit it, its sign goes dark, and a crate takes its edges with it', () => {
-  const a = buildArena('neon', 5);
+  const a = mapOf('neon', 5);
   const world = createWorld(a, LEVELS.low);
   const { box, index, side, y, u } = frontsOf(a)[3]!;
   const corner = [side > 0 === a.strip!.alongX ? box.x0 : box.x0, 2, box.z0] as const;
@@ -390,7 +384,7 @@ test('a building\'s edges break where rockets hit it, its sign goes dark, and a 
 });
 
 test('every level has the same glowing edges on the same things, and only High has the glow round them', () => {
-  const a = buildArena('neon', 77);
+  const a = mapOf('neon', 77);
   const counts = (['low', 'medium', 'high'] as const).map((level) => {
     const world = createWorld(a, LEVELS[level]);
     const halos = world.group.children.filter((o) => o.name === 'neon glow').length;
@@ -408,7 +402,7 @@ test('every level has the same glowing edges on the same things, and only High h
 });
 
 test('the lines of the road and the creases of the land lie just over the ground as it is drawn', () => {
-  const a = buildArena('neon', 5);
+  const a = mapOf('neon', 5);
   const world = createWorld(a, LEVELS.low);
   const drawn = (x: number, z: number) => groundAt(a, x, z) + world.lies(x, z);
   const solid = (x: number, z: number) => a.boxes.map((b) => b.lean ?? b).some((b) => x > b.x0 - 1.7 && x < b.x1 + 1.7 && z > b.z0 - 1.7 && z < b.z1 + 1.7);
@@ -430,11 +424,11 @@ test('the lines of the road and the creases of the land lie just over the ground
 test('people have a light rim there and nowhere else, signs pulse slowly, and its disguises are a crate and a palm', () => {
   const light = () => Math.max(...rimLight.value.toArray());
   for (const kind of ['neon', 'city', 'neon', 'forest'] as const) {
-    const world = createWorld(buildArena(kind, 5), LEVELS.low);
+    const world = createWorld(mapOf(kind, 5), LEVELS.low);
     assert.equal(light() > 0.3, kind === 'neon', kind);
     disposeAll(world.group);
   }
   assert.ok(SIGN_PULSE.seconds >= 2 && SIGN_PULSE.by < 0.2);
   assert.deepEqual([...DISGUISES_ON.neon].sort(), ['crate', 'palm']);
-  for (const a of maps) assert.ok(isFree(a, a.loot[0]!.x, a.loot[0]!.z, 1));
+  for (const a of maps()) assert.ok(isFree(a, a.loot[0]!.x, a.loot[0]!.z, 1));
 });

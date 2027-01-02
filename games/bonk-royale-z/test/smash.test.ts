@@ -18,14 +18,8 @@ import { BIG_TREE, blastThings, idOf, isGone, middleOf, packIds, packSinged, roc
 import type { Singed } from '../src/smash.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const EVENTS = ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'discoAt', 'lowGravityAt', 'nightAt', 'mushroomAt'] as const;
@@ -117,7 +111,7 @@ test('only within the blast, and never through a wall', () => {
   assert.deepEqual(unpackIds(match.view('a').smashed).sort(), [2, 3, 7], 'and one whose nearest side is just in reach, but not the one past it');
   assert.equal(match.arena!.boxes.length, 3);
   // Nor round a corner of the same crate that stops a person being hurt.
-  const a = { ...buildArena('city', 5), hills: [], boxes: [crate(0, 0), crate(2, 0), crate(4.2, 0)], trees: [], bushes: [], trashcans: [], gnomes: [] };
+  const a = { ...mapOf('city', 5), hills: [], boxes: [crate(0, 0), crate(2, 0), crate(4.2, 0)], trees: [], bushes: [], trashcans: [], gnomes: [] };
   assert.deepEqual(blastThings(a, { x: -0.8, y: 0.7, z: 0 }, [-1.1, 0.8, 0], BLAST_RADIUS, () => 0).gone, [0], 'a crate shelters the one right behind it');
 });
 
@@ -290,7 +284,7 @@ test("someone in disguise isn't the real thing: a rocket hurts them and gives th
 
 test('the next match has the whole map again', () => {
   const match = fight('forest');
-  const whole = buildArena('forest', 5);
+  const whole = mapOf('forest', 5);
   wreckIt(match, 40);
   assert.ok(match.arena!.trees.length < whole.trees.length);
   const next = fight('forest');
@@ -350,7 +344,7 @@ test('what is sent is short, however much is gone', () => {
   }
   const singed: Singed[] = [[0, 0], [1515, 63], [300, 17]];
   assert.deepEqual(unpackSinged(packSinged(singed)), singed);
-  for (const kind of MAP_KINDS) for (const seed of [5, 77, 1234]) assert.ok(thingCount(buildArena(kind, seed)) < 4096, 'two letters are enough for every id');
+  for (const kind of MAP_KINDS) for (const seed of [5, 77, 1234]) assert.ok(thingCount(mapOf(kind, seed)) < 4096, 'two letters are enough for every id');
 });
 
 /** Everything a world draws, as corners: each triangle's three, in the version each thing's shown in. */
@@ -538,7 +532,7 @@ test('bots finish whole games with lots destroyed', () => {
 });
 
 test('a tree with one rocket still stops shots where it did, and you stand on its top where it leans to', () => {
-  const a = buildArena('suburbs', 5);
+  const a = mapOf('suburbs', 5);
   const index = a.trees.findIndex((t) => t.size >= BIG_TREE);
   const t = a.trees[index]!;
   const way = 16;

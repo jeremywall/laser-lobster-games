@@ -20,16 +20,10 @@ import type { ValleyShape } from '../src/valleys.ts';
 import { onGround, stepDrive, VEHICLES } from '../src/vehicles.ts';
 import type { Drive, VehicleKind } from '../src/vehicles.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
-// The older surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-
-const forests = Array.from({ length: 24 }, (_, i) => buildArena('forest', i * 7919 + 5));
+const forests = once(() => Array.from({ length: 24 }, (_, i) => mapOf('forest', i * 7919 + 5)));
 type Valley = Hill & { valley: ValleyShape };
 const valleysOf = (a: Arena) => a.hills.filter((h): h is Valley => !!h.valley);
 const nameOf = (a: Arena) => `forest ${a.seed}`;
@@ -41,7 +35,7 @@ const bareOf = (a: Arena): Arena => ({ ...a, boxes: [], trees: [], pads: [] });
 
 test('every Forest has 2 or 3 valleys, a main one and smaller ones, and no other map has any but Neon, which has a canyon', () => {
   const counts = new Set<number>();
-  for (const a of forests) {
+  for (const a of forests()) {
     const all = valleysOf(a);
     counts.add(all.length);
     assert.ok(all.length === 2 || all.length === 3, `${nameOf(a)}: ${all.length}`);
@@ -80,14 +74,14 @@ test('every Forest has 2 or 3 valleys, a main one and smaller ones, and no other
   }
   assert.deepEqual([...counts].sort(), [2, 3], 'some have 2 and some 3');
   for (const kind of MAP_KINDS) if (kind !== 'forest' && kind !== 'neon') for (const seed of [5, 77, 1234]) {
-    const a = buildArena(kind, seed);
+    const a = mapOf(kind, seed);
     assert.ok(a.deepest === 0 && a.hills.every((h) => !h.valley && h.h > 0), kind);
   }
-  assert.notDeepEqual(valleysOf(forests[0]!)[0]!.valley.path, valleysOf(forests[1]!)[0]!.valley.path, 'they differ from game to game');
+  assert.notDeepEqual(valleysOf(forests()[0]!)[0]!.valley.path, valleysOf(forests()[1]!)[0]!.valley.path, 'they differ from game to game');
 });
 
 test('none is steeper than a big hill, and each has steep parts, level parts and shelves', () => {
-  for (const a of forests) {
+  for (const a of forests()) {
     let [steepest, lowest] = [0, 0];
     for (let x = -HALF + 1; x < HALF; x += 1.5) for (let z = -HALF + 1; z < HALF; z += 1.5) {
       lowest = Math.min(lowest, groundAt(a, x, z));
@@ -108,7 +102,7 @@ test('none is steeper than a big hill, and each has steep parts, level parts and
 });
 
 test('both ends are an easy way out, and so is a gully up each side', () => {
-  for (const a of forests) for (const v of valleysOf(a)) {
+  for (const a of forests()) for (const v of valleysOf(a)) {
     const { path } = v.valley;
     for (let k = 1; k < path.length; k++) {
       const [from, to] = [path[k - 1]!, path[k]!];
@@ -142,7 +136,7 @@ test('both ends are an easy way out, and so is a gully up each side', () => {
 });
 
 test('they keep clear of the clearing, the edge and the big hills', () => {
-  for (const a of forests) {
+  for (const a of forests()) {
     for (let x = -HALF; x <= HALF; x += 2) for (let z = -HALF; z <= HALF; z += 2) {
       const dug = dugAt(a, x, z);
       if (dug === 0) continue;
@@ -161,7 +155,7 @@ test('the server and a browser whose sums come out a hair different still agree 
     for (const by of [Number.EPSILON, -Number.EPSILON]) {
       Math.sin = (n) => sin(n) * (1 + by);
       Math.cos = (n) => cos(n) * (1 - by);
-      for (const a of forests.slice(0, 20)) assert.deepEqual(buildArena('forest', a.seed).hills, a.hills, nameOf(a));
+      for (const a of forests().slice(0, 20)) assert.deepEqual(buildArena('forest', a.seed).hills, a.hills, nameOf(a));
     }
   } finally {
     [Math.sin, Math.cos] = [sin, cos];
@@ -169,7 +163,7 @@ test('the server and a browser whose sums come out a hair different still agree 
 });
 
 test('everything in them stands on the ground, with cover and something worth having on each floor', () => {
-  for (const a of forests) {
+  for (const a of forests()) {
     for (const b of a.boxes) {
       if (dugAt(a, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) === 0) continue;
       const under = [b.x0, (b.x0 + b.x1) / 2, b.x1].flatMap((x) => [b.z0, (b.z0 + b.z1) / 2, b.z1].map((z) => groundAt(a, x, z)));
@@ -213,7 +207,7 @@ function walksTo(a: Arena, from: { x: number; z: number }, to: { x: number; z: n
 
 test('people walk out from anywhere at the bottom, by both ends and up the sides, with their feet on the ground', () => {
   const random = seeded(3);
-  for (const a of forests) for (const v of valleysOf(a)) {
+  for (const a of forests()) for (const v of valleysOf(a)) {
     const { path } = v.valley;
     for (let i = 0; i < 6; i++) {
       const m = floorOf(v)[Math.floor(random() * floorOf(v).length)]!;
@@ -234,7 +228,7 @@ test('people walk out from anywhere at the bottom, by both ends and up the sides
     }
   }
   // On bare ground they never leave it, down one side and up the other.
-  const a = bareOf(forests[0]!);
+  const a = bareOf(forests()[0]!);
   const m = floorOf(valleysOf(a)[0]!)[4]!;
   for (let angle = 0; angle < 6; angle += 0.5) {
     const b: Body = { x: m.x - Math.sin(angle) * 55, z: m.z - Math.cos(angle) * 55, y: 0, vy: 0 };
@@ -247,7 +241,7 @@ test('people walk out from anywhere at the bottom, by both ends and up the sides
 });
 
 test('every vehicle drives out from the bottom: by both ends, and up the side', () => {
-  for (const a of forests.slice(0, 20)) {
+  for (const a of forests().slice(0, 20)) {
     const bare = bareOf(a);
     for (const v of valleysOf(a)) for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
       const { path } = v.valley;
@@ -284,7 +278,7 @@ test('every vehicle drives out from the bottom: by both ends, and up the side', 
 test('a valley\'s sides stop shots, right where they are, and flat ground stops them as ever', () => {
   const random = seeded(8);
   let [stopped, sides] = [0, 0];
-  for (const a of forests) {
+  for (const a of forests()) {
     const bare = bareOf(a);
     for (const v of valleysOf(a)) for (let i = 0; i < 70; i++) {
       const m = v.valley.path[Math.floor(random() * v.valley.path.length)]!;
@@ -311,7 +305,7 @@ test('a valley\'s sides stop shots, right where they are, and flat ground stops 
 
 test('from the bottom you can\'t see over the rim, and from the rim you look down in', () => {
   let [hidden, tried, looks, rims] = [0, 0, 0, 0];
-  for (const a of forests) {
+  for (const a of forests()) {
     const bare = bareOf(a);
     for (const v of valleysOf(a)) {
       const floor = floorOf(v);
@@ -342,7 +336,7 @@ test('from the bottom you can\'t see over the rim, and from the rim you look dow
 
 test('whatever falls into one lands on its floor, or on what\'s standing there, and never on thin air', () => {
   const random = seeded(5);
-  for (const a of forests.slice(0, 20)) for (const v of valleysOf(a)) {
+  for (const a of forests().slice(0, 20)) for (const v of valleysOf(a)) {
     for (let i = 0; i < 40; i++) {
       const m = floorOf(v)[Math.floor(random() * floorOf(v).length)]!;
       const [x, z] = [m.x + (random() - 0.5) * 30, m.z + (random() - 0.5) * 30];
@@ -363,7 +357,7 @@ test('whatever falls into one lands on its floor, or on what\'s standing there, 
 
 test('the camera behind you is never in a valley\'s side', () => {
   const random = seeded(4);
-  for (const a of forests.slice(0, 20)) {
+  for (const a of forests().slice(0, 20)) {
     const bare = bareOf(a);
     for (const v of valleysOf(a)) for (let i = 0; i < 60; i++) {
       const m = v.valley.path[Math.floor(random() * v.valley.path.length)]!;
@@ -380,7 +374,7 @@ test('the camera behind you is never in a valley\'s side', () => {
 
 test('the sasquatch, zoo animals, chickens, aliens and the mushroom ring all work at the bottom', () => {
   const random = seeded(9);
-  for (const a of forests.slice(0, 20)) {
+  for (const a of forests().slice(0, 20)) {
     const v = valleysOf(a)[0]!;
     const m = floorOf(v)[floorOf(v).length >> 1]!;
     const zone = { x: m.x, z: m.z, r: 24, nx: m.x, nz: m.z, nr: 24 };
@@ -414,7 +408,7 @@ test('the sasquatch, zoo animals, chickens, aliens and the mushroom ring all wor
 });
 
 test('nothing is drawn over a valley, its rough ground stays near the real one, and it ends at the rim', () => {
-  const a = forests[0]!;
+  const a = forests()[0]!;
   const bumps = new Bumps(a);
   const world = createWorld(a, LEVELS.low);
   world.group.updateMatrixWorld(true);
@@ -446,7 +440,7 @@ test('nothing is drawn over a valley, its rough ground stays near the real one, 
 test('bots finish whole games with everything happening, and go down into valleys and come out again', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   let [ins, outs, inside, all] = [0, 0, 0, 0];
-  for (const [n, a] of [forests[0]!, forests[6]!, forests[17]!].entries()) {
+  for (const [n, a] of [forests()[0]!, forests()[6]!, forests()[17]!].entries()) {
     const random = seeded(n + 21);
     const match = new Match(ids, random);
     match.useMap('forest', a.seed);

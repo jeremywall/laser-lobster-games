@@ -10,6 +10,7 @@ import {
 import { AIM_WALK, CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { fillGuns, giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -195,7 +196,7 @@ test('a ray along a person hits them, and one beside them misses', () => {
   assert.ok(hitPerson([0, 1.5, 0], [0, 0, 1], [0, 0, 10]) !== null);
   assert.equal(hitPerson([0, 1.5, 0], [0, 0, 1], [2, 0, 10]), null);
   assert.equal(hitPerson([0, 5, 0], [0, 0, 1], [0, 0, 10]), null);
-  const forest = buildArena('forest', 1);
+  const forest = mapOf('forest', 1);
   const ground = groundAt(forest, 0, 0);
   assert.ok(Math.abs(rayHit(forest, 0, ground + 1, 0, 0, -1, 0, 50) - 1) < 1e-3);
 });

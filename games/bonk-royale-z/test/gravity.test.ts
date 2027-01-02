@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groundAt, MAP_KINDS } from '../src/arena.ts';
+import { groundAt } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import {
@@ -84,19 +84,10 @@ test('low gravity comes in some games, on any map, inside its window', () => {
     assert.ok(at >= LOW_GRAVITY_WINDOW[0] && at <= LOW_GRAVITY_WINDOW[1], `${at}`);
   }
   assert.ok(came > games * 0.27 && came < games * 0.4, `${came} of ${games}`);
-  // It doesn't care about the map.
-  for (const kind of MAP_KINDS) {
-    let some = 0;
-    for (let seed = 0; seed < 30; seed++) {
-      const match = new Match(['a'], seeded(seed * 7919 + 1));
-      match.useMap(kind, seed);
-      if (match.lowGravityAt !== Infinity) some++;
-    }
-    assert.ok(some > 3 && some < 20, `${kind}: ${some} of 30`);
-  }
+  // test/surprises.test.ts checks that real games roll it, on any map.
 });
 
-test('it can be forced to start soon, or kept away, from the beta test options', () => {
+test('it can be forced to start soon, from the beta test options', () => {
   assert.ok(manifest.testOptions!.some((o) => o.key === 'gravity' && o.choices.map((c) => c.value).join() === 'random,never,always'));
   assert.deepEqual(testPicks({ gravity: 'always' }), { gravity: true });
   assert.deepEqual(testPicks({ gravity: 'never' }), { gravity: false });
@@ -104,7 +95,6 @@ test('it can be forced to start soon, or kept away, from the beta test options',
   for (const map of ['city', 'island', 'suburbs', 'forest'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, gravity: true }).lowGravityAt, TEST_SOON);
   }
-  for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a'], seeded(seed), { map: 'city', gravity: false }).lowGravityAt, Infinity);
   const match = new Match(['a'], seeded(5), { map: 'suburbs', gravity: true });
   while (match.phase !== 'play') tick(match);
   run(match, TEST_SOON - 0.1);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, canSee, crownRadius, crownTop, floorAt, trunkHeight } from '../src/arena.ts';
+import { canSee, crownRadius, crownTop, floorAt, trunkHeight } from '../src/arena.ts';
 import type { Arena, Tree } from '../src/arena.ts';
 import { dropChicken, moveChicken } from '../src/chickens.ts';
 import { moveGnome } from '../src/gnomes.ts';
@@ -8,6 +8,7 @@ import type { Gnome } from '../src/gnomes.ts';
 import { Match } from '../src/match.ts';
 import { EYE, findWay, isGrounded, JUMP, stepFlight, stepWalk } from '../src/physics.ts';
 import type { Body, Flight } from '../src/physics.ts';
+import { mapOf } from './maps.ts';
 
 const KINDS: Tree['kind'][] = ['pine', 'round', 'palm'];
 
@@ -20,7 +21,7 @@ function seeded(seed: number) {
 
 /** An empty, flat field with one tree in the middle. */
 function treeField(kind: Tree['kind'], size = 1): { a: Arena; tree: Tree } {
-  const a = buildArena('forest', 1);
+  const a = mapOf('forest', 1);
   const tree: Tree = { x: 0, z: 0, y: 0, size, kind };
   Object.assign(a, { boxes: [], hills: [], pads: [], trees: [tree] });
   return { a, tree };
@@ -149,7 +150,7 @@ test('someone standing on a tree top can be seen, and a bot up there can find it
 test('on every map with trees, a glide onto one lands on its top', () => {
   for (const kind of ['forest', 'suburbs', 'city', 'island'] as const) {
     let landed = 0;
-    const a = buildArena(kind, 3);
+    const a = mapOf(kind, 3);
     assert.ok(a.trees.length > 0, `${kind} has trees`);
     for (const tree of a.trees.slice(0, 10)) {
       const b = { x: tree.x + 0.2, y: tree.y + 30, z: tree.z, vy: 0 };

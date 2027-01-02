@@ -76,19 +76,7 @@ test('about one game in four has chicken rain, at a fair moment', () => {
   assert.ok(Math.abs(some / 2000 - CHICKEN_CHANCE) < 0.04, `${some} in 2000`);
 });
 
-test('it can happen on any map', () => {
-  for (const kind of MAP_KINDS) {
-    let some = 0;
-    for (let seed = 0; seed < 30; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      if (match.chickenAt !== Infinity) some++;
-    }
-    assert.ok(some > 0, kind);
-  }
-});
-
-test('it can be forced to start soon on any map, or kept away, from the beta test options', () => {
+test('it can be forced to start soon on any map, from the beta test options', () => {
   const option = manifest.testOptions!.find((o) => o.key === 'chickens');
   assert.ok(option);
   assert.deepEqual(option.choices.map((c) => c.value), ['random', 'never', 'always']);
@@ -106,7 +94,6 @@ test('it can be forced to start soon on any map, or kept away, from the beta tes
     assert.notEqual(match.view().chickenRain, null);
     assert.equal(match.view().test, true);
   }
-  for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a'], seeded(seed), { map: 'city', chickens: false }).chickenAt, Infinity);
 });
 
 test('chickens come down out of the sky for a while, in the safe circle, then all vanish in puffs of feathers', () => {

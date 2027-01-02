@@ -12,6 +12,7 @@ import { hitShape, Match, shapesOfProp } from '../src/match.ts';
 import { MALLET, MAX_HP, PICKUPS, SPECS, TICK_MS } from '../src/shared.ts';
 import { newSlide } from '../src/slide.ts';
 import { giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 const DT = TICK_MS / 1000;
 
@@ -71,7 +72,7 @@ function act(match: Match, { move = [0, 0], aim = [0, 0], fire = false, use = fa
 test('each map has its own two disguises to find, and real ones to blend in with', () => {
   for (const kind of MAP_KINDS) {
     for (const seed of [3, 8, 21]) {
-      const arena = buildArena(kind, seed);
+      const arena = mapOf(kind, seed);
       const found = arena.pickups.filter((p) => isDisguise(p.kind)).map((p) => p.kind);
       assert.deepEqual([...new Set(found)].sort(), [...DISGUISES_ON[kind]].sort());
       assert.equal(found.length, DISGUISE_COUNT);
@@ -408,7 +409,7 @@ test('there is a puff as you change and as you come out, heard only close by', (
 });
 
 test('it stands on a slope like the real ones, and square to the map if it is a crate', () => {
-  const arena = buildArena('forest', 5);
+  const arena = mapOf('forest', 5);
   const hill = arena.hills[0]!;
   const at = { x: hill.x + hill.r * 0.5, z: hill.z, y: 0, yaw: 1.2 };
   const y = at.y = groundAt(arena, at.x, at.z);

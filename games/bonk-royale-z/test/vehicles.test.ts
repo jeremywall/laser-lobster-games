@@ -22,11 +22,12 @@ import {
 } from '../src/vehicles.ts';
 import { box, drive, DT, field, fight, getIn, hold, near, put, roll, seeded, still, who } from './drive.ts';
 import { giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 test('every map has 16 vehicles in the open, spread out, facing somewhere they can drive, and the same ones from the same seed', () => {
   for (const map of MAP_KINDS) {
     for (const seed of [1, 5, 99]) {
-      const arena = buildArena(map, seed);
+      const arena = mapOf(map, seed);
       const { vehicles } = arena;
       assert.equal(vehicles.length, 16, `${map} ${seed}`);
       assert.deepEqual(buildArena(map, seed).vehicles, vehicles);
@@ -43,7 +44,7 @@ test('every map has 16 vehicles in the open, spread out, facing somewhere they c
         if (v.kind === 'car') assert.ok(arena.strips.some((s) => s.look === 'road' && v.x > s.x0 && v.x < s.x1 && v.z > s.z0 && v.z < s.z1));
       }
     }
-    assert.notDeepEqual(buildArena(map, 1).vehicles, buildArena(map, 2).vehicles);
+    assert.notDeepEqual(mapOf(map, 1).vehicles, mapOf(map, 2).vehicles);
   }
   assert.equal(VEHICLES_ON.forest.car + VEHICLES_ON.island.car, 0, 'regular cars are only in the City and the Suburbs');
   for (const map of MAP_KINDS) {

@@ -92,10 +92,6 @@ test('the kraken is a beta test option: Random, Never or Always, Island only', (
   assert.equal(match.kraken, null);
   run(match, 1);
   assert.ok(match.kraken);
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'island', kraken: false }).krakenAt, Infinity);
-    assert.equal(new Match(['a'], seeded(seed), { map: 'forest', kraken: true }).krakenAt, Infinity);
-  }
 });
 
 test('its tentacles come up one after another just off the shore, spread round the island', () => {

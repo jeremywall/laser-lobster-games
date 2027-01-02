@@ -19,18 +19,19 @@ import { newSprint } from '../src/sprint.ts';
 import { isCaught, TSUNAMI_DEPTH } from '../src/tsunami.ts';
 import { onGround, stepDrive, VEHICLES } from '../src/vehicles.ts';
 import type { Drive, VehicleKind } from '../src/vehicles.ts';
+import { mapOf, once } from './maps.ts';
 
 const SEEDS = [1, 77, 1234];
 /** More, for what the big hills are like: both maps, from each of these. */
 const MANY = Array.from({ length: 10 }, (_, i) => i * 7919 + 5);
-const hilly = MANY.flatMap((seed) => (['island', 'forest'] as const).map((kind) => buildArena(kind, seed)));
+const hilly = once(() => MANY.flatMap((seed) => (['island', 'forest'] as const).map((kind) => mapOf(kind, seed))));
 const nameOf = (a: Arena) => `${a.kind} ${a.seed}`;
 const bigOnes = (a: Arena) => a.hills.filter((h) => h.big);
 const DEGREES = 180 / Math.PI;
 
 /** An empty map with one hill, `h` high and `r` across, in the middle. */
 function oneHill(h = 8, r = 40): Arena {
-  const a = buildArena('forest', 5);
+  const a = mapOf('forest', 5);
   const hill: Hill = { x: 0, z: 0, r, h };
   Object.assign(a, { boxes: [], trees: [], pickups: [], pads: [], hills: [hill], peak: h + 0.5 });
   return a;
@@ -39,7 +40,7 @@ function oneHill(h = 8, r = 40): Arena {
 test('the Island and the Forest have hills, the same every time', () => {
   for (const kind of ['island', 'forest'] as const) {
     for (const seed of SEEDS) {
-      const a = buildArena(kind, seed);
+      const a = mapOf(kind, seed);
       assert.equal(a.hills.filter((h) => !h.valley).length, HILLS[kind]!.count, kind);
       assert.deepEqual(buildArena(kind, seed).hills, a.hills, 'built the same from the seed');
       let top = 0;
@@ -52,12 +53,12 @@ test('the Island and the Forest have hills, the same every time', () => {
 
 test('the beach and the Forest\'s edge stay flat', () => {
   for (const seed of SEEDS) {
-    const island = buildArena('island', seed);
+    const island = mapOf('island', seed);
     for (let i = 0; i < 360; i++) {
       const angle = (i / 360) * Math.PI * 2;
       for (const out of [INLAND - 7, INLAND, 180, SHORE]) assert.equal(groundAt(island, Math.sin(angle) * out, Math.cos(angle) * out), 0);
     }
-    const forest = buildArena('forest', seed);
+    const forest = mapOf('forest', seed);
     for (let at = -HALF; at <= HALF; at += 2) {
       for (const edge of [-HALF + 11, HALF - 11]) {
         assert.equal(groundAt(forest, at, edge), 0);
@@ -70,7 +71,7 @@ test('the beach and the Forest\'s edge stay flat', () => {
 test('everything stands on the ground: boxes, trees, pickups and pads', () => {
   for (const kind of ['island', 'forest'] as const) {
     for (const seed of SEEDS) {
-      const a = buildArena(kind, seed);
+      const a = mapOf(kind, seed);
       let raised = 0;
       for (const b of a.boxes) {
         const y = b.y ?? 0;
@@ -163,7 +164,7 @@ test('the tsunami can\'t catch anyone high up a hill', () => {
 // --- The big ones ---
 
 test('some hills are big, with one clearly the tallest, and none is too steep', () => {
-  for (const a of hilly) {
+  for (const a of hilly()) {
     const big = bigOnes(a).map((h) => h.h);
     assert.equal(a.hills.filter((h) => !h.valley).length, HILLS[a.kind]!.count, nameOf(a));
     assert.equal(big.length, a.kind === 'island' ? 3 : 5, nameOf(a));
@@ -188,7 +189,7 @@ test('some hills are big, with one clearly the tallest, and none is too steep', 
 test('big hills aren\'t just round: ridges and gullies run down them', () => {
   let folds = 0;
   let hills = 0;
-  for (const a of hilly) {
+  for (const a of hilly()) {
     for (const h of bigOnes(a)) {
       hills++;
       // All the way round, partway down, the ground goes up and down.
@@ -210,7 +211,7 @@ test('the server and a browser whose sums come out a hair different still agree 
     // One browser's Math.sin and Math.cos can differ from another's in the last place.
     Math.sin = (n) => sin(n) * (1 + Number.EPSILON);
     Math.cos = (n) => cos(n) * (1 - Number.EPSILON);
-    for (const a of hilly.slice(0, 6)) assert.deepEqual(buildArena(a.kind, a.seed).hills, a.hills, nameOf(a));
+    for (const a of hilly().slice(0, 6)) assert.deepEqual(buildArena(a.kind, a.seed).hills, a.hills, nameOf(a));
   } finally {
     [Math.sin, Math.cos] = [sin, cos];
   }
@@ -230,7 +231,7 @@ function walksTo(a: Arena, from: { x: number; z: number }, to: { x: number; z: n
 
 test('anyone can walk up every big hill, and back off it from anywhere on it', () => {
   const random = seeded(3);
-  for (const a of hilly) {
+  for (const a of hilly()) {
     for (const h of bigOnes(a)) {
       const ways = Array.from({ length: 12 }, (_, i) => (i / 6) * Math.PI).filter((angle) => (
         walksTo(a, { x: h.x + Math.sin(angle) * h.r, z: h.z + Math.cos(angle) * h.r }, h, 3, 20)
@@ -248,7 +249,7 @@ test('anyone can walk up every big hill, and back off it from anywhere on it', (
 });
 
 test('nothing is left out for the big hills, and nothing floats, is buried or hangs off a steep side', () => {
-  for (const a of hilly) {
+  for (const a of hilly()) {
     const count = (look: string) => a.boxes.filter((b) => b.look === look).length;
     const want = a.kind === 'island' ? { hut: 24, rock: 105, crate: 60, tower: 1 } : { cabin: 16, rock: 150, log: 75, crate: 45 };
     for (const [look, n] of Object.entries(want)) assert.equal(count(look), n, `${nameOf(a)}: ${look}`);
@@ -272,7 +273,7 @@ test('nothing is left out for the big hills, and nothing floats, is buried or ha
 test('no shot gets through a ridge or a gully\'s side, and none stops short of one', () => {
   const random = seeded(8);
   let stopped = 0;
-  for (const a of hilly.slice(0, 8)) {
+  for (const a of hilly().slice(0, 8)) {
     const bare = { ...a, boxes: [], trees: [] };
     for (const h of bigOnes(a)) {
       for (let i = 0; i < 120; i++) {
@@ -295,7 +296,7 @@ test('no shot gets through a ridge or a gully\'s side, and none stops short of o
 });
 
 test('someone behind a big hill can\'t be seen or shot, and its top looks out over the rest', () => {
-  for (const a of hilly) {
+  for (const a of hilly()) {
     const bare = { ...a, boxes: [], trees: [] };
     const top = bigOnes(a).reduce((x, y) => (y.h > x.h ? y : x));
     let hidden = 0;
@@ -310,7 +311,7 @@ test('someone behind a big hill can\'t be seen or shot, and its top looks out ov
 
 test('the camera behind you is never in the ground on a steep side', () => {
   const random = seeded(4);
-  for (const a of hilly.slice(0, 8)) {
+  for (const a of hilly().slice(0, 8)) {
     const bare = { ...a, boxes: [], trees: [] };
     for (const h of bigOnes(a)) {
       for (let i = 0; i < 60; i++) {
@@ -330,7 +331,7 @@ test('the camera behind you is never in the ground on a steep side', () => {
 
 test('a slide down a big hill is fast and long, stays on the ground, and ends', () => {
   let longest = 0;
-  for (const a of hilly.slice(0, 8)) {
+  for (const a of hilly().slice(0, 8)) {
     const bare = { ...a, boxes: [], trees: [] };
     for (const h of bigOnes(a)) {
       for (const angle of [0, 1.5, 3, 4.5]) {
@@ -362,7 +363,7 @@ test('a slide down a big hill is fast and long, stays on the ground, and ends', 
 });
 
 test('every vehicle drives up a big hill and down the other side, on its wheels', () => {
-  const a = hilly.find((o) => o.kind === 'forest')!;
+  const a = hilly().find((o) => o.kind === 'forest')!;
   const bare = { ...a, boxes: [], trees: [], pads: [] };
   const h = bigOnes(a)[0]!;
   for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
@@ -385,7 +386,7 @@ test('every vehicle drives up a big hill and down the other side, on its wheels'
 
 test('nothing that flies goes through a hilltop: the pigeon, UFOs, cannonballs and the kraken', () => {
   const random = seeded(12);
-  for (const a of hilly) {
+  for (const a of hilly()) {
     assert.ok(a.peak + 10 < UFO_HEIGHT && a.peak + 30 < RIDE_HEIGHT);
     if (a.kind !== 'island') continue;
     for (let i = 0; i < 150; i++) {
@@ -411,7 +412,7 @@ test('nothing that flies goes through a hilltop: the pigeon, UFOs, cannonballs a
 });
 
 test('high ground keeps you out of the tsunami, and most of the Island still isn\'t high ground', () => {
-  for (const a of hilly) {
+  for (const a of hilly()) {
     if (a.kind !== 'island') continue;
     let [dry, all] = [0, 0];
     for (let x = -SHORE; x <= SHORE; x += 4) {

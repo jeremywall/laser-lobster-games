@@ -1,21 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, groundAt } from '../src/arena.ts';
+import { groundAt } from '../src/arena.ts';
 import { createGarage } from '../src/garage.ts';
 import { createPerson } from '../src/models.ts';
 import { keepPlaces, placeAll } from '../src/places.ts';
 import { LEVELS } from '../src/quality.ts';
 import { vehiclesIn } from '../src/vehicles.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf } from './maps.ts';
 
 /** Checks that everything showing is drawn just where three.js would have it, working every bit out again. Returns how many things that was. */
 function allInPlace(scene: THREE.Object3D, when: string): number {
@@ -121,7 +115,7 @@ test('a person is drawn where they are, however they are posed and in every vers
 });
 
 test('a parked vehicle costs nothing, and drives off as soon as someone does', () => {
-  const arena = buildArena('suburbs', 5);
+  const arena = mapOf('suburbs', 5);
   const scene = new THREE.Scene();
   const garage = createGarage(scene, arena, () => 'simple', () => 'simple');
   const parked = vehiclesIn(arena, { vehicles: [], broken: [] });
@@ -152,7 +146,7 @@ function copyAt(scene: THREE.Object3D, x: number, z: number): THREE.Matrix4 | nu
 }
 
 test('the map costs next to nothing standing still, and a disguised player and a falling tree are drawn where they are on it', () => {
-  const arena = buildArena('forest', 5);
+  const arena = mapOf('forest', 5);
   for (const level of ['low', 'high'] as const) {
     const scene = new THREE.Scene();
     const world = createWorld(arena, LEVELS[level]);

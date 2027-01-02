@@ -24,6 +24,7 @@ import { hasWeapon, MALLET, MAX_HP, SPECS, TICK_MS, WEAPONS } from '../src/share
 import type { State } from '../src/shared.ts';
 import { canUse } from '../src/use.ts';
 import { giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 const DT = TICK_MS / 1000;
 const slot = (id: (typeof WEAPONS)[number]) => WEAPONS.indexOf(id);
@@ -255,7 +256,7 @@ test('the bubble is as big a target as it looks', () => {
 
 test('it pops under a roof or a tree, and landing on a roof counts as landing', () => {
   // Under the eaves of a real cabin.
-  const forest = buildArena('forest', 3);
+  const forest = mapOf('forest', 3);
   const cabin = forest.boxes.find((o) => o.roof)!;
   const beside = roomAbove({ boxes: [cabin], trees: [] }, cabin.x1 + 0.6, 0, (cabin.z0 + cabin.z1) / 2);
   assert.ok(Math.abs(beside - (cabin.h - 0.9 - CATCH_RADIUS)) < 1e-9);

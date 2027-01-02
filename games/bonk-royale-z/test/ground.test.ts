@@ -22,14 +22,8 @@ import type { Body } from '../src/physics.ts';
 import { LEVELS } from '../src/quality.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import type { World } from '../src/world.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf, once } from './maps.ts';
 
 const SEEDS = [1, 5, 77, 1234];
 /** Made-up hills for the flat maps: wide gentle ones, and a few as steep as the Island's. */
@@ -38,10 +32,10 @@ const LAND: Hill[] = [
   { x: 130, z: -115, r: 60, h: 8 }, { x: -125, z: 110, r: 50, h: 7 }, { x: 0, z: -150, r: 45, h: 6 },
 ];
 /** Every map as it is, and the two flat ones with hills put under them. */
-const maps: { name: string; a: Arena }[] = [
-  ...MAP_KINDS.flatMap((kind) => SEEDS.map((seed) => ({ name: `${kind} ${seed}`, a: buildArena(kind, seed) }))),
+const maps = once((): { name: string; a: Arena }[] => [
+  ...MAP_KINDS.flatMap((kind) => SEEDS.map((seed) => ({ name: `${kind} ${seed}`, a: mapOf(kind, seed) }))),
   ...(['city', 'suburbs'] as const).flatMap((kind) => SEEDS.map((seed) => ({ name: `hilly ${kind} ${seed}`, a: buildArena(kind, seed, true, LAND) }))),
-];
+]);
 const middleOf = (b: Box) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
 
 /** What each of a map's lists holds. A new one has to go here, and its things in `STANDS`. */
@@ -59,7 +53,7 @@ const NOT_ON_IT = `phase at clock votes map limited players teams downs ups ride
   washes kraken slams chickenRain chickens zoo animals bumps spooks cracks puffs slimes opened dances awards solo test singed`.split(/\s+/);
 
 test('every kind of thing on the ground is on the shared rule', () => {
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     for (const [key, list] of Object.entries(a)) {
       if (!Array.isArray(list) || key === 'hills') continue;
       const kindOf = LISTS[key as keyof Arena];
@@ -156,7 +150,7 @@ function* small(a: Arena): Generator<{ item: GroundItem; x: number; z: number; r
 
 test('small things: no gap under any of them, and no side buried, on every map and on made-up hills', () => {
   const sloped = new Set<GroundItem>();
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     const drawn = (x: number, z: number) => groundAt(a, x, z) + raiseAt(a, x, z);
     for (const { item, x, z, rest, wide, deep, yaw } of small(a)) {
       const { round = false, roots = 0 } = STANDS[item];
@@ -177,7 +171,7 @@ test('small things: no gap under any of them, and no side buried, on every map a
 
 test('buildings stand level on a foundation that goes into the ground all round, with nothing buried', () => {
   const sloped = new Set<Look>();
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     for (const b of a.boxes) {
       if (STANDS[b.look].way !== 'level') continue;
       let [low, high] = [Infinity, -Infinity];
@@ -202,7 +196,7 @@ test('buildings stand level on a foundation that goes into the ground all round,
 
 test('fences and hedges follow the ground along their length', () => {
   const sloped = new Set<Look>();
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     for (const b of a.boxes) {
       if (STANDS[b.look].way !== 'along') continue;
       if (!b.run) {
@@ -229,7 +223,7 @@ test('fences and hedges follow the ground along their length', () => {
 });
 
 test('trees stand upright with their trunks down to the ground all round', () => {
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     for (const t of a.trees) {
       const { y, up } = standAt(a, 'tree', t.x, t.z, 0, trunkRadius(t));
       assert.equal(up[1], 1);
@@ -246,11 +240,11 @@ test('trees stand upright with their trunks down to the ground all round', () =>
 /** The ground's own mesh, or the flat sheet there is instead. */
 const sheetOf = (world: World) => world.group.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && /Ring|Plane/.test(o.geometry.type) && !!o.geometry.getAttribute('color'));
 /** Maps with things to lie on: one of each kind, and the made-up ones. */
-const laid = maps.filter(({ a }) => a.seed === 5);
+const laid = () => maps().filter(({ a }) => a.seed === 5);
 
 test('roads, sidewalks, lawns and paint lie just over the ground everywhere, and paint just over the road', () => {
   const down = new THREE.Vector3(0, -1, 0);
-  for (const { name, a } of laid) {
+  for (const { name, a } of laid()) {
     if (a.strips.length === 0) continue;
     const world = createWorld(a, LEVELS.high);
     const sheet = sheetOf(world);
@@ -290,7 +284,7 @@ test('roads, sidewalks, lawns and paint lie just over the ground everywhere, and
 });
 
 test('marks, rings and glows lie over everything that is drawn on the ground', () => {
-  for (const { name, a } of laid) {
+  for (const { name, a } of laid()) {
     const world = createWorld(a, LEVELS.low);
     const sheet = sheetOf(world);
     const ground = sheet ? drawnAt(sheet.geometry) : (x: number, z: number) => groundAt(a, x, z) + world.lies(x, z);
@@ -392,7 +386,7 @@ test('on made-up hills what stops a shot is drawn right where it stops, down to 
 });
 
 test('a fence on a slope can be hopped, walked along and hidden behind, as on the flat', () => {
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     for (const b of a.boxes.filter((o) => o.run).slice(0, 25)) {
       const run = b.run!;
       const { x, z } = middleOf(b);
@@ -432,7 +426,7 @@ test('a fence on a slope can be hopped, walked along and hidden behind, as on th
 });
 
 test('a disguise stands just as the real thing does, on every map and on made-up hills', () => {
-  for (const { name, a } of maps) {
+  for (const { name, a } of maps()) {
     for (const [kind, list] of [['bush', a.bushes], ['trashcan', a.trashcans], ['gnome', a.gnomes]] as const) {
       for (const o of list) {
         const prop = propFor(a, 1, kind, { ...o, y: groundAt(a, o.x, o.z) });
@@ -451,7 +445,7 @@ test('a disguise stands just as the real thing does, on every map and on made-up
 
 test('what is under something is found exactly, curbs and all', () => {
   const random = seeded(6);
-  for (const { name, a } of maps.filter((m) => m.a.seed === 5)) {
+  for (const { name, a } of maps().filter((m) => m.a.seed === 5)) {
     for (let i = 0; i < 300; i++) {
       const [x, z, w, d] = [(random() - 0.5) * 2 * (HALF - 8), (random() - 0.5) * 2 * (HALF - 8), random() * 12, random() * 12];
       const [least, most] = raiseUnder(a, x, x + w, z, z + d);
