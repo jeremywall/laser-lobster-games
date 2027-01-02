@@ -74,8 +74,8 @@ export interface ValleyPlan {
   /** Each kind of piece: what's in one list meets without being softened, as they're cut from one long line. */
   lines: Line[];
   x0: number; x1: number; z0: number; z1: number;
-  /** What `shapeOver` has worked out so far: for each square, by its name, the pieces that matter there. */
-  squares: Map<number, Square>;
+  /** What `shapeOver` has worked out so far: for each big square and each small one, by its name, the pieces that matter there. */
+  squares: readonly [Map<number, Square>, Map<number, Square>];
 }
 /** The pieces that matter in a square, and heights that the shape's never under there, or over. */
 interface Square { lines: Line[]; low: number; high: number }
@@ -142,16 +142,18 @@ export function shapeAt({ lines }: { lines: readonly Line[] }, x: number, z: num
 
 /** How wide the squares are that `shapeOver` and `digValley` work in, and a hair to spare, so that rounding never leaves out a piece that matters. */
 const SQUARE = 10;
+/** Four of them each way, for the first look. */
+const BIG_SQUARE = SQUARE * 4;
 const SPARE = 1e-6;
 
 /** How much higher than its floor a side is `out` from the edge of it, for each unit it rises. */
 const climb = (out: number) => Math.sqrt(out * out + FOOT * FOOT) - FOOT;
 
-/** Works out which pieces matter anywhere in the square from (x0, z0) to SQUARE further on. Without the rest, `shapeAt` is just the same there. */
-function squareAt(plan: Pick<ValleyPlan, 'lines'>, x0: number, z0: number): Square {
-  const x = x0 + SQUARE / 2;
-  const z = z0 + SQUARE / 2;
-  const reach = SQUARE * Math.SQRT1_2;
+/** Works out which pieces matter anywhere in the square from (x0, z0) to `size` further on. Without the rest, `shapeAt` is just the same there. */
+function squareAt(plan: { lines: readonly Line[] }, x0: number, z0: number, size: number): Square {
+  const x = x0 + size / 2;
+  const z = z0 + size / 2;
+  const reach = size * Math.SQRT1_2;
   const lines = plan.lines.map((line) => {
     const near: Piece[] = [];
     /** All over the square, each of those is over its one of `lows`, and the line as a whole is over `least` and under `most`. */
@@ -193,11 +195,18 @@ function squareAt(plan: Pick<ValleyPlan, 'lines'>, x0: number, z0: number): Squa
 
 /** Whether the shape's over `y` at (x, z): the same as from `shapeAt`, and quicker for a plan that's looked at a lot. */
 export function shapeOver(plan: ValleyPlan, x: number, z: number, y: number): boolean {
-  const [i, k] = [Math.floor(x / SQUARE), Math.floor(z / SQUARE)];
-  const name = i * 4096 + k;
-  let square = plan.squares.get(name);
-  if (!square) plan.squares.set(name, square = squareAt(plan, i * SQUARE, k * SQUARE));
-  return square.low > y || (square.high > y && shapeAt(square, x, z) > y);
+  let from: { lines: readonly Line[] } = plan;
+  // All over a big square is enough to tell for most, as they're a long way off. A small one comes out of the big one it's in.
+  for (const [n, size] of [BIG_SQUARE, SQUARE].entries()) {
+    const [i, k] = [Math.floor(x / size), Math.floor(z / size)];
+    const name = i * 4096 + k;
+    let square = plan.squares[n]!.get(name);
+    if (!square) plan.squares[n]!.set(name, square = squareAt(from, i * size, k * size, size));
+    if (square.low > y) return true;
+    if (square.high <= y) return false;
+    from = square;
+  }
+  return shapeAt(from, x, z) > y;
 }
 
 /** How far out from the edge of its floor a side this steep gets `up` units up. */
@@ -314,7 +323,7 @@ export function planValley(random: () => number, kind: keyof typeof VALLEYS, x: 
   const all = lines.flatMap((l) => l.pieces.map((p) => p.from));
   const reach = deep / spec.steep[0] + 22;
   return {
-    path, deep, lines, squares: new Map(),
+    path, deep, lines, squares: [new Map(), new Map()],
     x0: Math.min(...all.map((m) => m.x)) - reach, x1: Math.max(...all.map((m) => m.x)) + reach,
     z0: Math.min(...all.map((m) => m.z)) - reach, z1: Math.max(...all.map((m) => m.z)) + reach,
   };
@@ -328,7 +337,7 @@ export function digValley(plan: ValleyPlan, land: (x: number, z: number) => numb
   let [left, right, near, far, lowestYet] = [wide, 0, deep, 0, 0];
   // A square at a time, with only the pieces that matter there.
   for (let k0 = 0; k0 < deep; k0 += SQUARE) for (let i0 = 0; i0 < wide; i0 += SQUARE) {
-    const square = squareAt(plan, x0 + i0, z0 + k0);
+    const square = squareAt(plan, x0 + i0, z0 + k0, SQUARE);
     // The land's no steeper than one up for one along, so the shape's nowhere near it.
     if (square.low > land(x0 + i0 + SQUARE / 2, z0 + k0 + SQUARE / 2) + SQUARE * Math.SQRT1_2 + RIM) continue;
     for (let k = k0; k < Math.min(deep, k0 + SQUARE); k++) for (let i = i0; i < Math.min(wide, i0 + SQUARE); i++) {

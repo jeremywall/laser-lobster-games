@@ -11,7 +11,7 @@ import { bigHeight, bigHill, exact } from './hills.ts';
 import type { BigShape } from './hills.ts';
 import { STANDS } from './ground.ts';
 import type { GroundItem } from './ground.ts';
-import { footOn, leanBox, leanHit, leanOut, leanTop, NOWHERE, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
+import { footOn, leanBox, leanHit, leanOut, leanTop, MESH, NOWHERE, restOn, runFoot, runHit, runOn, upOf, UPRIGHT } from './lean.ts';
 import type { Footing, Lean, Rest, Run, Up } from './lean.ts';
 import { buildNeon, LOW_COUNT, neonLand, neonStrip, TALL_COUNT } from './neon.ts';
 import type { NeonStrip } from './neon.ts';
@@ -339,9 +339,15 @@ function sortHills(hills: readonly Hill[]): void {
 
 /** The hills that could reach (x, z), in the same order, so their heights add up to just the same. That's all of them for a map that's been copied. */
 function hillsNear(hills: readonly Hill[], x: number, z: number): readonly Hill[] {
-  if (last.hills !== hills) last = { hills, near: sorted.get(hills) };
-  return last.near?.at(x, z) ?? hills;
+  return squaresOf(hills)?.at(x, z) ?? hills;
 }
+function squaresOf(hills: readonly Hill[]): Nearby<Hill> | undefined {
+  if (last.hills !== hills) last = { hills, near: sorted.get(hills) };
+  return last.near;
+}
+
+/** Whether no hill could reach anywhere within `far` of (x, z), so it's all at 0. It's quick to tell, and can say no when it is. */
+const isLevel = (hills: readonly Hill[], x: number, z: number, far: number): boolean => squaresOf(hills)?.none(x - far, x + far, z - far, z + far) ?? false;
 
 /** How much a valley's been dug out at (x, z): how far below the land round it the ground is, or 0 if it isn't in one. */
 export function dugAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
@@ -368,7 +374,7 @@ export const steepAt = (a: Pick<Arena, 'hills'>, x: number, z: number): number =
 
 /** How something this wide and deep lies on the ground at (x, z) (see lean.ts). On flat ground it just stands there. */
 export const restAt = (a: Pick<Arena, 'hills'>, x: number, z: number, wide: number, deep: number, footing?: Footing): Rest => (
-  a.hills.length === 0 ? { y: 0, up: UPRIGHT } : restOn((px, pz) => groundAt(a, px, pz), x, z, wide, deep, footing)
+  a.hills.length === 0 || isLevel(a.hills, x, z, wide + deep + MESH * 2) ? { y: 0, up: UPRIGHT } : restOn((px, pz) => groundAt(a, px, pz), x, z, wide, deep, footing)
 );
 /** How something that isn't solid stands at (x, z) (see ground.ts), turned by `yaw`. `wide` is for what comes in several sizes: for a tree, its trunk's radius. */
 export function standAt(a: Pick<Arena, 'hills'>, item: GroundItem, x: number, z: number, yaw = 0, wide = 0): Rest {
@@ -678,6 +684,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true, land?:
   a.deepest = deepestOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
   const groundUnder = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
+    if (isLevel(hills, (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0 + z1 - z0) / 2)) return [0, 0];
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
     return [Math.min(...heights), Math.max(...heights)];
   };

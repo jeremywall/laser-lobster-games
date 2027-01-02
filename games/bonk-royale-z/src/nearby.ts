@@ -38,6 +38,11 @@ export class Nearby<T> {
     return this.#squares[this.#square(z) * this.#across + this.#square(x)];
   }
 
+  /** Whether there's nothing that could reach into this rectangle. */
+  none(x0: number, x1: number, z0: number, z1: number): boolean {
+    return !this.some(x0, x1, z0, z1, () => true);
+  }
+
   /** Whether `is` is true of anything that could reach into this rectangle. It can be asked about the same thing more than once. */
   some(x0: number, x1: number, z0: number, z1: number, is: (thing: T) => boolean): boolean {
     const [i0, i1, k0, k1] = [this.#square(x0), this.#square(x1), this.#square(z0), this.#square(z1)];
