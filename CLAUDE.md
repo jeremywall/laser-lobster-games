@@ -68,6 +68,10 @@ you change the harness workflows.
 - **Kinds of work:** `ticket:bug`, `ticket:new-game` (titled `Game: <name>`),
   `ticket:feature` and `ticket:harness` (changes to the harness itself). Issues hold games not
   yet built; `DESIGN.md` holds games that exist.
+- **Which game:** an issue that changes a game gets a `game:<folder>` label, such as
+  `game:bonk-royale-z` (one for each game it changes). The harness builds two issues at once only
+  when their games differ, and builds one without the label alone. For a game's stages, mark each one
+  as blocked by the one before. See "The pool" in `docs/HARNESS.md`.
 - **Building a game:** carry the issue's idea into the new game's `DESIGN.md`.
 - **Pull requests:** one per issue, ending with `Closes #<number>`. Bump versions as in
   "Versions" above, and say in the pull request which versions changed.

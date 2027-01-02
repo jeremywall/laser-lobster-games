@@ -7,7 +7,7 @@ body:
       value: |
         Add the `harness:ready` label when this is ready for Claude to work on. If it still needs
         working out, add `planning` instead and keep this description up to date as you decide
-        things.
+        things. Add the game's `game:` label too, so it can be built alongside another game.
   - type: input
     id: where
     attributes:

@@ -3,13 +3,33 @@
 #
 # It's run twice for each build:
 #   next-issue.sh, with PICK_ONLY=1    to choose the issue. Writes number to GITHUB_OUTPUT.
+#                                      BUILDING lists the issues being built now (0 for one it can't tell).
 #   harness.yml, with ISSUE=<number>   when that build starts, to check the issue is still ready.
 #                                      Writes number, branch and model to GITHUB_OUTPUT.
-# Either way it writes nothing if no issue is ready. Without ISSUE it looks at all of them.
+# Either way it writes nothing if no issue can start. Without ISSUE it looks at all of them.
 #
 # Needs GH_TOKEN, GH_REPO and GITHUB_OUTPUT, and GITHUB_ENV without PICK_ONLY.
 set -euo pipefail
+shopt -s inherit_errexit
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
+note() { echo "$1"; echo "- $1" >> "$summary"; }
+
+# The games being built now, from their issues' game: labels. An issue without one could change
+# anything, so it builds alone.
+busy=" "
+building=" "
+for n in ${BUILDING:-}; do
+  building="$building$n "
+  games=
+  if [ "$n" != 0 ]; then
+    games=$(gh issue view "$n" --json labels --jq '[.labels[].name | select(startswith("game:"))] | join(" ")')
+  fi
+  if [ -z "$games" ]; then
+    note "#$n has no game: label, so it builds alone. The next issue is picked when it's done."
+    exit 0
+  fi
+  busy="$busy$games "
+done
 
 # The order: priority:high issues first, then unlabeled ones, then priority:low ones, each oldest
 # first. It goes by the labels as they are now. An issue still labeled planning is skipped, even
@@ -17,23 +37,54 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 #
 # Only issues written by someone with write access are worked. Anyone can open an issue on a
 # public repository, so one written by someone else is set aside.
-number=
-for n in $(gh issue list --state open --label "harness:ready" --limit 100 \
+ready=$(gh issue list --state open --label "harness:ready" --limit 100 \
   --json number,labels,createdAt --jq '
     map(select([.labels[].name] | index("planning") | not))
     | map(select(env.ISSUE == null or env.ISSUE == "" or .number == (env.ISSUE | tonumber)))
     | sort_by(([.labels[].name] | if index("priority:high") then 0
-      elif index("priority:low") then 2 else 1 end), .createdAt) | .[].number'); do
+      elif index("priority:low") then 2 else 1 end), .createdAt) | .[]
+    | "\(.number) \([.labels[].name | select(startswith("game:"))] | join(" "))"')
+number=
+while read -r n games <&3; do
+  [ -n "$n" ] || continue
+  # Its build has started but hasn't taken the label off yet.
+  case "$building" in *" $n "*) continue ;; esac
   trust=$(gh api "repos/$GH_REPO/issues/$n" --jq .author_association)
   case "$trust" in
-    OWNER|MEMBER|COLLABORATOR) number=$n; break ;;
+    OWNER|MEMBER|COLLABORATOR) ;;
+    *)
+      echo "#$n was written by someone without write access ($trust). Setting it aside."
+      gh issue edit "$n" --remove-label "harness:ready" --add-label "harness:blocked"
+      gh issue comment "$n" --body "The harness only works issues written by someone with write access to this repository."
+      continue ;;
   esac
-  echo "#$n was written by someone without write access ($trust). Setting it aside."
-  gh issue edit "$n" --remove-label "harness:ready" --add-label "harness:blocked"
-  gh issue comment "$n" --body "The harness only works issues written by someone with write access to this repository."
-done
+  # "Blocked by" on the issue's page, such as an earlier stage of the same game.
+  waits=$(gh api "repos/$GH_REPO/issues/$n/dependencies/blocked_by?per_page=100" \
+    --jq '[.[] | select(.state == "open") | "#\(.number)"] | join(", ")')
+  if [ -n "$waits" ]; then
+    note "#$n waits for $waits to close."
+    continue
+  fi
+  if [ -n "${BUILDING:-}" ]; then
+    if [ -z "$games" ]; then
+      # Nothing behind it starts either, or it might never get its turn.
+      note "#$n comes next and has no game: label, so it starts when nothing else is being built."
+      break
+    fi
+    clash=
+    for game in $games; do
+      case "$busy" in *" $game "*) clash=$game ;; esac
+    done
+    if [ -n "$clash" ]; then
+      note "#$n waits: $clash is being built."
+      continue
+    fi
+  fi
+  number=$n
+  break
+done 3<<< "$ready"
 if [ -z "$number" ]; then
-  message="No issue is ready, so there's nothing to work."
+  message="No other issue can start now."
   if [ -n "${ISSUE:-}" ]; then message="#$ISSUE isn't ready any more, so this build did nothing."; fi
   echo "$message"
   if [ -z "${PICK_ONLY:-}" ]; then echo "$message" >> "$summary"; fi

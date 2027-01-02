@@ -2,8 +2,8 @@
 
 An issue reaches beta with no one touching it; prod waits for you. Add `harness:ready` and Claude
 builds it, checks run, and the pull request merges itself into `main`, which Railway deploys to
-beta. Ready issues are a pool: after each merge the harness picks the next one by its labels. Prod
-changes only when you merge the "Release to prod" pull request.
+beta. Ready issues are a pool: after each merge the harness picks the next one by its labels, and it
+builds up to two at once if they're for different games. Prod changes only when you merge the "Release to prod" pull request.
 
 This is the picture; [HARNESS.md](HARNESS.md) has the details. [harness-flow.html](harness-flow.html)
 draws the same thing as a web page (a copy of the Harness flow artifact on claude.ai), and
@@ -20,8 +20,8 @@ flowchart TB
 
   subgraph actions["GitHub Actions"]
     direction LR
-    next["harness-next.yml<br/>picks the next ready issue<br/>by its labels, if nothing<br/>is being built; also daily"]
-    harness["harness.yml<br/>builds that one issue"]
+    next["harness-next.yml<br/>picks the next ready issues<br/>by their labels, up to two<br/>at once; also daily"]
+    harness["harness.yml<br/>builds one issue;<br/>two can be on at once"]
     claude["claude.yml<br/>makes the asked change"]
     checks["checks.yml<br/>typecheck, test, build"]
     automerge["harness-automerge.yml<br/>merges, closes the issue,<br/>clears its labels"]
@@ -71,12 +71,12 @@ are branches, pull requests and sites. The orange path is auto-merge.
 
 1. **File an issue.** Pick a template: Bug, New game, Feature or Harness. It adds a `ticket:`
    label.
-2. **Add `harness:ready`.** The only thing that starts work. If nothing is being built,
-   `harness-next.yml` picks the next ready issue (`priority:high` first, `priority:low` last, otherwise oldest first) written by
-   someone with write access, and `harness.yml` marks it `harness:in-progress`. Claude
+2. **Add `harness:ready`.** The only thing that starts work. `harness-next.yml` picks the next ready
+   issue (`priority:high` first, `priority:low` last, otherwise oldest first) written by someone with
+   write access, unless two are being built already, its game is, or it's blocked by an open issue, and `harness.yml` marks it `harness:in-progress`. Claude
    reads only the issue and comments from people with write access, and the harness's own.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for every kind of ticket, unless a
-   `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, the tests of what it changed and build, and
+   `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, the tests of what it changed and build, brings in the latest `main`, and
    opens a pull request.
 4. **Blocked or failed?** If it has questions it changes nothing and labels the issue
    `harness:blocked`. Answer, then add `harness:ready` again; the next run builds on whatever the
@@ -88,7 +88,8 @@ are branches, pull requests and sites. The orange path is auto-merge.
    issue `no-automerge`, to hold it for you.
 7. **The next one is picked.** The build waits for its pull request to merge, up to 20 minutes, and
    the "Release to prod" pull request is updated. Then the harness looks at the labels again and
-   builds the ready issue that comes first, from the updated `main`.
+   builds the ready issue that comes first, from the updated `main`. If the pull request conflicts with
+   one that merged first, a short Claude session sorts that out and the build waits again.
 8. **Beta, then prod.** Railway deploys `main` to beta. Merge "Release to prod" when it looks
    good; Railway deploys prod and `release-tag.yml` tags it.
 
@@ -96,8 +97,8 @@ are branches, pull requests and sites. The orange path is auto-merge.
 
 | Workflow | Starts when | Does |
 | --- | --- | --- |
-| `harness-next.yml` | `harness:ready` added to an issue, or `planning` removed; a build ends; daily at 09:17 UTC; **Run workflow** | If nothing is being built, picks the ready issue that comes first (by priority label, then oldest) written by someone with write access, and starts `harness.yml` on it. |
-| `harness.yml` | `harness-next.yml` picks an issue | Works that issue with Claude Code, opens a pull request, waits for it to merge, then runs `harness-next.yml` again. |
+| `harness-next.yml` | `harness:ready` added to an issue, or `planning` removed; a person closes an issue; a build ends; daily at 09:17 UTC; **Run workflow** | Picks the ready issue that comes first (by priority label, then oldest) and can start now, written by someone with write access, and starts `harness.yml` on it, until two are being built. |
+| `harness.yml` | `harness-next.yml` picks an issue | Works that issue with Claude Code, opens a pull request, waits for it to merge, sorts out a conflict with `main` if there is one, then runs `harness-next.yml` again. |
 | `checks.yml` | Any pull request except into `release` | `pnpm typecheck`, `test` (only the packages it changed, and what uses them) and `build`. Its `checks` job must pass before anything merges into `main`. |
 | `harness-automerge.yml` | A `checks.yml` run on a pull request finishes | Merges a passing `claude[bot]` pull request from `harness/issue-<n>` into `main`, unless it or its issue is labeled `no-automerge`; closes the issues it links, clears their labels, runs `release-pr.yml` and deletes the branch. |
 | `claude.yml` | A comment or review on a pull request that mentions `@claude`, from someone with write access | Makes the asked change and pushes it to the same branch. |
@@ -107,14 +108,18 @@ are branches, pull requests and sites. The orange path is auto-merge.
 
 ## Worth knowing
 
-- **Ready issues are a pool, not a line of runs.** Marking ten ready starts one build. When it has
-  merged, the next is picked, so it starts from a `main` that has the last one and they don't
-  conflict.
+- **Ready issues are a pool, not a line of runs.** Marking ten ready starts at most two builds. When one has
+  merged, the next is picked.
+- **Two at once, for different games.** A `game:<folder>` label says which game an issue changes. Two for
+  the same game never build together, so each starts from a `main` that has the last one. An issue with no
+  `game:` label, such as a change to the site, builds alone.
+- **Stages wait for each other.** Mark an issue as blocked by another on its page, and the harness
+  passes it over until that one closes.
 - **Labels set the order.** `priority:high` puts an issue ahead of the rest and `priority:low`
   behind them; otherwise it's oldest first. `planning` keeps it out. The labels are read just
   before each build, so relabel any time. The issue being built now carries on.
 - **It stops if Claude can't start.** If a session fails within 3 minutes, usually at a usage
-  limit, the harness doesn't try the next issue. It looks again at the daily look, at the next
+  limit, that build doesn't pick another. The harness looks again when a second build ends, at the daily look, at the next
   `harness:ready` label, or when you run **Harness next**.
 - **Auto-merge makes its own follow-ups.** It merges with the workflow token, and a merge made
   that way starts no other workflows and doesn't act on "Closes #n". So it closes the linked
@@ -131,7 +136,7 @@ are branches, pull requests and sites. The orange path is auto-merge.
 - **The harness can't change workflows.** The Claude app can't push to `.github/workflows/`, so
   those tickets end `harness:failed`. Do them from a local session.
 - **A stuck pull request holds things up for 20 minutes at most.** If it fails checks, has a
-  conflict or is a draft, the build stops waiting and the next issue is picked. Fix it with
+  conflict Claude can't sort out or is a draft, the build stops waiting and the next issue is picked. Fix it with
   `@claude`, or close it.
 - **It saves progress as it goes.** Until the branch has a pull request, Claude commits and
   pushes each finished part, so a run cut short by the turn cap, the time limit or a usage limit

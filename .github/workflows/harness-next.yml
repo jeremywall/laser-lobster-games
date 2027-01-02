@@ -1,11 +1,13 @@
 # Picks the next issue for the harness to build. See docs/HARNESS.md.
 #
 # The open issues labeled harness:ready are a pool of work, and their labels say what comes first.
-# This looks at the pool, and if nothing is being built it starts harness.yml on the one issue that
-# comes first. If something is being built it does nothing, because that build runs this again when
-# it's done. So builds never wait in a line, and the choice is made from the labels as they are then.
+# This looks at the pool and starts harness.yml on the issue that comes first, and on a second one
+# if it's for a different game. If no more can be built now it does nothing, because each build runs
+# this again when it's done. So builds never wait in a line, and the choice is made from the labels
+# as they are then.
 #
-# It looks when an issue becomes ready, when a build ends, and once a day in case a chain stopped.
+# It looks when an issue becomes ready, when one is closed (others may have waited for it), when a
+# build ends, and once a day in case a chain stopped.
 
 name: Harness next
 
@@ -13,13 +15,14 @@ run-name: >-
   ${{ github.event_name == 'schedule' && 'Daily look for work'
   || github.event_name != 'issues' && 'Look for the next issue'
   || (github.event.action == 'labeled' && github.event.label.name == 'harness:ready'
-  || github.event.action == 'unlabeled' && github.event.label.name == 'planning')
-  && format('Look for the next issue (#{0} was labeled or planned)', github.event.issue.number)
+  || github.event.action == 'unlabeled' && github.event.label.name == 'planning'
+  || github.event.action == 'closed')
+  && format('Look for the next issue (#{0} was labeled, planned or closed)', github.event.issue.number)
   || format('Nothing to do (#{0} {1} {2})', github.event.issue.number, github.event.action, github.event.label.name) }}
 
 on:
   issues:
-    types: [labeled, unlabeled]
+    types: [labeled, unlabeled, closed]
   schedule:
     - cron: "17 9 * * *"
   # harness.yml starts this when a build ends. A person can too, with Run workflow.
@@ -32,7 +35,8 @@ concurrency:
   group: >-
     ${{ (github.event_name != 'issues'
     || github.event.action == 'labeled' && github.event.label.name == 'harness:ready'
-    || github.event.action == 'unlabeled' && github.event.label.name == 'planning')
+    || github.event.action == 'unlabeled' && github.event.label.name == 'planning'
+    || github.event.action == 'closed')
     && 'harness-next' || format('harness-next-skip-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
@@ -41,7 +45,7 @@ permissions:
   contents: read
   # To set aside issues written by someone without write access.
   issues: write
-  # To see whether a build is on, and to start one.
+  # To see which builds are on, and to start one.
   actions: write
 
 jobs:
@@ -50,6 +54,7 @@ jobs:
       github.event_name != 'issues'
       || github.event.action == 'labeled' && github.event.label.name == 'harness:ready'
       || github.event.action == 'unlabeled' && github.event.label.name == 'planning'
+      || github.event.action == 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -60,5 +65,5 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Start the next build, if nothing is being built
+      - name: Start the next builds, if any can start
         run: bash .github/scripts/next-issue.sh
