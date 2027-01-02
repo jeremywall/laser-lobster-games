@@ -57,7 +57,7 @@ export class Effects {
   }
 
   smoke(x: number, y: number, z: number, dark: boolean): void {
-    this.add({ x: x + any(0.4), y, z: z + any(0.4), vx: any(0.8), vy: 2.5, vz: any(0.8), age: 0, lasts: 0.9, size: 0.75, color: SMOKE[dark ? 1 : 0], smoke: true, turn: any(2) });
+    this.add({ x: x + any(0.4), y, z: z + any(0.4), vx: any(0.8), vy: 2.5, vz: any(0.8), age: 0, lasts: 0.9, size: 0.4, color: SMOKE[dark ? 1 : 0], smoke: true, turn: any(2) });
   }
 
   /** A car bursts into neon bits and bouncing tires, and its driver floats off. */

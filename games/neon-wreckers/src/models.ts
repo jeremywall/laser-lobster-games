@@ -82,7 +82,7 @@ export const bitShape = () => new Build().box(0, 0, 0, 1, 1, 1, '#ffffff', 'pain
 export function createUnderglow(count: number): THREE.InstancedMesh {
   const g = new THREE.PlaneGeometry(4.6, 6.6).rotateX(-Math.PI / 2);
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -40,
     vertexShader: 'varying vec2 p; varying vec3 c; void main() { p = uv * 2.0 - 1.0; c = instanceColor; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       varying vec2 p;

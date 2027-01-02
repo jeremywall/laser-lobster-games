@@ -37,8 +37,8 @@ export function createPaint(): THREE.ShaderMaterial {
         vGlow = finish > 1.5 && finish < 3.5 ? 1.0 : 0.0;
         vGrid = finish > 3.5 ? 1.0 : 0.0;
         n = normalize(mat3(modelMatrix) * n);
-        float light = 0.5 + 0.38 * n.y + 0.2 * dot(n, vec3(0.7, 0.0, 0.7));
-        vColor = mix(c * clamp(light, 0.16, 1.1), c, vGlow);
+        float light = 0.6 + 0.3 * n.y + 0.2 * dot(n, vec3(0.7, 0.0, 0.7));
+        vColor = mix(c * clamp(light, 0.3, 1.1), c, vGlow);
         vec4 world = modelMatrix * p;
         vSpot = world.xyz;
         gl_Position = projectionMatrix * viewMatrix * world;
@@ -60,8 +60,11 @@ export function createPaint(): THREE.ShaderMaterial {
         float pulse = 0.93 + 0.07 * sin(time * 1.047);
         vec3 c = vColor * mix(1.0, pulse, vGlow);
         if (vGrid > 0.5) {
-          vec2 near = lines(vSpot.xz / 8.0, 0.016);
-          vec2 halo = lines(vSpot.xz / 8.0, 0.07) * 0.16;
+          vec2 uv = vSpot.xz / 8.0;
+          vec2 near = lines(uv, 0.014);
+          // A soft glow either side of each line, gone by the time lines are close together.
+          vec2 halo = 1.0 - min(abs(fract(uv - 0.5) - 0.5) / 0.13, 1.0);
+          halo = halo * halo * 0.34 * (1.0 - min(fwidth(uv) * 4.0, 1.0));
           c += (vec3(1.0, 0.03, 0.34) * (near.x + halo.x) + vec3(0.02, 0.62, 1.0) * (near.y + halo.y)) * pulse * 0.8;
         }
         gl_FragColor = vec4(c, 1.0);
@@ -164,7 +167,7 @@ export function createSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { sun: { value: new THREE.Vector3(Math.cos(SUN), 0.36, Math.sin(SUN)).normalize() } },
+    uniforms: { sun: { value: new THREE.Vector3(Math.cos(SUN), 0.27, Math.sin(SUN)).normalize() } },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -183,9 +186,11 @@ export function createSky(): THREE.Mesh {
         // How far across and up from the middle of the sun, in sun widths.
         vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), sun));
         vec2 s = vec2(dot(d, side), dot(d, cross(sun, side))) / 0.3;
-        float r = dot(d, sun) > 0.0 ? length(s) : 9.0;
-        c += vec3(0.9, 0.12, 0.3) * exp(-max(r - 1.0, 0.0) * 2.6) * 0.4;
+        float r = length(s);
         float edge = fwidth(r);
+        // Not its mirror image on the other side of the sky.
+        if (dot(d, sun) < 0.0) r = 9.0;
+        c += vec3(0.9, 0.12, 0.3) * exp(-max(r - 1.0, 0.0) * 2.6) * 0.4;
         float disc = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
         // Dark bands that get thicker toward the bottom.
         float gap = clamp(0.5 - s.y, 0.0, 1.5) * 0.36;

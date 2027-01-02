@@ -35,7 +35,7 @@ export function helpText(s: State, me: string, using: Using): string {
   if (s.phase === 'play' && mine.wrecked > 0) return `Back in ${Math.ceil(mine.wrecked)}`;
   const fire = { keys: 'F', pad: 'L1 (LB)', touch: 'the big button' }[using];
   if (s.phase === 'play' && mine.weapon && s.clock > PLAY_SECONDS - 60) return `Hold ${fire} to fire`;
-  if (s.phase === 'done' || s.clock < PLAY_SECONDS - 10 && s.phase === 'play') return '';
+  if (s.phase === 'done' || s.clock < PLAY_SECONDS - 6 && s.phase === 'play') return '';
   return {
     keys: 'Ram the others, and grab weapons from the glowing pads. WASD or the arrow keys drive, Shift is turbo, Space drifts, and F uses your weapon.',
     pad: 'Ram the others, and grab weapons from the glowing pads. R2 (RT) is gas, L2 (LT) brakes, R1 (RB) is turbo, □ (X) drifts, and L1 (LB) uses your weapon.',

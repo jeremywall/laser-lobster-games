@@ -85,6 +85,7 @@ export const game: ClientGame<State, Action> = {
     const help = el('nw-help', hud);
     const aimHit = el('nw-hit', hud);
     aimHit.textContent = '✕';
+    aimHit.setAttribute('aria-hidden', 'true');
     const bars = el('nw-bars', hud);
     const bar = (kind: string, label: string) => {
       const row = el(`nw-bar is-${kind}`, bars);
@@ -413,8 +414,9 @@ export const game: ClientGame<State, Action> = {
 
       // --- Words that change between states ---
       const b = self?.body;
-      setBar(turbo, (b?.turbo ?? mine?.turbo ?? 0) / TURBO_MAX, '');
-      turbo.row.classList.toggle('is-low', (b?.turbo ?? 0) < TURBO_NEEDED);
+      const meter = b?.turbo ?? mine?.turbo ?? 0;
+      setBar(turbo, meter / TURBO_MAX, '');
+      turbo.row.classList.toggle('is-low', meter < TURBO_NEEDED && !b?.boosting);
       turbo.row.classList.toggle('is-on', b?.boosting ?? false);
       aimHit.classList.toggle('is-on', now < hitUntil);
       while (feedLines.length > 0 && feedLines[0]!.until < now) feedLines.shift()!.node.remove();

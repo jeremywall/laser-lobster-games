@@ -69,13 +69,23 @@
 .nw[data-using='touch'] .nw-bars { top: 12px; bottom: auto; width: 30%; }
 .nw[data-using='touch'] .nw-bar { height: 20px; }
 .nw[data-using='touch'] .nw-label, .nw[data-using='touch'] .nw-value { line-height: 16px; font-size: 0.72rem; }
-.nw[data-using='touch'] .nw-help { bottom: 210px; }
+.nw[data-using='touch'] .nw-help { bottom: auto; top: 66px; max-width: min(460px, 50%); font-size: clamp(0.78rem, 2.5vmin, 1rem); }
+.nw[data-using='touch'] .nw-banner { top: 30%; }
 @media (orientation: portrait) {
   .nw[data-using='touch'] .nw-bars { top: auto; bottom: 212px; width: 70%; }
-  .nw[data-using='touch'] .nw-help { bottom: 270px; }
+  .nw[data-using='touch'] .nw-help { top: auto; bottom: 272px; max-width: calc(100% - 40px); }
 }
+/* Phones on their side. */
 @media (max-height: 480px) {
-  .nw[data-using='touch'] .nw-help { bottom: 112px; max-width: calc(100% - 440px); }
-  .nw-btn { width: 72px; height: 72px; }
+  .nw-btn, .nw .nw-btn.is-fire { width: 72px; height: 72px; }
+  .nw-btn.is-left, .nw-btn.is-right, .nw-btn.is-turbo, .nw .nw-btn.is-fire { bottom: 12px; }
   .nw-btn.is-right { left: 98px; }
+  .nw-btn.is-turbo { right: 98px; }
+  .nw-btn.is-brake, .nw-btn.is-drift { bottom: 92px; width: 60px; height: 60px; font-size: 0.78rem; }
+  .nw-btn.is-drift { right: 20px; }
+  .nw-btn.is-brake { right: 104px; }
+  .nw-icon { font-size: 1.9rem; }
+  .nw-board { gap: 2px; width: 112px; }
+  .nw-row { padding-block: 0; font-size: 0.68rem; line-height: 1.2; }
+  .nw-line { font-size: 0.7rem; }
 }
