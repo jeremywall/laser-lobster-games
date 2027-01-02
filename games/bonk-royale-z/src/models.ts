@@ -8,6 +8,7 @@ import { hen, henEgg, henWing, pigeonBody, pigeonHead, pigeonLeg, pigeonNeck, pi
 import { DETAILS } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { DISCO_BPM } from './disco.ts';
+import { litMaterial } from './lighting.ts';
 import { seatOf, wingsAt } from './ride.ts';
 import { isDisguise } from './disguise.ts';
 import type { DisguiseKind } from './disguise.ts';
@@ -51,7 +52,7 @@ function mushroomPaint(color: number, version: Detail): THREE.MeshStandardMateri
   const paints = mushroomPaints[version === 'simple' ? 0 : 1];
   let material = paints.get(color);
   if (!material) {
-    material = new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: new THREE.Color(color), emissiveIntensity: 0.15 });
+    material = litMaterial({ color, roughness: 0.45, emissive: new THREE.Color(color), emissiveIntensity: 0.15 });
     if (version !== 'simple') {
       material.vertexColors = true;
       cladMaterial(material);
@@ -1169,7 +1170,7 @@ function bits(parent: THREE.Object3D, ...at: number[]) {
       shapes.push(painted(shape, color, spot, size, turn));
     },
     done() {
-      const mesh = new THREE.Mesh(mergeGeometries(shapes), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
+      const mesh = new THREE.Mesh(mergeGeometries(shapes), litMaterial({ vertexColors: true, roughness: 0.75 }));
       for (const g of shapes) g.dispose();
       mesh.castShadow = true;
       node.add(mesh);
@@ -1562,7 +1563,7 @@ export function createDiscoBall(version: Detail = 'simple'): DiscoBallModel {
   const group = new THREE.Group();
   const spin = new THREE.Group();
   group.add(spin);
-  const mirror = new THREE.MeshStandardMaterial({
+  const mirror = litMaterial({
     color: 0xd8dde6, roughness: 0.12, metalness: 1, flatShading: true, emissive: 0x332244, fog: false,
   });
   const globe = versionsOf(spin, (v) => {

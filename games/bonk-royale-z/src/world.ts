@@ -21,6 +21,7 @@ import { createHillside } from './hillside.ts';
 import type { Hillside } from './hillside.ts';
 import { runOn } from './lean.ts';
 import type { Lean, Run } from './lean.ts';
+import { litMaterial } from './lighting.ts';
 import type { Material } from './materials.ts';
 import { has } from './quality.ts';
 import { FENCE_PIECE, mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
@@ -81,7 +82,9 @@ interface Wind {
  */
 function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false, soft = false, limbs = false): void {
   const time = wind.time;
-  material.onBeforeCompile = (shader) => {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
     if (soft) softly(shader);
     // Grass is lit like the lawn it grows on, from above, on both sides of every blade, so a tuft
     // with the sun behind it isn't a dark smudge.
@@ -604,7 +607,7 @@ function createClouds(seed: number, lit: boolean): THREE.Mesh {
   const mesh = new THREE.Mesh(
     mergeGeometries(puffs),
     // Lit by the sun, so each puff has a bright top and a soft gray underside.
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x8d98a6, roughness: 1, fog: false }),
+    litMaterial({ color: 0xffffff, emissive: 0x8d98a6, roughness: 1, fog: false }),
   );
   for (const g of puffs) g.dispose();
   return mesh;
@@ -860,14 +863,16 @@ export function createWorld(arena: Arena, rung: number): World {
     waterNormals.repeat.set(90, 90);
     water = new THREE.Mesh(
       new THREE.PlaneGeometry(far * 2, far * 2).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({
+      litMaterial({
         color: 0x1d84bd, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.9,
         normalMap: waterNormals, normalScale: new THREE.Vector2(0.45, 0.45),
       }),
     );
     // High: a second, smaller set of ripples drifts across the first, so the sea never looks tiled.
     const waterMaterial = water.material as THREE.MeshStandardMaterial;
-    if (built('sea')) waterMaterial.onBeforeCompile = (shader) => {
+    const before = waterMaterial.onBeforeCompile;
+    if (built('sea')) waterMaterial.onBeforeCompile = (shader, renderer) => {
+      before.call(waterMaterial, shader, renderer);
       shader.uniforms.uWaveTime = clock;
       shader.uniforms.uRipples = ripples;
       shader.fragmentShader = 'uniform float uWaveTime;\nuniform float uRipples;\n' + shader.fragmentShader.replace(
@@ -895,7 +900,7 @@ export function createWorld(arena: Arena, rung: number): World {
       for (let k = 0; k < uv.count; k++) uv.setXY(k, ((k % (around + 1)) / around) * 70, Math.floor(k / (around + 1)));
       foam = new THREE.Mesh(
         ring.rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: foamMap, transparent: true, depthWrite: false, roughness: 0.9 }),
+        litMaterial({ color: 0xffffff, alphaMap: foamMap, transparent: true, depthWrite: false, roughness: 0.9 }),
       );
       foam.position.y = -0.56;
       foam.renderOrder = 1;
@@ -1516,8 +1521,8 @@ export function createWorld(arena: Arena, rung: number): World {
     owner = was;
   }
 
-  const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 });
-  const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2 });
+  const glossy = litMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 });
+  const shiny = litMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2 });
   const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
   // Seen from every side, so no roof is ever see-through.
   const shingleMaterial = surfaceMaterial('shingles', { rough: 0.9 });
@@ -1542,10 +1547,10 @@ export function createWorld(arena: Arena, rung: number): World {
     }
   }
   const merged: [THREE.BufferGeometry[], THREE.Material][] = [
-    [rocks, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
+    [rocks, litMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
     [logs, surfaceMaterial('bark', { rough: 0.9, bump: 2 })],
-    [smooth, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05 })],
-    [tires, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })],
+    [smooth, litMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05 })],
+    [tires, litMaterial({ vertexColors: true, roughness: 0.85 })],
   ];
   for (const [list, material] of merged) {
     if (list.length === 0) {
@@ -1573,10 +1578,10 @@ export function createWorld(arena: Arena, rung: number): World {
   const WHITE = new THREE.Color(0xffffff);
   /** How the high-poly trees near you and the simple ones past them take turns. */
   const fading = createFading();
-  const barkMaterial = face(new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
+  const barkMaterial = face(litMaterial({ color: 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
   // High: tree tops sway in the wind; trunks stay put.
   const leavesMaterial = () => {
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+    const material = litMaterial({ roughness: 0.85, flatShading: true });
     if (built('wind')) sway(material, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
     return face(material, 'leaves', { repeat: 3, bump: 3 });
   };
@@ -1587,10 +1592,14 @@ export function createWorld(arena: Arena, rung: number): World {
   const [treeShadow, trunkShadow] = squares ? [built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : new THREE.MeshDepthMaterial(), new THREE.MeshDepthMaterial()] : [leafShadow, null];
   if (squares) for (const material of [barkMaterial, treeLeaves, treeShadow!, trunkShadow!]) fades(material, fading, 'simple');
   // High poly: every leaf is its own, so there's no picture on them. They sway just the same.
-  const leafySurface = new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true, side: THREE.DoubleSide });
+  const leafySurface = litMaterial({ roughness: 0.8, vertexColors: true, side: THREE.DoubleSide });
   if (built('wind')) sway(leafySurface, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leafy', false, true);
   else {
-    leafySurface.onBeforeCompile = softly;
+    const before = leafySurface.onBeforeCompile;
+    leafySurface.onBeforeCompile = (shader, renderer) => {
+      before.call(leafySurface, shader, renderer);
+      softly(shader);
+    };
     leafySurface.customProgramCacheKey = () => 'leafy';
   }
   /** The full and lighter shapes of something that grows. */
@@ -1694,7 +1703,7 @@ export function createWorld(arena: Arena, rung: number): World {
     || (kind !== 'round' && DISGUISES_ON[arena.kind].includes(kind === 'pine' ? 'tree' : 'palm')));
   if (squares && treeKinds.length > 0) {
     const look = (version: 'full' | 'lighter') => {
-      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+      const material = litMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
       if (built('wind')) sway(material, wind, LEAF_SWAY, 0, 1, 'hd-tree', false, false, true);
       woodAndLeaves(material, built('wind'));
       face(material, 'bark', { repeat: 2, bump: 3 });
@@ -1729,7 +1738,7 @@ export function createWorld(arena: Arena, rung: number): World {
   crateFaces.setColor(0xffffff, 0.95);
   const half = CRATE_SIZE / 2;
   crateFaces.box(-half, half, 0, CRATE_SIZE, -half, half);
-  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 });
+  const metal = litMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 });
   const bushTints = arena.kind === 'forest' ? [0x3f7a34, 0x356b30, 0x4a8638] : [0x4f9a3f, 0x5fae48, 0x458f3c];
   const wears = (kind: DisguiseKind) => !!squares && DISGUISES_ON[arena.kind].includes(kind);
   costumes.set('bush', {
@@ -1893,7 +1902,7 @@ export function createWorld(arena: Arena, rung: number): World {
     }
     if (spots.length > 0) {
       const blades = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(0.7, 0.42).translate(0, 0.21, 0).rotateY((i * Math.PI) / 3)));
-      const tuftMaterial = new THREE.MeshStandardMaterial({
+      const tuftMaterial = litMaterial({
         map: painted.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
         color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
       });

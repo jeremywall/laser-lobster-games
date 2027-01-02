@@ -5,7 +5,7 @@ import { seeded } from './arena.ts';
  * Surfaces drawn on canvases when the map loads, so the game downloads no pictures.
  *
  * Most are pale and get their color from the faces they're on, so one brick texture serves
- * every building. Some come with a roughness map, which makes glass shiny and walls dull.
+ * every building.
  */
 
 type Draw = (g: CanvasRenderingContext2D, size: number, random: () => number) => void;
@@ -74,7 +74,43 @@ function blotches(g: CanvasRenderingContext2D, size: number, random: () => numbe
   }
 }
 
-export interface Surface { map: THREE.Texture; rough?: THREE.Texture; bump?: number }
+/** A picture, and how strong its bumps are: the lighter it is, the higher it stands. */
+export interface Surface { map: THREE.Texture; bump?: number }
+
+/** How strong the sun is next to the light from the whole sky, and how high it stands over a surface, for `relief`. */
+const LIGHT = { sky: 0.17, sun: [0.47, 0.34, 0.81] as const };
+/**
+ * Paints the light and shade on a surface's bumps into its picture, `bump` times as strong as they come. Working it out for
+ * every pixel on the screen, as three.js's `bumpMap` does, means reading the picture three more times there. `lying` is
+ * for the ground, where the sun comes from a different side of the picture than it does on a wall.
+ */
+export function relief(map: THREE.Texture, bump: number, lying: boolean): void {
+  const source = map.image as HTMLCanvasElement;
+  const { width, height } = source;
+  const g = source.getContext('2d')!;
+  const picture = g.getImageData(0, 0, width, height);
+  const { data } = picture;
+  const high = new Float32Array(width * height);
+  const level = Float32Array.from({ length: 256 }, (_, v) => bump * Math.pow(v / 255, 2.2));
+  for (let i = 0; i < high.length; i++) high[i] = level[data[i * 4]!]!;
+  const [sx, across, up] = LIGHT.sun;
+  const sy = lying ? across : -across;
+  const lit = new Float32Array(high.length);
+  for (let y = 0, i = 0; y < height; y++) {
+    const below = ((y + 1) % height) * width;
+    for (let x = 0; x < width; x++, i++) {
+      const dx = high[y * width + ((x + 1) % width)]! - high[i]!;
+      const dy = high[below + x]! - high[i]!;
+      const falls = (up - dx * sx - dy * sy) / Math.sqrt(1 + dx * dx + dy * dy);
+      lit[i] = (LIGHT.sky + Math.max(0, falls)) / (LIGHT.sky + up);
+    }
+  }
+  for (let i = 0; i < high.length; i++) {
+    const shade = Math.pow(lit[i]!, 1 / 2.2);
+    for (let k = i * 4; k < i * 4 + 3; k++) data[k] = data[k]! * shade;
+  }
+  g.putImageData(picture, 0, 0);
+}
 
 export function asphalt(): Surface {
   return {
@@ -259,19 +295,9 @@ function glass(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   g.fill();
 }
 
-/** Two canvases drawn together: the color, and how rough each part is. */
-function withRoughness(size: number, seed: number, draw: (g: CanvasRenderingContext2D, rough: CanvasRenderingContext2D, r: () => number) => void): Surface {
-  const [roughCanvas, rough] = blank(size);
-  rough.fillStyle = gray(235);
-  rough.fillRect(0, 0, size, size);
-  const color = canvas(size, seed, (g, _s, r) => draw(g, rough, r));
-  return { map: texture(color), rough: texture(roughCanvas, false), bump: 0.8 };
-}
-
 /** Brick, with two by two windows that each look a little different. Seven units square. */
 export function officeWall(): Surface {
-  return withRoughness(512, 9, (g, rough, r) => {
-    const s = 512;
+  return { map: texture(canvas(512, 9, (g, s, r) => {
     g.fillStyle = gray(225);
     g.fillRect(0, 0, s, s);
     // Bricks, a few shades apart.
@@ -298,16 +324,13 @@ export function officeWall(): Surface {
       g.fillStyle = gray(70);
       g.fillRect(x + w / 2 - 3, y, 6, h);
       g.fillRect(x, y + h * 0.38, w, 6);
-      rough.fillStyle = gray(18);
-      rough.fillRect(x, y, w, h);
     }
-  });
+  })), bump: 0.8 };
 }
 
 /** Shop windows and a door along the bottom of a building. Seven units wide. */
 export function shopFront(): Surface {
-  return withRoughness(512, 10, (g, rough, r) => {
-    const s = 512;
+  return { map: texture(canvas(512, 10, (g, s, r) => {
     g.fillStyle = gray(215);
     g.fillRect(0, 0, s, s);
     speckle(g, s, r, 1500, 180, 240, 0.5, 1.5);
@@ -316,8 +339,6 @@ export function shopFront(): Surface {
       g.fillStyle = gray(55);
       g.fillRect(x - 8, top - 8, w + 16, s - top - 22);
       glass(g, x, top, w, s - top - 46, r);
-      rough.fillStyle = gray(15);
-      rough.fillRect(x, top, w, s - top - 46);
     }
     // The door.
     g.fillStyle = gray(55);
@@ -328,13 +349,12 @@ export function shopFront(): Surface {
     // Kickplate and step.
     g.fillStyle = gray(160);
     g.fillRect(0, s - 26, s, 26);
-  });
+  })), bump: 0.8 };
 }
 
 /** Painted wooden siding with one window and shutters. 3.4 units square. */
 export function siding(): Surface {
-  return withRoughness(256, 11, (g, rough, r) => {
-    const s = 256;
+  return { map: texture(canvas(256, 11, (g, s, r) => {
     for (let y = 0; y < s; y += 16) {
       g.fillStyle = gray(236 + Math.floor(r() * 12));
       g.fillRect(0, y, s, 16);
@@ -360,9 +380,7 @@ export function siding(): Surface {
     g.fillRect(x + w / 2 - 3, y, 6, h);
     g.fillRect(x, y + h / 2 - 3, w, 6);
     g.fillRect(x - 12, y + h + 6, w + 24, 8);
-    rough.fillStyle = gray(18);
-    rough.fillRect(x, y, w, h);
-  });
+  })), bump: 0.8 };
 }
 
 /** Rows of roof shingles, each a little different. Two units square. */

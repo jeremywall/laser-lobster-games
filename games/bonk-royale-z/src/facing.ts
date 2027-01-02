@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { claddingNow, whenCladdingChanges } from './cladding.ts';
+import { litMaterial } from './lighting.ts';
 import { halved } from './materials.ts';
 import type { Cladding } from './materials.ts';
 import { SKYLINE_LIGHT, SKYLINE_START, skylineUniforms } from './skyline.ts';
 import { driftPicture, SURFACES, surfaceBytes, surfacePictures, surfaceSize } from './surfaces.ts';
 import type { SurfaceName, SurfacePictures } from './surfaces.ts';
 import * as painted from './textures.ts';
+import { relief } from './textures.ts';
 import type { Surface } from './textures.ts';
 
 /**
@@ -23,6 +25,9 @@ const OLD: Record<SurfaceName, () => Surface> = {
   office: painted.officeWall, shop: painted.shopFront, siding: painted.siding, shingles: painted.shingles, crate: painted.crateWood,
   bark: painted.bark, leaves: painted.leaves, boards: painted.boards,
 };
+
+/** The ones that are only ever on the ground. */
+const LYING: ReadonlySet<SurfaceName> = new Set<SurfaceName>(['asphalt', 'grass', 'paving', 'sand', 'gravel', 'dirt']);
 
 // --- The pictures ---
 
@@ -77,7 +82,7 @@ export function driftTexture(): THREE.DataTexture {
 
 // --- The materials that use them ---
 
-interface Facing { material: THREE.MeshStandardMaterial; name: SurfaceName; repeat: number; bump: number | undefined; uniforms: ReturnType<typeof uniformsFor>; old: Surface | null }
+interface Facing { material: THREE.MeshStandardMaterial; name: SurfaceName; repeat: number; bump: number | undefined; uniforms: ReturnType<typeof uniformsFor>; old: THREE.Texture | null }
 const faced = new Set<Facing>();
 
 const uniformsFor = (name: SurfaceName, repeat: number, wet: readonly [number, number]) => {
@@ -99,23 +104,20 @@ const uniformsFor = (name: SurfaceName, repeat: number, wet: readonly [number, n
 function wear(facing: Facing, cladding: Cladding): void {
   const { material, name, repeat, bump, uniforms } = facing;
   if (cladding === 'none') {
-    const old = facing.old ??= OLD[name]();
-    let { map } = old;
-    if (repeat !== 1) {
-      map = old.map.clone();
-      map.repeat.set(repeat, repeat);
-      map.needsUpdate = true;
+    if (!facing.old) {
+      const old = OLD[name]();
+      relief(old.map, bump ?? old.bump ?? 1, LYING.has(name));
+      old.map.repeat.set(repeat, repeat);
+      facing.old = old.map;
     }
-    material.map = material.bumpMap = map;
-    material.bumpScale = bump ?? old.bump ?? 1;
-    material.roughnessMap = old.rough ?? null;
+    material.map = facing.old;
     delete material.defines!.FACING;
   } else {
     const { tint, relief } = texturesFor(name, cladding);
     uniforms.faceTint.value = tint;
     uniforms.faceRelief.value = relief;
     uniforms.faceDrift.value = driftTexture();
-    material.map = material.bumpMap = material.roughnessMap = null;
+    material.map = null;
     material.defines!.FACING = cladding === 'full' ? 2 : 1;
   }
   material.needsUpdate = true;
@@ -334,4 +336,4 @@ export function face(material: THREE.MeshStandardMaterial, name: SurfaceName, { 
 
 /** A new material with a surface on it. */
 export const surfaceMaterial = (name: SurfaceName, look: FacingLook = {}): THREE.MeshStandardMaterial =>
-  face(new THREE.MeshStandardMaterial({ vertexColors: look.tint ?? true, roughness: look.rough ?? 0.95, metalness: 0 }), name, look);
+  face(litMaterial({ vertexColors: look.tint ?? true, roughness: look.rough ?? 0.95, metalness: 0 }), name, look);

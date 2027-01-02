@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { litMaterial } from './lighting.ts';
 
 /** The simplest shapes and shared paints. Low's models, and everything not yet in high poly, are built from these. */
 
@@ -18,7 +19,7 @@ export function paint(color: THREE.ColorRepresentation, rough = 0.7, metal = 0, 
   const key = `${new THREE.Color(color).getHex()}/${rough}/${metal}/${glow}`;
   let material = materials.get(key);
   if (!material) {
-    material = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    material = litMaterial({ color, roughness: rough, metalness: metal });
     if (glow) {
       material.emissive = new THREE.Color(color);
       material.emissiveIntensity = glow;

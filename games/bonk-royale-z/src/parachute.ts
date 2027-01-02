@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CANOPY_HEIGHT, CANOPY_RADIUS, CANOPY_REACH, CANOPY_SQUASH, chuteCords, harnessPoint } from './chute.ts';
 import type { Detail } from './detail.ts';
+import { litMaterial } from './lighting.ts';
 import { Clay, clayMaterial, of, surface, tinted } from './sculpt.ts';
 import type { Sculpture } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
@@ -72,7 +73,7 @@ function simpleChute(color: string): THREE.Group {
   const group = new THREE.Group();
   const canopy = new THREE.Mesh(
     new THREE.SphereGeometry(CANOPY_RADIUS, 16, 8, 0, Math.PI * 2, 0, CANOPY_REACH),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.DoubleSide }),
+    litMaterial({ color, roughness: 0.6, side: THREE.DoubleSide }),
   );
   canopy.scale.y = CANOPY_SQUASH;
   canopy.position.y = CANOPY_HEIGHT;

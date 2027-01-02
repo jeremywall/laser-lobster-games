@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LOOPS } from './clips.ts';
 import type { Detail } from './detail.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { litMaterial } from './lighting.ts';
 import { loopPose } from './recorded.ts';
 import { surface } from './sculpt.ts';
 import { ball, capsule, paint, part, pivot } from './shapes.ts';
@@ -118,7 +119,7 @@ function mitten(version: Detail): THREE.BufferGeometry {
 export function createGhost(color: string, version: Detail = 'full'): GhostModel {
   const group = new THREE.Group();
   const body = pivot(group, 0, 0, 0);
-  const glow = new THREE.MeshStandardMaterial({
+  const glow = litMaterial({
     color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45), emissive: new THREE.Color(color), emissiveIntensity: 0.7,
     roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false,
   });
