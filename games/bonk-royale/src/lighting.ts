@@ -56,7 +56,14 @@ void RE_Direct_Simple( const in IncidentLight directLight, const in vec3 geometr
 }
 
 void RE_IndirectDiffuse_Simple( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
-  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.shaded );
+  #ifdef GLINT
+    // Smooth things mirror more of the sky the more sideways they're seen, which is what makes the far sea pale.
+    float edge = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 5.0 );
+    vec3 sky = mix( material.mirror, max( vec3( 1.0 - roughness ), material.mirror ), edge );
+    reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * mix( material.shaded, vec3( 1.0 ), sky );
+  #else
+    reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.shaded );
+  #endif
 }
 
 #define RE_Direct RE_Direct_Simple
@@ -71,11 +78,12 @@ material.mirror = mix( vec3( 0.04 ), diffuseColor.rgb, metalness );
   float slope = max( roughness, 0.045 );
   material.tight = slope * slope * slope * slope;
   material.sunny = matte;
+  material.shaded = matte;
 #else
   material.tight = 1.0;
   material.sunny = matte + material.mirror * 0.4;
+  material.shaded = matte + material.mirror;
 #endif
-material.shaded = matte + material.mirror;
 `;
 
 /**
