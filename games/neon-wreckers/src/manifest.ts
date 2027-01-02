@@ -1,0 +1,26 @@
+import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
+
+export const manifest: GameManifest = {
+  id: 'neon-wreckers',
+  name: 'Neon Wreckers',
+  version: pkg.version,
+  tagline: 'Glowing cars wreck each other under a striped sunset. Boost, ram, launch off ramps, and get the most wrecks in 4 minutes!',
+  emoji: '🌆',
+  about:
+    'A 4-minute car fight for up to 8, everyone for themselves. Build up turbo by drifting and flying off ramps, then ram the others: the faster you close in, the more it hurts them. Grab the laser blaster from the glowing pads. Wrecked cars come back after 3 seconds, and wrecks count double in the last 30.',
+  tags: ['Action', 'Racing'],
+  colors: ['#ff4fa3', '#2a1060'],
+  added: '2027-01-02',
+  testOnly: true,
+  minPlayers: 1,
+  maxPlayers: 8,
+  controls: [
+    { action: 'Steer', keys: 'A and D, or ← and →', pad: 'Left stick, or d-pad ← and → (full lock)', touch: '◀ and ▶ buttons' },
+    { action: 'Gas', keys: 'W or ↑', pad: 'R2 (RT), by how far it’s squeezed, or ✕ (A)', touch: 'Automatic on touch' },
+    { action: 'Brake, then reverse', keys: 'S or ↓', pad: 'L2 (LT), by how far it’s squeezed, or ○ (B)', touch: 'Brake button' },
+    { action: 'Turbo (hold)', keys: 'Shift', pad: 'R1 (RB)', touch: 'Turbo button' },
+    { action: 'Drift (hold while steering)', keys: 'Space', pad: '□ (X)', touch: 'Drift button' },
+    { action: 'Use your weapon (hold to keep firing)', keys: 'F or Enter', pad: 'L1 (LB)', touch: 'Weapon button, which shows what you have' },
+  ],
+};

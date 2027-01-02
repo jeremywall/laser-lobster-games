@@ -35,6 +35,7 @@
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/lawn-time-ago": "workspace:*",
+    "@lobster/neon-wreckers": "workspace:*",
     "@lobster/paint-party": "workspace:*",
     "@lobster/paper-pilots": "workspace:*",
     "@lobster/protocol": "workspace:*",
