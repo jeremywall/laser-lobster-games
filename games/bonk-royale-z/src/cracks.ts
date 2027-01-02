@@ -312,6 +312,8 @@ export function layRubble(a: Arena, index: number, spots: string, most: number, 
     // Not inside something else that's there, or was when the match started.
     if (builtOf(a).boxes.some((o) => x > o.x0 - 0.2 && x < o.x1 + 0.2 && z > o.z0 - 0.2 && z < o.z1 + 0.2)) continue;
     const { y, up } = standAt(a, 'rubble', x, z, yaw * Math.PI * 2);
+    // Where the ground folds sharply, a flat one goes right under it.
+    if (y + size[1] * (SUNK + 0.5) <= groundAt(a, x, z) + 0.01) continue;
     // On the lower side of a curb, like everything else that's across one.
     const raise = raiseUnder(a, x - ROUND, x + ROUND, z - ROUND, z + ROUND)[0];
     chunks.push({ at: [x, y + raise + lies(x, z) + size[1] * SUNK, z], up, yaw: yaw * Math.PI * 2, size, tone });
