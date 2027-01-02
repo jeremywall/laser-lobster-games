@@ -4,7 +4,7 @@ What happens, in order, from labeling an issue to playing it. [HARNESS.md](HARNE
 details, and [HARNESS-FLOW.md](HARNESS-FLOW.md) shows how the workflows, branches and sites
 connect. Keep them all in sync.
 
-Ready issues are a pool, not a line of runs. Up to two are built at once, if their `game:` labels name
+Ready issues are a pool, not a line of runs. Up to four are built at once, if their `game:` labels name
 different games, and the next is picked from the labels only when one of them is done. The diagram
 follows one build.
 

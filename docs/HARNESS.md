@@ -49,11 +49,11 @@ repository was public.
 ## The pool
 
 The open issues labeled `harness:ready` are a pool of work, and their labels say what comes first.
-Nothing waits in a line. Up to two issues are built at once, if they're for different games, and when
+Nothing waits in a line. Up to four issues are built at once, if they're for different games, and when
 one is done the harness looks at the pool again and starts the one that comes first then:
 
-1. `harness-next.yml` looks at the pool and starts `harness.yml` on an issue, and on a second one if
-   it can be built alongside.
+1. `harness-next.yml` looks at the pool and starts `harness.yml` on an issue, and on up to three more
+   that can be built alongside.
 2. `harness.yml` builds it, opens the pull request and waits for it to merge.
 3. `harness-automerge.yml` merges it into `main`, closes the issue and has `release-pr.yml` update
    the "Release to prod" pull request.
@@ -77,7 +77,7 @@ look's page on GitHub says what it started and what each ready issue it passed o
 **What can be built at once.** A `game:` label says which game an issue changes, by its folder in
 `games/`, such as `game:bonk-royale-z`.
 
-- **Two issues for different games** are built at the same time.
+- **Issues for different games** are built at the same time.
 - **Two for the same game** never are, because they'd change the same files. The second waits, and the
   harness looks further down the order for one that can start.
 - **An issue for two or three games** gets a label for each, and waits until none of them is being built.
@@ -367,7 +367,7 @@ merging, keeps its label.
 | `.github/workflows/harness-parents.yml` | Closes a parent issue when its last sub-issue is closed by a person |
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
-| `.github/scripts/next-issue.sh` | Starts builds until two are on or no other issue can start; `harness-next.yml` runs it |
+| `.github/scripts/next-issue.sh` | Starts builds until four are on or no other issue can start; `harness-next.yml` runs it |
 | `.github/scripts/pick-issue.sh` | Picks the next ready issue that can start and its model; `harness.yml` fetches it from `main` at the start of each run |
 | `.github/scripts/wait-for-merge.sh` | Waits for a build's pull request to merge, and says if it conflicts; `harness.yml` fetches it from `main` |
 | `.github/scripts/leftover-work.sh` | Finds work a session left without a pull request, and packs up what isn't pushed; `harness.yml` fetches it from `main` |
@@ -415,7 +415,7 @@ Done once, by the repo owner:
 
 ## Limits and known issues
 
-- **Two issues at a time, and one for each game.** The rest stay at `harness:ready`. If nothing is being
+- **Four issues at a time, and one for each game.** The rest stay at `harness:ready`. If nothing is being
   built and ready issues are left, press **Run workflow** on the Harness next page. Its page says what
   each one is waiting for.
 - **Don't start `harness.yml` by hand.** It builds the issue you give it without looking at what else is
@@ -425,7 +425,8 @@ Done once, by the repo owner:
 - **Minutes.** The repository is public, so Actions on GitHub's standard runners is free. A
   ticket takes roughly 10–30 minutes of run time.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code, and two
-  builds at once use them up about twice as fast. To go back to one, set `MAX_BUILDS` to 1. A
+  builds at once use them up about twice as fast, and four about four times. To change how many, set
+  `MAX_BUILDS` in `.github/scripts/next-issue.sh`. A
   run that hits the limit fails and is labeled `harness:failed`, and if it hit it right at the start
   the harness stops picking issues (see "When it stops"). Opus, the default, uses the
   limits up faster than Sonnet; label small jobs `model:sonnet` to save them.
