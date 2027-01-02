@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceilingAt, solidAt, WALL_RADIUS } from '../src/arena.ts';
+import { ceilingAt, RIM_HEIGHT, RIM_RADIUS, solidAt } from '../src/arena.ts';
 import { Chase } from '../src/camera.ts';
 import { Match } from '../src/match.ts';
 import type { Car } from '../src/match.ts';
 import { angleTo, clamp } from '../src/physics.ts';
 import { HELD } from '../src/shared.ts';
 import type { State, Wreck } from '../src/shared.ts';
-import { PLAY_SECONDS, SAFE_SECONDS, TICK_MS } from '../src/tuning.ts';
+import { PLAY_SECONDS, RIM_OVER, SAFE_SECONDS, TICK_MS } from '../src/tuning.ts';
 import { bannerText, clockText, helpText } from '../src/words.ts';
 import { playing } from './help.ts';
 
-/** Drives at the nearest car with the gas down. Not a bot, just enough to start a fight. */
+/** Drives at the nearest car with the gas down, and now and then out over the rim. Not a bot, just enough to start a fight. */
 function chase(m: Match, c: Car, i: number): void {
   const near = m.cars.filter((o) => o !== c && o.wrecked === 0).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
-  const to = near[i % 2] ?? { x: 0, z: 0 };
+  const out = (m.clock / 10 + i) % 4 < 1;
+  const to = out ? { x: c.x * 3, z: c.z * 3 } : near[i % 2] ?? { x: 0, z: 0 };
   const off = angleTo(c.yaw, Math.atan2(to.x - c.x, to.z - c.z));
   m.drive(c.id, clamp(-off * 2, -1, 1), 1, (Math.abs(off) < 0.3 ? HELD.turbo : 0) + (Math.abs(off) > 1.2 ? HELD.drift : 0) + (Math.abs(off) < 0.15 ? HELD.fire : 0), 1);
 }
@@ -29,6 +30,7 @@ test('eight cars fight a whole game: everyone keeps moving, and the scores add u
   const all: Wreck[] = [];
   let inside = 0;
   let frames = 0;
+  let over = 0;
   while (m.phase === 'play') {
     m.cars.forEach((c, i) => chase(m, c, i));
     m.tick();
@@ -43,16 +45,18 @@ test('eight cars fight a whole game: everyone keeps moving, and the scores add u
         cameras.get(c.id)!.reset();
         continue;
       }
-      const still = Math.hypot(c.vx, c.vz) < 4 ? (slow.get(c.id) ?? 0) + TICK_MS / 1000 : 0;
+      const still = Math.hypot(c.vx, c.vy, c.vz) < 4 ? (slow.get(c.id) ?? 0) + TICK_MS / 1000 : 0;
       slow.set(c.id, still);
       assert.ok(still < 4, `${c.id} was stuck at ${c.x}, ${c.y}, ${c.z}`);
-      assert.ok(Math.hypot(c.x, c.z) < WALL_RADIUS);
+      assert.ok(Math.hypot(c.x, c.z) < RIM_RADIUS + RIM_OVER + 0.01);
+      over = Math.max(over, c.y - RIM_HEIGHT);
       const eye = cameras.get(c.id)!;
       eye.follow(c, TICK_MS / 1000);
       frames++;
       if (solidAt(eye.x, eye.y, eye.z) || eye.y > ceilingAt(eye.x, eye.z, c.y)) inside++;
     }
   }
+  assert.ok(over > 5, `the highest anybody got over the rim was ${over}`);
   assert.ok(all.length > 20, `${all.length} wrecks`);
   const scores = m.cars.reduce((sum, c) => sum + c.score, 0);
   const own = all.filter((w) => w.by === null).length;

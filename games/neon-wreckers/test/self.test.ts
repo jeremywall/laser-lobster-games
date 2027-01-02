@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { RIM_HEIGHT } from '../src/arena.ts';
 import { Match } from '../src/match.ts';
 import type { Drive } from '../src/physics.ts';
 import { between, Playback } from '../src/playback.ts';
@@ -13,24 +14,24 @@ import { put } from './help.ts';
  * Your browser at 60 frames a second and the server, with this many ms each way between them.
  * Returns the biggest gap between your car and where the server says it was at that moment.
  */
-function online(oneWay: number, script: (t: number) => Drive, event: (m: Match, t: number) => void = () => {}) {
+function online(oneWay: number, script: (t: number) => Drive, event: (m: Match, t: number) => void = () => {}, start: [x: number, z: number, yaw: number] = [50, -40, 0]) {
   const m = new Match(['a', 'b'], () => 0.5);
   while (m.phase === 'ready') m.tick();
-  put(m.car('a')!, 50, -40, 0);
+  put(m.car('a')!, ...start);
   put(m.car('b')!, -50, 30, 0);
   const up: { at: number; d: Drive; n: number }[] = [];
   const down: { at: number; s: State }[] = [];
   const sent = new Map<number, number>();
   const self = new Self(m.view().cars[0]!);
-  const trail: { at: number; x: number; z: number }[] = [];
-  const truth: { at: number; x: number; z: number }[] = [];
+  const trail: { at: number; x: number; y: number; z: number }[] = [];
+  const truth: { at: number; x: number; y: number; z: number }[] = [];
   let lag = oneWay * 2;
   let n = 0;
   let lastTick = 0;
   for (let now = 0; now < 8000; now += 1000 / 60) {
     const d = script(now / 1000);
     self.step(d, 1 / 60, now, []);
-    trail.push({ at: now, x: self.body.x, z: self.body.z });
+    trail.push({ at: now, x: self.body.x, y: self.body.y, z: self.body.z });
     sent.set(++n, now);
     up.push({ at: now + oneWay, d, n });
     while (now - lastTick >= TICK_MS) {
@@ -44,7 +45,7 @@ function online(oneWay: number, script: (t: number) => Drive, event: (m: Match, 
       m.tick();
       const car = m.car('a')!;
       // The server is a one-way trip behind your hands.
-      truth.push({ at: lastTick - oneWay, x: car.x, z: car.z });
+      truth.push({ at: lastTick - oneWay, x: car.x, y: car.y, z: car.z });
       down.push({ at: lastTick + oneWay, s: m.view() });
     }
     while (down.length > 0 && down[0]!.at <= now) {
@@ -57,9 +58,9 @@ function online(oneWay: number, script: (t: number) => Drive, event: (m: Match, 
   }
   const gaps = truth.filter((t) => t.at > 500 && t.at < 7900).map((t) => {
     const near = trail.reduce((p, q) => (Math.abs(q.at - t.at) < Math.abs(p.at - t.at) ? q : p));
-    return Math.hypot(near.x - t.x, near.z - t.z);
+    return Math.hypot(near.x - t.x, near.y - t.y, near.z - t.z);
   });
-  return { worst: Math.max(...gaps), last: gaps.at(-1)! };
+  return { worst: Math.max(...gaps), last: gaps.at(-1)!, high: Math.max(...truth.map((t) => t.y)) };
 }
 
 const weave = (t: number): Drive => ({ steer: Math.sin(t * 1.7), gas: 1, turbo: t % 3 > 2, drift: t % 4 > 3 });
@@ -68,6 +69,19 @@ test('your own car stays close to where the server has it, over ramps and on a s
   for (const oneWay of [10, 60, 120]) {
     const { worst } = online(oneWay, weave);
     assert.ok(worst < 9, `${oneWay} ms each way: ${worst} units off`);
+  }
+});
+
+test('it stays close over the rim too, up, round and back down', () => {
+  for (const oneWay of [10, 60, 120]) {
+    for (const yaw of [0, 0.5, -1]) {
+      for (const turbo of [false, true]) {
+        const script = (t: number): Drive => ({ steer: t > 5 ? Math.sin(t * 2) : 0, gas: 1, turbo: turbo && t > 0.5, drift: false });
+        const { worst, high } = online(oneWay, script, () => {}, [0, 126, yaw]);
+        assert.ok(high > RIM_HEIGHT, `it only got to ${high}`);
+        assert.ok(worst < 4, `${oneWay} ms each way, ${yaw}, turbo ${turbo}: ${worst} units off`);
+      }
+    }
   }
 });
 
