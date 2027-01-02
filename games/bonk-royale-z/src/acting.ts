@@ -177,6 +177,12 @@ export function stepActing(a: Acting, { y, over, speed, busy, down, help }: Seen
   }
 }
 
+/** What they stood on has gone: they're in the air, even if they're drawn a little in the past and haven't started to drop. */
+export function loseFooting(a: Acting): void {
+  if (a.air || a.lying !== 'no') return;
+  Object.assign(a, { air: true, aloft: 0, top: a.y, leap: 0, thrown: a.soon > 0 ? 1 : 0 });
+}
+
 /** A hit that did this much damage, from `from` (a yaw in the world, or null when there's no telling), on someone facing `yaw`. */
 export function flinch(a: Acting, damage: number, from: number | null, yaw: number): void {
   const size = clamp(damage / FLINCH_FULL, FLINCH_LEAST, 1) * FLINCH_KICK;
@@ -185,11 +191,11 @@ export function flinch(a: Acting, damage: number, from: number | null, yaw: numb
   a.knocking[1] -= Math.cos(at) * size;
 }
 
-/** A blast or a mallet from `from` (as in flinch) that sends them flying. */
-export function throwBack(a: Acting, from: number, yaw: number): void {
+/** A blast or a mallet from `from` (as in flinch) that sends them flying. `wait` is how much longer than usual until they're drawn leaving the ground, in seconds. */
+export function throwBack(a: Acting, from: number, yaw: number, wait = 0): void {
   const at = angleTo(yaw, from);
   a.way = [-Math.sin(at), -Math.cos(at)];
-  a.soon = THROWN_SOON;
+  a.soon = THROWN_SOON + Math.max(0, wait);
   flinch(a, FLINCH_FULL, from, yaw);
 }
 
@@ -335,9 +341,9 @@ export function blowsIn(state: Struck): Blow[] {
 }
 
 /** Knocks someone standing at (x, z) and facing `yaw` about. */
-export function takeBlow(a: Acting, blow: Blow, x: number, z: number, yaw: number): void {
+export function takeBlow(a: Acting, blow: Blow, x: number, z: number, yaw: number, wait = 0): void {
   // From right where they are there's no telling which way.
   const from = blow.from && Math.hypot(blow.from[0] - x, blow.from[1] - z) > 0.05 ? Math.atan2(blow.from[0] - x, blow.from[1] - z) : null;
-  if (blow.thrown) throwBack(a, from ?? yaw, yaw);
+  if (blow.thrown) throwBack(a, from ?? yaw, yaw, wait);
   else flinch(a, blow.damage, from, yaw);
 }
