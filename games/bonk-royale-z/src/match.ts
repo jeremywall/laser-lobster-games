@@ -105,7 +105,7 @@ const PICKUP_REACH = 1.7;
 /** How wide a person is to a shot. A little generous, so hits feel fair. */
 const HIT_RADIUS = 0.75;
 /** The furthest back in time a shot is checked, to make up for the shooter's delay. */
-const MAX_REWIND = 0.35;
+export const MAX_REWIND = 0.35;
 /** Keep still and stop firing if a player's browser goes quiet. */
 const INPUT_LASTS = 1;
 /** What a knocked-out player leaves is tossed out sideways this fast, and up this fast, then falls. */
