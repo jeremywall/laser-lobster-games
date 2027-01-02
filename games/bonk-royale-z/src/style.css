@@ -68,7 +68,15 @@
 .nr-top {
   position: absolute; inset: 10px 10px auto; display: flex; align-items: flex-start; gap: 10px; pointer-events: none;
 }
-.nr-feed { flex: 1; display: grid; gap: 4px; justify-items: start; }
+.nr-left { flex: 1; display: grid; gap: 6px; justify-items: start; min-width: 0; }
+/* A quality picked by hand is running slow (see tip.ts). Only its button can be pressed, so a drag can still start on the rest. */
+.nr-tip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 10px; border-radius: 12px;
+  background: #04182add; font-weight: 800; font-size: 0.9rem; line-height: 1.2;
+}
+.nr-tip-button { border-color: #c6ff3d; }
+.nr-tip-key { margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: #ffffff24; font-size: 0.75rem; }
+.nr-feed { display: grid; gap: 4px; justify-items: start; }
 .nr-feed-line {
   padding: 3px 10px; border-radius: 10px; background: #04182acc; font-weight: 800; font-size: 0.85rem;
   animation: nr-fade 6s forwards;

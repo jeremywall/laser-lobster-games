@@ -197,6 +197,13 @@ export const HITCH = 0.2;
 /** How long after a map is built, in ms, before slow frames count: the first frames build shaders. */
 export const SETTLE_MS = 6000;
 
+/**
+ * Whether a frame says anything about how well this device keeps up. Not in the first seconds of
+ * a map, while the graphics card builds its shaders, nor on the ride in: there's far more to see
+ * from up there, which says nothing about the fight. Both times are in page time (ms).
+ */
+export const canJudge = (now: number, settleAt: number, phase: string): boolean => now > settleAt && phase !== 'ready';
+
 export function addSlowness(slowness: number, frame: number): number {
   if (frame >= HITCH) return slowness;
   return Math.max(0, Math.min(SLOW_FOR, slowness + (frame > SLOW_FRAME ? frame : -frame)));
