@@ -113,7 +113,7 @@ test('a missile turns gently to hit a car that isn\'t straight ahead, and gets t
 });
 
 test('a missile chases a car driving across, but can\'t turn sharply, go through a pillar, or hit who fired it', () => {
-  const fire = (x: number, z: number, yaw: number, speed = 0, from = [START, LANE, QUARTER] as const) => {
+  const fire = (x: number, z: number, yaw: number, speed = 0, from: [number, number, number] = [START, LANE, QUARTER]) => {
     const { m, a, b } = setUp();
     put(a, ...from);
     put(b, x, z, yaw, speed);

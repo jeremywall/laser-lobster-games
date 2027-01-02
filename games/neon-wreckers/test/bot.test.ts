@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PADS } from '../src/arena.ts';
+import { PADS, RIM_RADIUS } from '../src/arena.ts';
 import { Bot, look } from '../src/bot.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match } from '../src/match.ts';
 import type { How, State } from '../src/shared.ts';
-import { HEALTH, TICK_MS } from '../src/tuning.ts';
+import { HEALTH, RIM_OVER, TICK_MS } from '../src/tuning.ts';
 import { WEAPON_IDS, WEAPONS } from '../src/weapons.ts';
 import type { WeaponId } from '../src/weapons.ts';
 import { playing, put } from './help.ts';
@@ -50,6 +50,7 @@ test('whole games of bots: nobody\'s stuck for long, every weapon gets used and 
       if (m.phase !== 'play') continue;
       for (const c of m.cars) {
         const was = before.get(c.id)!;
+        assert.ok(Math.hypot(c.x, c.z) < RIM_RADIUS + RIM_OVER + 0.01, `game ${g}: ${c.id} got out`);
         if (c.air > 0.5 && was.air <= 0.5) flights++;
         if (was.wrecked === 0 && c.health > was.health) repairs++;
         const still = c.wrecked === 0 && Math.hypot(c.vx, c.vy, c.vz) < 4 ? (slow.get(c.id) ?? 0) + DT : 0;
@@ -95,7 +96,7 @@ function alone(at: [x: number, z: number, yaw: number], other: [x: number, z: nu
   const b = put(m.car('b')!, ...other, 0);
   return { m, a, b, bot: new Bot('a', dice(seed)) };
 }
-function until(m: Match, bot: Bot, seconds: number, done: () => boolean): boolean {
+function until(m: Match, bot: Bot, seconds: number, done: () => boolean | void): boolean {
   for (let t = 0; t < seconds; t += DT) {
     step(m, [bot]);
     if (done()) return true;
@@ -148,18 +149,15 @@ test('bots aren\'t perfect shots', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed);
     until(m, bot, 8, () => {
-      if (a.weapon === null) Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
-      const before = a.uses;
+      shots += WEAPONS.laser.uses - a.uses;
+      Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
       b.health = HEALTH;
       // Weaving about.
       m.drive('b', Math.sin(m.clock * 2), 1, 0, 1);
-      if (a.uses < before) shots++;
-      return false;
     });
-    shots += m.view().bolts.length;
     hits += a.landed;
   }
-  assert.ok(hits > 10, `only ${hits} hits`);
+  assert.ok(shots > 200 && hits > shots * 0.15 && hits < shots * 0.85, `${hits} hits from ${shots} shots`);
 });
 
 test('the lobby can fill the game with bots', () => {

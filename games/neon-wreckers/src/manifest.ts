@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Glowing cars wreck each other under a striped sunset. Boost, ram, launch off ramps, and get the most wrecks in 4 minutes!',
   emoji: '🌆',
   about:
-    'A 4-minute car fight for up to 8, everyone for themselves. Build up turbo by drifting, flying off ramps and soaring over the rim of the bowl, then ram the others: the faster you close in, the more it hurts them. Grab the laser blaster from the glowing pads. Wrecked cars come back after 3 seconds, and wrecks count double in the last 30.',
+    'A 4-minute car fight for up to 8, everyone for themselves. Build up turbo by drifting, flying off ramps and soaring over the rim of the bowl, then ram the others: the faster you close in, the more it hurts them. Grab weapons from the glowing pads: lasers, mixtape missiles that home in, disco mines, a boombox that shoves everyone away, slippery hairspray and a giant magnet. There are repair kits and turbo refills too. Bots can fill the empty places. Wrecked cars come back after 3 seconds, and wrecks count double in the last 30.',
   tags: ['Action', 'Racing'],
   colors: ['#ff4fa3', '#2a1060'],
   added: '2027-01-02',

@@ -81,6 +81,8 @@
 .nw[data-using='touch'] .nw-help { bottom: auto; top: 66px; max-width: min(460px, 50%); font-size: clamp(0.78rem, 2.5vmin, 1rem); }
 .nw[data-using='touch'] .nw-banner { top: 30%; }
 .nw[data-using='touch'] .nw-warn { top: 22%; }
+/* They share the same spot there, and the warning can't wait. */
+.nw[data-using='touch'] .nw-warn:not([hidden]) + .nw-help { display: none; }
 @media (orientation: portrait) {
   .nw[data-using='touch'] .nw-bars { top: auto; bottom: 212px; width: 70%; }
   .nw[data-using='touch'] .nw-help { top: 222px; max-width: calc(100% - 40px); }

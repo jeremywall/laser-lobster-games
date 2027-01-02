@@ -512,7 +512,9 @@ the history book (tap or click it), which also turns by itself.
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the car drives itself; the
 buttons show once you touch the screen and hide if you press a key or use a controller. The weapon button always shows what
-you're holding, and how many uses are left.
+you're holding, and how many uses are left. There's nothing extra to aim: the laser fires straight ahead, missiles and the magnet
+go for the car nearest to straight ahead (it has a green diamond on it), mines and hairspray drop behind you, and the boombox goes
+off all round you. Repair kits and turbo refills work as you drive over them.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
