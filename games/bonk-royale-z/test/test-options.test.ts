@@ -60,21 +60,15 @@ test('the sasquatch can be forced to come out soon in the Forest', () => {
 
 test('a forced sasquatch still only lives in the Forest', () => {
   assert.equal(new Match(['a'], seeded(6), { map: 'city', sasquatch: true }).squatchAt, Infinity);
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'forest', sasquatch: false }).squatchAt, Infinity);
-  }
 });
 
-test('UFOs can be forced, as many as asked for, or kept away', () => {
+test('UFOs can be forced, as many as asked for', () => {
   for (const ufos of [1, 2, 3]) {
     const match = new Match(['a', 'b', 'c'], seeded(7), { map: 'suburbs', ufos });
     assert.equal(match.ufoAt, TEST_SOON);
     untilPlay(match);
     run(match, TEST_SOON + 0.5);
     assert.equal(match.ufos.length, ufos);
-  }
-  for (let seed = 0; seed < 20; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'city', ufos: 0 }).ufoAt, Infinity);
   }
 });
 

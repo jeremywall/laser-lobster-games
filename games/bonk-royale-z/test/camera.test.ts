@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, rayHit } from '../src/arena.ts';
+import { rayHit } from '../src/arena.ts';
 import type { Arena } from '../src/arena.ts';
 import {
   AIM_BACK, AIM_SIDE, AIM_UP, blockedShot, crosshairAim, pullOut, readView, shoulderOffset, THIRD_BACK, THIRD_GAP, THIRD_INSIDE,
@@ -11,6 +11,7 @@ import { BUTTON, CROUCH_BUTTONS, newPresses } from '../src/gamepad.ts';
 import { hitPerson } from '../src/match.ts';
 import { EYE } from '../src/physics.ts';
 import { aimDirection } from '../src/shared.ts';
+import { mapOf } from './maps.ts';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 /** How wide someone is to a shot, as in match.ts. */
@@ -178,7 +179,7 @@ test('a wall behind you pulls the camera in at once, and it eases back out', () 
 
 /** An empty, flat field: nothing in it but what a test adds. */
 function field(): Arena {
-  const a = buildArena('suburbs', 1);
+  const a = { ...mapOf('suburbs', 1) };
   a.boxes = [];
   a.hills = [];
   a.trees = [];

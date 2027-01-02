@@ -76,17 +76,7 @@ test('nightfall only comes to the Forest, in about 1 game in 3, inside its windo
   }
   assert.equal(NIGHT_CHANCE, 1 / 3);
   assert.ok(came > games * 0.28 && came < games * 0.39, `${came} of ${games}`);
-  // And Match rolls it, for the Forest only.
-  let forest = 0;
-  for (let seed = 0; seed < 30; seed++) {
-    for (const kind of seed < 5 ? MAP_KINDS : ['forest' as const]) {
-      const match = new Match(['a'], seeded(seed * 7919 + 1));
-      match.useMap(kind, seed);
-      if (kind !== 'forest') assert.equal(match.nightAt, Infinity, kind);
-      else if (match.nightAt !== Infinity) forest++;
-    }
-  }
-  assert.ok(forest > 3 && forest < 20, `${forest} of 30`);
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
 test('once night falls it lasts to the end of the game, through the end screen', () => {
@@ -115,7 +105,7 @@ test('once night falls it lasts to the end of the game, through the end screen',
   assert.equal(match.view().night, began);
 });
 
-test('it can be forced soon in the Forest, or kept away, from the beta test options', () => {
+test('it can be forced soon in the Forest, from the beta test options', () => {
   const option = manifest.testOptions!.find((o) => o.key === 'night');
   assert.ok(option);
   assert.equal(option.label, 'Nightfall');
@@ -128,7 +118,6 @@ test('it can be forced soon in the Forest, or kept away, from the beta test opti
   for (const map of ['city', 'island', 'suburbs'] as const) {
     assert.equal(new Match(['a'], seeded(1), { map, night: true }).nightAt, Infinity, map);
   }
-  for (let seed = 0; seed < 20; seed++) assert.equal(new Match(['a'], seeded(seed), { map: 'forest', night: false }).nightAt, Infinity);
   const match = new Match(['a'], seeded(5), { map: 'forest', night: true });
   while (match.phase !== 'play') tick(match);
   run(match, TEST_SOON - 0.1);

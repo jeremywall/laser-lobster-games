@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, pushOut, raiseAt, rayHit, seeded } from '../src/arena.ts';
+import { canSee, floorAt, groundAt, MAP_KINDS, pushOut, raiseAt, rayHit, seeded } from '../src/arena.ts';
 import type { Arena, Box, MapKind } from '../src/arena.ts';
 import { BITES_MOST } from '../src/bites.ts';
 import { canCrack, CRACK_SIZE, DAMAGED, HIT_NEAR, hitBuildings, layCracks, layRubble, MOST_CORNERS, packHits, placesOf, RUBBLE_HIGH, trimGone, unpackHits, wearOf, windowsOf, WINDOWS_MOST, WRECKED } from '../src/cracks.ts';
@@ -12,14 +12,8 @@ import { LEVELS } from '../src/quality.ts';
 import type { Level } from '../src/quality.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { DRAWN, mapOf } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const KINDS = { city: 'building', suburbs: 'house', forest: 'cabin', island: 'hut', neon: 'building' } as const;
@@ -53,7 +47,7 @@ const buildingsOf = (a: Arena) => a.boxes.flatMap((b, i) => (canCrack(b) ? [i] :
 function* battered(rockets: number, each = 25) {
   const random = seeded(rockets + 3);
   for (const kind of MAP_KINDS) for (const seed of [5, 77]) {
-    const a = buildArena(kind, seed);
+    const a = mapOf(kind, seed);
     for (const index of buildingsOf(a).filter((_, i, all) => i % Math.ceil(all.length / each) === 0)) {
       const hits: Hits = new Map();
       const b = a.boxes[index]!;
@@ -117,7 +111,7 @@ test('it always stays standing, and its solid shape never changes', () => {
   for (const kind of MAP_KINDS) {
     const match = fight(kind);
     const a = match.arena!;
-    const whole = buildArena(kind, 5);
+    const whole = mapOf(kind, 5);
     const list = buildingsOf(a).slice(0, 8);
     for (const index of list) for (let n = 0; n < 8; n++) blast(match, ...spotOn(whole.boxes[index]!, n % 5, 0.3 - (n % 3) * 0.3, 0.5));
     const hits = unpackHits(match.view('a').cracked);
@@ -153,8 +147,8 @@ test('it always stays standing, and its solid shape never changes', () => {
 test('everyone sees the same, and so does someone who comes back; and the next match is whole', () => {
   for (const kind of MAP_KINDS) {
     const match = fight(kind, ['a', 'b', 'c']);
-    const arena = buildArena(kind, 5);
-    for (const level of LEVEL_NAMES) {
+    const arena = mapOf(kind, 5);
+    for (const [, level] of DRAWN.filter(([map]) => map === kind)) {
       const world = createWorld(arena, LEVELS[level]);
       const [stayed, back] = [createCrackwork(new THREE.Scene(), level), createCrackwork(new THREE.Scene(), level)];
       stayed.show({ cracked: '' }, arena, world);
@@ -175,7 +169,7 @@ test('everyone sees the same, and so does someone who comes back; and the next m
       assert.ok(corners(back).length > list.length * 5);
       assert.equal(back.counts().rubble, stayed.counts().rubble);
       assert.ok(back.counts().rubble > 0, `${kind} ${level} ${JSON.stringify(back.counts())}`);
-      const next = buildArena(kind, 77);
+      const next = mapOf(kind, 77);
       back.show({ cracked: '' }, next, world);
       assert.deepEqual([back.counts().buildings, back.counts().triangles, back.counts().rubble], [0, 0, 0]);
       disposeAll(world.group);
@@ -185,7 +179,7 @@ test('everyone sees the same, and so does someone who comes back; and the next m
 });
 
 test("what's sent stays small, and comes back the same", () => {
-  const a = buildArena('city', 5);
+  const a = mapOf('city', 5);
   const hits: Hits = new Map();
   const list = buildingsOf(a).slice(0, 20);
   for (const index of list) for (let n = 0; n < 7; n++) hitBuildings(a, hits, ...spotOn(a.boxes[index]!, n % 5, 0, 0.5));
@@ -233,7 +227,7 @@ test('cracks lie on the building, round where it was hit, and never under the gr
 });
 
 test('on a big building only the part that was hit shows anything', () => {
-  const a = buildArena('city', 5);
+  const a = mapOf('city', 5);
   const index = buildingsOf(a).find((i) => a.boxes[i]!.x1 - a.boxes[i]!.x0 > 20 && a.boxes[i]!.z1 - a.boxes[i]!.z0 > 20)!;
   const b = a.boxes[index]!;
   const hits: Hits = new Map();
@@ -272,7 +266,7 @@ test('rubble is low, lies on the ground round the foot of a badly damaged buildi
 
 test('every building with a roof has a spot of its own for its missing trim', () => {
   for (const kind of MAP_KINDS) for (const seed of [1, 5, 77, 1234]) {
-    const a = buildArena(kind, seed);
+    const a = mapOf(kind, seed);
     const cells = a.boxes.filter((b) => canCrack(b) && b.roof).map((b) => [b.x0 + b.x1, b.z0 + b.z1].map((n) => Math.floor((n / 2 + 220) / 6)).join());
     assert.equal(new Set(cells).size, cells.length, `${kind} ${seed}`);
   }
@@ -283,7 +277,7 @@ test('every building with a roof has a spot of its own for its missing trim', ()
 });
 
 test('an office block loses pieces of its trim, more the worse it gets, and the same for someone who comes back', () => {
-  const a = buildArena('city', 5);
+  const a = mapOf('city', 5);
   const index = buildingsOf(a)[3]!;
   const hits: Hits = new Map();
   const b = a.boxes[index]!;
@@ -315,7 +309,7 @@ test('an office block loses pieces of its trim, more the worse it gets, and the 
 });
 
 test('smoke only from badly damaged buildings, the nearest few, and none at Low', () => {
-  const a = buildArena('suburbs', 5);
+  const a = mapOf('suburbs', 5);
   const list = buildingsOf(a).slice(0, 30);
   const hits: Hits = new Map();
   for (const index of list) for (let n = 0; n < 2; n++) hitBuildings(a, hits, ...spotOn(a.boxes[index]!, 0, 0, 0.5));
@@ -360,7 +354,7 @@ test('smoke only from badly damaged buildings, the nearest few, and none at Low'
 
 test('every building on the map can be badly damaged at once', () => {
   for (const kind of MAP_KINDS) {
-    const a = buildArena(kind, 5);
+    const a = mapOf(kind, 5);
     const hits: Hits = new Map();
     for (const index of buildingsOf(a)) for (let n = 0; n < 5; n++) hitBuildings(a, hits, ...spotOn(a.boxes[index]!, n % 5, 0.9 - n * 0.4, 0.2 + n * 0.15));
     const work = createCrackwork(new THREE.Scene(), 'high');

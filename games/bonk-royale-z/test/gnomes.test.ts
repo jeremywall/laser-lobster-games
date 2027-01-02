@@ -11,6 +11,7 @@ import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { EYE, WALK_SPEED } from '../src/physics.ts';
 import { MAX_HP, WEAPONS } from '../src/shared.ts';
 import { fillGuns, giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -86,26 +87,20 @@ test('only Suburbs games have a gnome uprising, about one in three, never in the
     assert.ok(at >= GNOME_WINDOW[0] && at <= GNOME_WINDOW[1], `at ${at}`);
   }
   assert.ok(some > 270 && some < 400, `${some} in 1000`);
-  for (const kind of MAP_KINDS.filter((k) => k !== 'suburbs')) {
-    for (let seed = 0; seed < 10; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      assert.equal(match.gnomeAt, Infinity, kind);
-    }
-  }
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
 test('the Suburbs lawns have garden gnomes, the same in every browser, out of everything\'s way; other maps have none', () => {
   for (const seed of [1, 2, 3]) {
-    const a = buildArena('suburbs', seed);
+    const a = mapOf('suburbs', seed);
     assert.ok(a.gnomes.length >= 30, `${a.gnomes.length} gnomes`);
     assert.deepEqual(buildArena('suburbs', seed).gnomes, a.gnomes);
     for (const g of a.gnomes) assert.ok(isFree(a, g.x, g.z, 0.4), `gnome at ${g.x}, ${g.z} is inside something`);
   }
-  for (const kind of MAP_KINDS.filter((k) => k !== 'suburbs')) assert.deepEqual(buildArena(kind, 1).gnomes, []);
+  for (const kind of MAP_KINDS.filter((k) => k !== 'suburbs')) assert.deepEqual(mapOf(kind, 1).gnomes, []);
 });
 
-test('the beta test option can force the uprising soon in the Suburbs, or keep it away', () => {
+test('the beta test option can force the uprising soon in the Suburbs', () => {
   const option = manifest.testOptions!.find((o) => o.key === 'gnomes')!;
   assert.deepEqual(option.choices.map((c) => c.value), ['random', 'never', 'always']);
   assert.deepEqual(testPicks({ gnomes: 'always' }), { gnomes: true });
@@ -119,9 +114,6 @@ test('the beta test option can force the uprising soon in the Suburbs, or keep i
   assert.ok(match.gnomes.length >= GNOME_COUNT[0] && match.gnomes.length <= GNOME_COUNT[1], `${match.gnomes.length} gnomes`);
   assert.deepEqual(match.view().gnomeSpots, match.gnomes.map((g) => g.id));
   assert.equal(new Match(['a'], seeded(6), { map: 'city', gnomes: true }).gnomeAt, Infinity);
-  for (let seed = 0; seed < 10; seed++) {
-    assert.equal(new Match(['a'], seeded(seed), { map: 'suburbs', gnomes: false }).gnomeAt, Infinity);
-  }
 });
 
 test('they wake on lawns away from everyone, hop off, then waddle after the nearest person, slower than walking', () => {

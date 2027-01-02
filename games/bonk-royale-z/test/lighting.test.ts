@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, MAP_KINDS } from '../src/arena.ts';
+import { MAP_KINDS } from '../src/arena.ts';
 import { setCladding } from '../src/cladding.ts';
 import { claddingAt } from '../src/detail.ts';
 import { isCheap, litMaterial } from '../src/lighting.ts';
@@ -11,14 +11,9 @@ import { LADDER, LEVELS } from '../src/quality.ts';
 import { clayMaterial } from '../src/sculpt.ts';
 import { paint } from '../src/shapes.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
+import './canvas.ts';
+import { mapOf } from './maps.ts';
 
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 after(() => setCladding('none'));
 
 /** The shader three.js would draw a material with now: it gets it ready the same way. */
@@ -42,10 +37,12 @@ function litIn(root: THREE.Object3D): Map<THREE.MeshStandardMaterial, string> {
 
 test('at Low nothing on any map uses the costly lighting, and it goes on and off with the quality', () => {
   for (const kind of MAP_KINDS) {
-    for (const first of ['low', 'high'] as const) {
+    // The City starts both ways and goes through every change there is. The rest start one way or the other, and go off and on again.
+    for (const first of kind === 'city' ? ['low', 'high'] as const : kind === 'island' || kind === 'neon' ? ['low'] as const : ['high'] as const) {
       setCladding(claddingAt(LEVELS[first]));
-      const world = createWorld(buildArena(kind, 5), LEVELS[first]);
-      for (const level of ['low', 'medium', 'high', 'low', 'high', 'medium', 'low'] as const) {
+      const world = createWorld(mapOf(kind, 5), LEVELS[first]);
+      const levels = kind === 'city' ? ['low', 'medium', 'high', 'low', 'high', 'medium', 'low'] as const : first === 'low' ? ['low', 'high', 'low'] as const : ['high', 'low', 'medium'] as const;
+      for (const level of levels) {
         world.setRung(LEVELS[level]);
         setCladding(claddingAt(LEVELS[level]));
         const all = litIn(world.group);

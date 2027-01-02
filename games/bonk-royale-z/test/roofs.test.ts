@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, floorAt, groundAt, MAP_KINDS, rayHit, roofAt } from '../src/arena.ts';
+import { floorAt, groundAt, MAP_KINDS, rayHit, roofAt } from '../src/arena.ts';
 import type { Arena, Box } from '../src/arena.ts';
 import { stepWalk } from '../src/physics.ts';
+import { mapOf } from './maps.ts';
 
 /** An empty field with one house (walls 4 high, ridge along x) in the middle. */
 function houseField(): { a: Arena; house: Box } {
-  const a = buildArena('suburbs', 1);
+  const a = { ...mapOf('suburbs', 1) };
   const house = a.boxes.find((b) => b.look === 'house')!;
   a.boxes = [house];
   a.trees = [];
@@ -16,7 +17,7 @@ const middle = (b: Box) => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2] as const;
 
 test('every pitched roof is a real slope: the eave at the wall top, the ridge above', () => {
   for (const kind of MAP_KINDS) {
-    for (const b of buildArena(kind, 5).boxes) {
+    for (const b of mapOf(kind, 5).boxes) {
       if (!['house', 'cabin', 'hut'].includes(b.look)) continue;
       assert.ok(b.roof, `${kind} ${b.look} has a roof`);
       const [mx, mz] = middle(b);

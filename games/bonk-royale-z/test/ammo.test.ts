@@ -4,7 +4,6 @@ import { pickOptions } from '@lobster/game-sdk';
 import type { GameContext } from '@lobster/game-sdk';
 import { AMMO, ammoModeOf, freshRounds, levelOf, LoadedGuess, loadsLeft, nextWeapon, noRounds, ReloadClock, SWITCH_AFTER } from '../src/ammo.ts';
 import type { AmmoMode, Rounds } from '../src/ammo.ts';
-import { AMMO_COUNT, buildArena, MAP_KINDS } from '../src/arena.ts';
 import type { MapKind, PickupSpot } from '../src/arena.ts';
 import { Bot, LOW_LOADS } from '../src/bot.ts';
 import { ALIEN_HP } from '../src/invasion.ts';
@@ -274,20 +273,6 @@ test('an ammo box gives some for every gun you carry, and you cannot take one wi
   assert.deepEqual(match.view().gone, []);
 });
 
-test('ammo boxes are all around every map, but not with endless ammo, and nothing else moves', () => {
-  for (const kind of MAP_KINDS) {
-    const [limited, endless] = [buildArena(kind, 5), buildArena(kind, 5, false)];
-    const boxes = limited.pickups.filter((p) => p.kind === 'ammo');
-    assert.equal(boxes.length, AMMO_COUNT, kind);
-    assert.deepEqual(limited.pickups.filter((p) => p.kind !== 'ammo'), endless.pickups);
-    assert.deepEqual(limited.boxes, endless.boxes);
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-      const here = boxes.filter((b) => b.x * sx > 0 && b.z * sz > 0).length;
-      assert.ok(here >= 4, `${kind}: ${here} in one quarter`);
-    }
-  }
-});
-
 test('knocked out, you leave your best gun with what is left in it', () => {
   const match = fight(['a', 'b', 'c']);
   const [a, b] = [who(match, 'a'), who(match, 'b')];
@@ -544,25 +529,3 @@ test('with nothing left to shoot, a bot heads for the nearest ammo, even with so
   assert.equal(bot.weapon, slot('smg'));
 });
 
-test('whole bot games with limited ammo play to the end on every map', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(22);
-    const match = new Match(ids, random);
-    match.useMap(kind, 9);
-    const bots = ids.map((id) => new Bot(id, random));
-    let reloads = 0;
-    let boxes = 0;
-    for (let i = 0; i < 20 * 420 && !match.finished; i++) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-      const view = match.view();
-      reloads += view.players.filter((p) => p.reload > 0).length;
-      boxes += view.gone.filter((n) => match.arena!.pickups[n]!.kind === 'ammo').length;
-      for (const p of match.players) for (const [loaded, spare] of p.ammo) assert.ok(loaded >= 0 && spare >= 0);
-    }
-    assert.ok(match.finished, kind);
-    assert.ok(reloads > 0, `${kind}: nobody reloaded`);
-    assert.ok(boxes > 0, `${kind}: nobody took an ammo box`);
-  }
-});

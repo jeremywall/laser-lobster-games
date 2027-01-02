@@ -72,15 +72,7 @@ test('only Forest games have a sasquatch, about one in two, never in the first 3
     assert.ok(at >= SQUATCH_WINDOW[0] && at <= SQUATCH_WINDOW[1], `at ${at}`);
   }
   assert.ok(some > 400 && some < 600, `${some} in 1000`);
-
-  // And a whole match on another map never has one.
-  for (const kind of MAP_KINDS.filter((k) => k !== 'forest')) {
-    for (let seed = 0; seed < 20; seed++) {
-      const match = new Match(['a', 'b'], seeded(seed));
-      match.useMap(kind, seed);
-      assert.equal(match.squatchAt, Infinity, kind);
-    }
-  }
+  // test/surprises.test.ts checks that real games roll it, on its own maps only.
 });
 
 test('it comes out away from everyone, and roars before it hunts', () => {

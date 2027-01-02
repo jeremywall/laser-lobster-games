@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, crownRadius, crownTop, MAP_KINDS, trunkHeight, trunkRadius } from '../src/arena.ts';
+import { crownRadius, crownTop, MAP_KINDS, trunkHeight, trunkRadius } from '../src/arena.ts';
 import { TREE_FULL_FADE, TREE_LIGHTER_FADE, treeFades } from '../src/detail.ts';
 import { treeShapes } from '../src/foliage.ts';
 import { flexOn, frondShare, growTree, headingOn, insideCrown, LEAFY, longOf, outlineAt, PALM, pineShare, spotOn, thickOn, VARIETIES, varietiesFor } from '../src/fractal.ts';
@@ -10,6 +10,7 @@ import { createFading, createGrove } from '../src/grove.ts';
 import type { Standing } from '../src/grove.ts';
 import { LEVELS } from '../src/quality.ts';
 import { shadowOf, trianglesOf } from '../src/sculpt.ts';
+import { mapOf } from './maps.ts';
 
 const KINDS: TreeKind[] = ['round', 'pine', 'palm'];
 const SEEDS = [1, 2, 3, 40, 500];
@@ -177,7 +178,7 @@ test('each version stays in its triangles', () => {
 test('there are several different trees of each kind, and the nearest one is never the same', () => {
   assert.ok(VARIETIES >= 3);
   for (const map of MAP_KINDS) {
-    const { trees } = buildArena(map, 5);
+    const { trees } = mapOf(map, 5);
     for (const kind of KINDS) {
       const these = trees.filter((t) => t.kind === kind);
       const which = varietiesFor(these);

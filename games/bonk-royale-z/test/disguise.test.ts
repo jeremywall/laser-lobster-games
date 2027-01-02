@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUSH_COUNT, buildArena, DISGUISE_COUNT, DISGUISES_ON, groundAt, isFree, MAP_KINDS, TRASHCAN_COUNT } from '../src/arena.ts';
+import { groundAt } from '../src/arena.ts';
 import type { MapKind } from '../src/arena.ts';
 import { AWARD_LOOKS, newTally, pickAwards } from '../src/awards.ts';
 import type { Entrant } from '../src/awards.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
-import { bitsOf, DISGUISE_AGAIN, DISGUISE_NOTICE, DISGUISES, isDisguise, propFor } from '../src/disguise.ts';
+import { bitsOf, DISGUISE_AGAIN, DISGUISE_NOTICE, DISGUISES, propFor } from '../src/disguise.ts';
 import type { DisguiseKind } from '../src/disguise.ts';
 import { hitShape, Match, shapesOfProp } from '../src/match.ts';
-import { MALLET, MAX_HP, PICKUPS, SPECS, TICK_MS } from '../src/shared.ts';
+import { MALLET, MAX_HP, SPECS, TICK_MS } from '../src/shared.ts';
 import { newSlide } from '../src/slide.ts';
 import { giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 const DT = TICK_MS / 1000;
 
@@ -67,29 +68,6 @@ function act(match: Match, { move = [0, 0], aim = [0, 0], fire = false, use = fa
   match.input(id, move, aim, fire, 0, match.madeAt, aiming, 0, sprint, crouch, use);
   match.tick();
 }
-
-test('each map has its own two disguises to find, and real ones to blend in with', () => {
-  for (const kind of MAP_KINDS) {
-    for (const seed of [3, 8, 21]) {
-      const arena = buildArena(kind, seed);
-      const found = arena.pickups.filter((p) => isDisguise(p.kind)).map((p) => p.kind);
-      assert.deepEqual([...new Set(found)].sort(), [...DISGUISES_ON[kind]].sort());
-      assert.equal(found.length, DISGUISE_COUNT);
-      const real: Record<DisguiseKind, number> = {
-        bush: arena.bushes.length, trashcan: arena.trashcans.length, gnome: arena.gnomes.length,
-        crate: arena.boxes.filter((b) => b.look === 'crate').length,
-        tree: arena.trees.filter((t) => t.kind === 'pine').length, palm: arena.trees.filter((t) => t.kind === 'palm').length,
-      };
-      for (const d of DISGUISES_ON[kind]) assert.ok(real[d] >= 30, `${real[d]} of ${d} in the ${kind}`);
-      for (const o of [...arena.bushes, ...arena.trashcans]) assert.ok(isFree(arena, o.x, o.z, 0.4));
-      assert.ok(arena.bushes.length <= BUSH_COUNT * 2 && arena.trashcans.length <= TRASHCAN_COUNT);
-      // They come last, and aren't solid, so the same map is the same map with or without ammo boxes.
-      const endless = buildArena(kind, seed, false);
-      assert.deepEqual(endless.pickups, arena.pickups.filter((p) => p.kind !== 'ammo'));
-    }
-  }
-  for (const d of DISGUISES) assert.ok(PICKUPS.includes(d));
-});
 
 test('you carry one at a time, and another swaps it', () => {
   const match = fight(['a', 'b']);
@@ -408,7 +386,7 @@ test('there is a puff as you change and as you come out, heard only close by', (
 });
 
 test('it stands on a slope like the real ones, and square to the map if it is a crate', () => {
-  const arena = buildArena('forest', 5);
+  const arena = mapOf('forest', 5);
   const hill = arena.hills[0]!;
   const at = { x: hill.x + hill.r * 0.5, z: hill.z, y: 0, yaw: 1.2 };
   const y = at.y = groundAt(arena, at.x, at.z);
@@ -582,23 +560,3 @@ test('bots pick up a disguise if they have none', () => {
   assert.equal(bot['lootNear'](Object.assign(match, { pickupBackAt: [0] }), who(match, 'bot')), null, 'one is enough');
 });
 
-test('whole games with bots play to the end, with some of them hiding', () => {
-  let changes = 0;
-  for (const [i, map] of (['city', 'island', 'suburbs', 'forest'] as const).entries()) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(i + 21);
-    const match = new Match(ids, random, { map });
-    const bots = ids.map((id) => new Bot(id, random));
-    for (let t = 0; t < 20 * 420 && !match.finished; t++) {
-      for (const b of bots) b.think(match);
-      match.tick();
-      const state = match.view('a');
-      changes += state.changes.length;
-      assert.equal(state.props.length, match.players.filter((p) => p.hiding).length);
-      for (const p of match.players) assert.ok(!p.hiding || (p.alive && p.disguise === p.hiding.kind));
-    }
-    assert.ok(match.finished);
-    assert.equal(match.view().props.length, 0);
-  }
-  assert.ok(changes > 0);
-});

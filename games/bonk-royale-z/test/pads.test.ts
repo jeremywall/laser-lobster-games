@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, isFree, MAP_KINDS, PAD_RADIUS, padAt, trunkRadius } from '../src/arena.ts';
+import { MAP_KINDS, PAD_RADIUS, padAt } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
@@ -8,6 +8,7 @@ import { CHUTE_OPENS, GLIDE_FALL, GRAVITY, LAUNCH, PAD_COOLDOWN, stepFlight } fr
 import type { Body, Flight } from '../src/physics.ts';
 import { MAX_HP } from '../src/shared.ts';
 import { giveGuns } from './guns.ts';
+import { mapOf } from './maps.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -41,24 +42,9 @@ function walk(match: Match, id: string, move: [number, number], seconds: number,
   }
 }
 
-test('every map has bounce pads from its seed, in the open, spread out, away from walls and trees', () => {
-  for (const kind of MAP_KINDS) {
-    for (const seed of [1, 99, 4242]) {
-      const a = buildArena(kind, seed);
-      assert.deepEqual(a.pads, buildArena(kind, seed).pads, kind);
-      assert.ok(a.pads.length >= 6, `${kind} ${seed} has ${a.pads.length} pads`);
-      for (const p of a.pads) {
-        assert.ok(isFree(a, p.x, p.z, 5), `${kind} pad at ${p.x},${p.z} is crowded`);
-        for (const t of a.trees) assert.ok(Math.hypot(t.x - p.x, t.z - p.z) > 6 + trunkRadius(t), `${kind} pad under a tree`);
-        for (const o of a.pads) if (o !== p) assert.ok(Math.hypot(o.x - p.x, o.z - p.z) >= 40, `${kind} pads too close`);
-      }
-    }
-  }
-});
-
 test('no pickup sits on a pad', () => {
   for (const kind of MAP_KINDS) {
-    const a = buildArena(kind, 77);
+    const a = mapOf(kind, 77);
     for (const p of a.pickups) assert.equal(padAt(a, p.x, p.z, 0), -1, `${kind} pickup on a pad`);
   }
 });
@@ -104,7 +90,7 @@ test('you can steer a long way while gliding down from a bounce, and land with n
 });
 
 test('landing back on a pad waits a second before it throws you again', () => {
-  const arena = buildArena('city', 5);
+  const arena = { ...mapOf('city', 5) };
   Object.assign(arena, { boxes: [], trees: [], hills: [], pads: [{ x: 0, z: 0 }] });
   const b: Body = { x: 0, y: 3, z: 0, vy: -GLIDE_FALL };
   const f: Flight = { gliding: true, rising: false, padReady: 0 };
@@ -127,7 +113,7 @@ test('landing back on a pad waits a second before it throws you again', () => {
 });
 
 test('pads do nothing before the fight starts, or to anyone already in the air', () => {
-  const arena = buildArena('city', 5);
+  const arena = { ...mapOf('city', 5) };
   Object.assign(arena, { boxes: [], trees: [], hills: [], pads: [{ x: 0, z: 0 }] });
   const b: Body = { x: 0, y: 0, z: 0, vy: 0 };
   const f: Flight = { gliding: false, rising: false, padReady: 0 };

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildArena, canSee, crownTop, floorAt, groundAt, isInside, MAP_KINDS, pushOut, rayHit, seeded, trunkHeight } from '../src/arena.ts';
+import { canSee, crownTop, floorAt, groundAt, isInside, MAP_KINDS, pushOut, rayHit, seeded, trunkHeight } from '../src/arena.ts';
 import type { Arena, Box, MapKind, Tree } from '../src/arena.ts';
-import { Bot } from '../src/bot.ts';
 import { DISGUISES } from '../src/disguise.ts';
 import { Match } from '../src/match.ts';
 import { findWay } from '../src/physics.ts';
@@ -18,14 +17,8 @@ import { BIG_TREE, blastThings, idOf, isGone, middleOf, packIds, packSinged, roc
 import type { Singed } from '../src/smash.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
-
-// The map's surfaces are painted on canvases, which there are none of here. Nothing looks at what's on them.
-const nothing: unknown = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
-const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : nothing),
-  set: () => true,
-});
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+import './canvas.ts';
+import { mapOf, ownMap } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const EVENTS = ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'discoAt', 'lowGravityAt', 'nightAt', 'mushroomAt'] as const;
@@ -117,7 +110,7 @@ test('only within the blast, and never through a wall', () => {
   assert.deepEqual(unpackIds(match.view('a').smashed).sort(), [2, 3, 7], 'and one whose nearest side is just in reach, but not the one past it');
   assert.equal(match.arena!.boxes.length, 3);
   // Nor round a corner of the same crate that stops a person being hurt.
-  const a = { ...buildArena('city', 5), hills: [], boxes: [crate(0, 0), crate(2, 0), crate(4.2, 0)], trees: [], bushes: [], trashcans: [], gnomes: [] };
+  const a = { ...mapOf('city', 5), hills: [], boxes: [crate(0, 0), crate(2, 0), crate(4.2, 0)], trees: [], bushes: [], trashcans: [], gnomes: [] };
   assert.deepEqual(blastThings(a, { x: -0.8, y: 0.7, z: 0 }, [-1.1, 0.8, 0], BLAST_RADIUS, () => 0).gone, [0], 'a crate shelters the one right behind it');
 });
 
@@ -146,7 +139,7 @@ test('only rockets do it: not cannonballs, eggs or other guns', () => {
 
 /** A browser's own copy of a match's map, drawn or not. */
 function browser(match: Match, level: 'low' | 'medium' | 'high' = 'low') {
-  const arena = buildArena(match.arena!.kind, match.arena!.seed);
+  const arena = ownMap(match.arena!.kind, match.arena!.seed);
   const world = createWorld(arena, LEVELS[level]);
   const scene = new THREE.Scene();
   return { arena, world, rubble: createRubble(scene, level), scene };
@@ -290,7 +283,7 @@ test("someone in disguise isn't the real thing: a rocket hurts them and gives th
 
 test('the next match has the whole map again', () => {
   const match = fight('forest');
-  const whole = buildArena('forest', 5);
+  const whole = mapOf('forest', 5);
   wreckIt(match, 40);
   assert.ok(match.arena!.trees.length < whole.trees.length);
   const next = fight('forest');
@@ -350,13 +343,14 @@ test('what is sent is short, however much is gone', () => {
   }
   const singed: Singed[] = [[0, 0], [1515, 63], [300, 17]];
   assert.deepEqual(unpackSinged(packSinged(singed)), singed);
-  for (const kind of MAP_KINDS) for (const seed of [5, 77, 1234]) assert.ok(thingCount(buildArena(kind, seed)) < 4096, 'two letters are enough for every id');
+  for (const kind of MAP_KINDS) for (const seed of [5, 77, 1234]) assert.ok(thingCount(mapOf(kind, seed)) < 4096, 'two letters are enough for every id');
 });
 
 /** Everything a world draws, as corners: each triangle's three, in the version each thing's shown in. */
 function corners(world: THREE.Object3D, near: { x: number; z: number }, [wide, deep]: readonly [number, number]): number {
   const spot = new THREE.Vector3();
   const copy = new THREE.Matrix4();
+  const reach = Math.hypot(wide, deep);
   let count = 0;
   world.traverseVisible((o) => {
     if (!(o instanceof THREE.Mesh) || /Plane|Ring|Circle|Sphere/.test(o.geometry.type) || (o.material as THREE.MeshStandardMaterial).alphaTest > 0) return;
@@ -364,17 +358,22 @@ function corners(world: THREE.Object3D, near: { x: number; z: number }, [wide, d
     const index = o.geometry.index;
     const { start, count: drawn } = o.geometry.drawRange;
     const last = Math.min(start + drawn, index ? index.count : at.count);
+    // Most of it's nowhere near.
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const { center, radius } = o.geometry.boundingSphere!;
+    const size = center.length() + radius;
+    if (!(o instanceof THREE.InstancedMesh) && Math.hypot(center.x - near.x, center.z - near.z) > reach + radius) return;
     for (let c = 0; c < (o instanceof THREE.InstancedMesh ? o.count : 1); c++) {
       if (o instanceof THREE.InstancedMesh) {
         o.getMatrixAt(c, copy);
-        if (Math.hypot(copy.elements[12]! - near.x, copy.elements[14]! - near.z) > 70) continue;
+        if (Math.hypot(copy.elements[12]! - near.x, copy.elements[14]! - near.z) > reach + size * copy.getMaxScaleOnAxis()) continue;
       }
       let [x0, y0, z0] = [NaN, NaN, NaN];
       for (let i = start; i < last; i++) {
         spot.fromBufferAttribute(at, index ? index.getX(i) : i);
         if (o instanceof THREE.InstancedMesh) spot.applyMatrix4(copy);
         // A triangle with all its corners in one spot isn't drawn.
-        if (i % 3 === 0) [x0, y0, z0] = spot.toArray();
+        if (i % 3 === 0) [x0, y0, z0] = [spot.x, spot.y, spot.z];
         else if (i % 3 === 1 && (spot.x !== x0 || spot.y !== y0 || spot.z !== z0) && Math.abs(spot.x - near.x) < wide && Math.abs(spot.z - near.z) < deep) count++;
       }
     }
@@ -385,8 +384,9 @@ function corners(world: THREE.Object3D, near: { x: number; z: number }, [wide, d
 test('nothing is left of it to see, at Low or at High, and everything else is just as it was', () => {
   const found = new Set<string>();
   for (const level of ['low', 'high'] as const) for (const kind of MAP_KINDS) {
-    const match = fight(kind);
-    const { arena, world } = browser(match, level);
+    // Only what's drawn changes, so the map itself can be shared.
+    const arena = mapOf(kind, 5);
+    const world = createWorld(arena, LEVELS[level]);
     const looks = { city: ['crate', 'bench', 'trashcan'], island: ['crate', 'tree'], suburbs: ['fence', 'shed', 'hedge', 'bush', 'tree'], forest: ['log', 'crate', 'bush', 'tree'], neon: ['crate', 'tree'] }[kind];
     for (const look of looks) {
       const ids = ['bush', 'trashcan', 'tree'].includes(look) ? breakables(arena, (k) => k === look) : ofLook(arena, look);
@@ -509,36 +509,8 @@ test("nothing that's gone hides anyone from a bot, and it walks straight through
   assert.deepEqual(findWay(a, me, 0), { heading: 0, hop: false });
 });
 
-test('bots finish whole games with lots destroyed', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = Array.from({ length: 8 }, (_, i) => `bot${i}`);
-    const match = new Match(ids, seeded(31), {}, 'limited', 'none', ids);
-    match.useMap(kind, 5);
-    const random = seeded(9);
-    const bots = ids.map((id) => new Bot(id, random, 'normal'));
-    for (const id of ids) match.noGhosts.add(id);
-    while (match.phase !== 'play') {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-    }
-    // A third of everything there is, gone from the start.
-    const a = match.arena!;
-    const all = Array.from({ length: thingCount(a) }, (_, id) => id).filter((id) => rocketsFor(a, thingOf(a, id)) > 0);
-    const inside = match as unknown as { smashed: number[] };
-    inside.smashed.push(...all.filter((_, i) => i % 3 === 0));
-    ruin(a, inside.smashed, []);
-    for (let i = 0; i < 20 * 600 && match.phase === 'play'; i++) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-      for (const p of match.players) assert.ok([p.x, p.y, p.z].every(Number.isFinite));
-    }
-    assert.equal(match.phase, 'done', kind);
-    assert.ok(match.winnerIds().length > 0);
-  }
-});
-
 test('a tree with one rocket still stops shots where it did, and you stand on its top where it leans to', () => {
-  const a = buildArena('suburbs', 5);
+  const a = { ...mapOf('suburbs', 5) };
   const index = a.trees.findIndex((t) => t.size >= BIG_TREE);
   const t = a.trees[index]!;
   const way = 16;

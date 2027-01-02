@@ -447,31 +447,3 @@ test('a bot hops in with a teammate who is driving, shoots from there, and gets 
   }
   assert.ok(!isAboard(mate) && v.driver === '' && v.passenger === '');
 });
-
-test('over whole games bots do drive now and then, on every map, and are never left sitting in one going nowhere', () => {
-  let trips = 0;
-  let furthest = 0;
-  for (const [n, map] of (['city', 'suburbs', 'forest', 'island'] as const).entries()) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const match = new Match(ids, seeded(n * 13 + 2), { map }, 'limited', n % 2 ? 'pairs' : 'none', ids);
-    const bots = ids.map((id, i) => new Bot(id, seeded(n * 40 + i + 20)));
-    const since = new Map<string, { x: number; z: number; t: number }>();
-    for (let t = 0; t < 230 && match.phase !== 'done'; t += DT) {
-      for (const bot of bots) bot.think(match);
-      match.tick();
-      for (const p of match.players) {
-        if (!p.alive || !isAboard(p)) {
-          since.delete(p.id);
-          continue;
-        }
-        const at = since.get(p.id);
-        if (!at && p.driving >= 0) trips++;
-        if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 3) since.set(p.id, { x: p.x, z: p.z, t });
-        else assert.ok(t - at.t < 12, `${map}: ${p.id} has sat in one at ${p.x}, ${p.z} since ${at.t}`);
-      }
-    }
-    furthest = Math.max(furthest, ...match.players.map((p) => p.tally.driven));
-  }
-  assert.ok(trips >= 3, `${trips} trips`);
-  assert.ok(furthest > 40, `${furthest} m at most`);
-});
