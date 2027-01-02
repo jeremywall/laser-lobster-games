@@ -44,6 +44,8 @@ test('triggers and buttons drive, turbo, drift and fire', () => {
   assert.equal(readPads([pad(0, { [BUTTON.rb]: 1 })]).held, HELD.turbo);
   assert.equal(readPads([pad(0, { [BUTTON.x]: 1 })]).held, HELD.drift);
   assert.equal(readPads([null, pad(0, { [BUTTON.lb]: 1 })]).held, HELD.fire);
+  const share = readPads([pad(0, { [BUTTON.share]: 1 })]);
+  assert.deepEqual([share.quality, share.music, share.held], [true, false, 0]);
 });
 
 test('steering eases in and comes back to the middle', () => {
@@ -53,7 +55,8 @@ test('steering eases in and comes back to the middle', () => {
 });
 
 test('every action has a key, a button and a touch control', () => {
-  assert.equal(manifest.controls!.length, 7);
-  for (const c of manifest.controls!) assert.ok(c.keys && c.pad && c.touch, c.action);
+  assert.equal(manifest.controls!.length, 8);
+  // The Quality setting has no key, like our other 3D games. Its button can be clicked.
+  for (const c of manifest.controls!) assert.ok((c.keys || c.action.startsWith('Quality')) && c.pad && c.touch, c.action);
   assert.equal(manifest.testOnly, true);
 });
