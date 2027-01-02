@@ -1047,7 +1047,7 @@ export function createWorld(arena: Arena, rung: number): World {
   for (const s of arena.strips) {
     ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
     // Where a road crosses others that are a hair higher, it stops at the edge of each and goes on past it, or the two would flicker from high up.
-    const across = covers && s.look === 'road' ? arena.strips.filter((o) => o.look === 'road' && raiseOf(arena, o) > raiseOf(arena, s)).sort((a, b) => a.x0 - b.x0) : [];
+    const across = covers && s.look === 'road' ? arena.strips.filter((o) => o.look === 'road' && raiseOf(arena, o) > raiseOf(arena, s) && o.z0 < s.z1 && o.z1 > s.z0).sort((a, b) => a.x0 - b.x0) : [];
     let from = s.x0;
     for (const to of [...across, null]) {
       mark(ground[s.look], from, to ? to.x0 + LAP : s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look], s.x0);
@@ -1057,14 +1057,13 @@ export function createWorld(arena: Arena, rung: number): World {
   /** Lays a marking over the ground. Its surface repeats every `tile` units from `start`. */
   function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0, start = x0) {
     if (neon) {
-      // All of its strip is on flat ground, so it's in big pieces, one for each chunk it's in.
-      for (let a = x0; a < x1;) {
-        const b = Math.min(x1, (Math.floor((a + HALF) / CHUNK) + 1) * CHUNK - HALF);
-        for (let c = z0; c < z1;) {
-          const d = Math.min(z1, (Math.floor((c + HALF) / CHUNK) + 1) * CHUNK - HALF);
-          faces.top(a, b, y, c, d, tile);
-          c = d;
-        }
+      // All of its strip is on flat ground, so it's in big pieces, cut across where the chunks meet.
+      const alongX = x1 - x0 > z1 - z0;
+      const [start, end] = alongX ? [x0, x1] : [z0, z1];
+      for (let a = start; a < end;) {
+        const b = Math.min(end, (Math.floor((a + HALF) / CHUNK) + 1) * CHUNK - HALF);
+        if (alongX) faces.top(a, b, y, z0, z1, tile);
+        else faces.top(x0, x1, y, a, b, tile);
         a = b;
       }
       return;

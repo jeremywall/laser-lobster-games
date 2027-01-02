@@ -892,7 +892,10 @@ function placeVehicles(a: Arena, random: () => number) {
         const long = road.x1 - road.x0 > road.z1 - road.z0;
         if (long) z = mz + between(-2, 2);
         else x = mx + between(-2, 2);
+        // Neon's side streets don't go all the way across.
+        const off = long ? x < road.x0 || x > road.x1 : z < road.z0 || z > road.z1;
         yaw = (long ? Math.PI / 2 : 0) + (random() < 0.5 ? Math.PI : 0);
+        if (off) continue;
       }
       if (!isInside(a, x, z, 14) || near(a.vehicles, x, z, spread) || !isFree(a, x, z, VEHICLE_ROOM + 1)) continue;
       if (near(a.pickups, x, z, 3.5) || near(a.pads, x, z, PAD_RADIUS + 5) || near(a.loot, x, z, 5)) continue;

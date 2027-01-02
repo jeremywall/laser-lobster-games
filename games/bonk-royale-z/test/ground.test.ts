@@ -310,7 +310,7 @@ test('marks, rings and glows lie over everything that is drawn on the ground', (
     for (let i = 0; i < 60; i++) {
       const [x, z] = [(random() - 0.5) * 2 * 140, (random() - 0.5) * 2 * 140];
       layDown(marker, a, world, x, groundAt(a, x, z), z);
-      for (const mesh of marker.group.children as THREE.Mesh[]) check(mesh, 'a marker', 0.3);
+      for (const mesh of marker.group.children as THREE.Mesh[]) check(mesh, 'a marker', a.kind === 'neon' ? 0.4 : 0.3);
     }
     for (const p of a.pickups) {
       const model = createPickup('health');

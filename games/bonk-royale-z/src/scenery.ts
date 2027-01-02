@@ -794,13 +794,13 @@ const neonCube = (c: Clay): void => {
 };
 /** One of its low walls, 1 each way and long along x: glass blocks lit from inside, between a chrome foot and cap. */
 const neonWall = (c: Clay): void => {
-  c.add(new THREE.BoxGeometry(0.99, 0.98, 0.8), of('plastic', 'dye', 0.3, 0.1), [0, 0.49, 0]);
+  c.add(new THREE.BoxGeometry(0.99, 0.98, 0.95), of('plastic', 'dye', 0.3, 0.1), [0, 0.49, 0]);
   c.block(CHROME, [0, 0.96, 0], [1, 0.08, 1], [0, 0, 0], 0.02);
   c.block(CHROME, [0, 0.05, 0], [1, 0.1, 1], [0, 0, 0], 0.02);
   const [across, rows] = c.fine ? [12, 2] : [6, 1];
   for (let i = 0; i < across; i++) for (let row = 0; row < rows; row++) for (const s of [-1, 1]) {
     const color = (i + row) % 3 ? 0x2c4fb0 : 0x3f8fd8;
-    c.block(lit(color, 0.5), [-0.5 + (i + 0.5) / across, 0.1 + ((row + 0.5) / rows) * 0.82, s * 0.42], [0.92 / across, 0.76 / rows, 0.13], [0, 0, 0], 0.014);
+    c.block(lit(color, 0.5), [-0.5 + (i + 0.5) / across, 0.1 + ((row + 0.5) / rows) * 0.82, s * 0.45], [0.92 / across, 0.76 / rows, 0.1], [0, 0, 0], 0.014);
   }
   for (const s of [-1, 1]) c.block(CHROME, [s * 0.49, 0.5, 0], [0.02, 0.98, 1], [0, 0, 0], 0.006);
 };
