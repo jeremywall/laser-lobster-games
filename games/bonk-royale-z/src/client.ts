@@ -203,8 +203,10 @@ const MOST_GNOME_PROPS = 16;
 const GNOME_SHOW = 70;
 
 const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', bubble: '🫧', flame: '🔥' };
+/** How much brighter the zone's wall is on Neon. */
+const NEON_WALL = 1.7;
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
-  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
+  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', neon: '🌆', random: '🎲',
 };
 /** How far each shot kicks the view up, in radians. */
 const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, bubble: 0.015, flame: 0 };
@@ -3990,7 +3992,8 @@ export const game: ClientGame<State, Action> = {
       const disco = state.phase === 'play' && !!state.disco && (!!zone || state.stormOff);
       const wallColor = (zoneWall.mesh.material as THREE.MeshBasicMaterial).color;
       if (disco) wallColor.setHSL((time * 0.25) % 1, 1, 0.6);
-      else wallColor.set(0x9a6bff);
+      // Brighter on Neon, where the sky behind it is violet too.
+      else wallColor.set(0x9a6bff).multiplyScalar(arena?.kind === 'neon' ? NEON_WALL : 1);
       if (disco) {
         const [ballX, ballZ] = [zone?.x ?? 0, zone?.z ?? 0];
         if (!discoBall) {
@@ -4826,7 +4829,7 @@ export const game: ClientGame<State, Action> = {
         }
       });
       setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
-        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–6. Arrows and Enter work too.');
       const teams = teamsText(state, me, nameOf);
       voteTeams.hidden = !teams;
       setText(voteTeams, teams ?? '');

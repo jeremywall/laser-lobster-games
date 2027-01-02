@@ -98,6 +98,9 @@ const MADE_OF: Record<Look, { bits: readonly Bits[]; stands: number; roof?: { bi
   tower: { bits: ['stone'], stands: 0.3 },
   fountain: { bits: ['stone'], stands: 0.15 },
   bench: { bits: ['wood'], stands: 0.08 },
+  cube: { bits: ['metal', 'stone'], stands: 0.08 },
+  pyramid: { bits: ['stone'], stands: 0.08, roof: { bits: ['stone', 'metal'], stands: 0.08 } },
+  wall: { bits: ['stone'], stands: 0.1 },
 };
 const GROUND_BITS: Record<Strip['look'], readonly Bits[]> = { road: ['stone'], sidewalk: ['stone'], lawn: ['dirt', 'turf'], sand: ['sand'], path: ['dirt', 'stone'] };
 
@@ -301,7 +304,7 @@ function groundBits(a: Arena, x: number, z: number): readonly Bits[] {
   for (const s of a.strips) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && raiseAt({ ...a, strips: [s] }, x, z) === most) on = s;
   if (on) return GROUND_BITS[on.look];
   if (a.round) return Math.hypot(x, z) < INLAND ? GROUND_BITS.lawn : GROUND_BITS.sand;
-  return a.kind === 'city' ? GROUND_BITS.path : GROUND_BITS.lawn;
+  return a.kind === 'city' || a.kind === 'neon' ? GROUND_BITS.path : GROUND_BITS.lawn;
 }
 
 /** A box's sides are numbered from its own number times this. */

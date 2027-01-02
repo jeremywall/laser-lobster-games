@@ -383,7 +383,7 @@ aren't made here. T is taken here too, so push-to-talk is only the 🗣️ butto
 | Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
 | Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
 | Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
-| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Map vote: vote | Enter or Space for the one picked, or 1–6 for that map | ✕ (A) | Tap or click a map card |
 | Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
 | Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
 | Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |

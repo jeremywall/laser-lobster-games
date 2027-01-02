@@ -3,6 +3,7 @@ import { floorAt, groundAt, rayHit } from './arena.ts';
 import type { Arena, Look, Tree } from './arena.ts';
 import { runFoot } from './lean.ts';
 import { litMaterial } from './lighting.ts';
+import { NEON } from './neonlook.ts';
 import type { Level } from './quality.ts';
 import { builtOf, middleOf, ruin, thingOf, TREE_LEAN, unpackIds, unpackSinged, yawOf } from './smash.ts';
 import type { State } from './shared.ts';
@@ -51,6 +52,9 @@ const MADE_OF: Partial<Record<Look, readonly Stuff[]>> = {
 interface Piece { at: THREE.Vector3; speed: THREE.Vector3; turn: THREE.Euler; spin: [number, number]; size: readonly [number, number, number]; falls: number; floor: number; left: number; lasts: number; color: THREE.Color }
 /** A tree on its way over: from one angle to another, toward `way`. Once it's down it breaks up, or if it's only leaning it stays. */
 interface Falling { index: number; tree: Tree; way: number; from: number; to: number; time: number; lasts: number; breaks: boolean }
+
+/** What's another color on Neon: its crates and its palms. */
+const NEON_STUFF: Partial<Record<Stuff, readonly number[]>> = { plank: [0x6d5ba6, 0x584a8c, 0xff9a3c], leaves: [...NEON.leaves, 0xc2468a], bark: [0x4a3d72, 0x372c58, 0x6a5a9a] };
 
 /** What a state's news sounds like: where things broke, and where trees started to fall. */
 export interface Heard { breaks: [x: number, z: number][]; falls: [x: number, z: number][] }
@@ -137,7 +141,8 @@ export function createRubble(scene: THREE.Object3D, first: Level): Rubble {
 
   /** One piece of `stuff`, flying out from `from`. */
   function toss(stuff: Stuff, from: THREE.Vector3, out: THREE.Vector3, floor: number, big = 1) {
-    const { colors, size, falls, light = 1 } = STUFF[stuff];
+    const { size, falls, light = 1 } = STUFF[stuff];
+    const colors = (on?.arena.kind === 'neon' && NEON_STUFF[stuff]) || STUFF[stuff].colors;
     const much = big * (0.6 + Math.random() * 0.7);
     const lasts = PIECE_LASTS[0] + Math.random() * PIECE_LASTS[1];
     flying.push({

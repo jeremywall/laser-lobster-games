@@ -39,7 +39,7 @@ const floorOf = ({ valley, h }: Valley) => valley.path.filter((m) => m.y < h * 0
 /** The same ground, with nothing on it. */
 const bareOf = (a: Arena): Arena => ({ ...a, boxes: [], trees: [], pads: [] });
 
-test('every Forest has 2 or 3 valleys, a main one and smaller ones, and no other map has any', () => {
+test('every Forest has 2 or 3 valleys, a main one and smaller ones, and no other map has any but Neon, which has a canyon', () => {
   const counts = new Set<number>();
   for (const a of forests) {
     const all = valleysOf(a);
@@ -79,7 +79,7 @@ test('every Forest has 2 or 3 valleys, a main one and smaller ones, and no other
     assert.ok(a.deepest < 0 && all.every((v) => v.h > a.deepest));
   }
   assert.deepEqual([...counts].sort(), [2, 3], 'some have 2 and some 3');
-  for (const kind of MAP_KINDS) if (kind !== 'forest') for (const seed of [5, 77, 1234]) {
+  for (const kind of MAP_KINDS) if (kind !== 'forest' && kind !== 'neon') for (const seed of [5, 77, 1234]) {
     const a = buildArena(kind, seed);
     assert.ok(a.deepest === 0 && a.hills.every((h) => !h.valley && h.h > 0), kind);
   }

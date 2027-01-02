@@ -21,7 +21,7 @@ const LOWEST = 2.3;
 /** It's how it looks from this far up, about where your eyes are. */
 const EYES = 1.3;
 /** What's below the skyline looks like this: brick in the City, woods in the Forest. */
-export const WALLS: Record<MapKind, number> = { city: 0x9a7f6c, island: 0x5f7a48, suburbs: 0xa39a86, forest: 0x37492f };
+export const WALLS: Record<MapKind, number> = { city: 0x9a7f6c, island: 0x5f7a48, suburbs: 0xa39a86, forest: 0x37492f, neon: 0x2c1644 };
 
 /** For each spot, row by row from -z, four numbers from 0 to 255: how far up the skyline is toward +x, -x, +z and -z (0 flat, 255 straight up, as a sine). */
 export function skylineOf(arena: Pick<Arena, 'boxes' | 'trees'>): Uint8Array {

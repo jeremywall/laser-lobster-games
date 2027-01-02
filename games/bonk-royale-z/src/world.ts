@@ -6,7 +6,7 @@ import { bittenMaterial, createBites } from './bites.ts';
 import { trimGone } from './cracks.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, STANDS_AS, treeTurn, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
-import { stuffCode } from './cladding.ts';
+import { rimLight, stuffCode } from './cladding.ts';
 import type { Fineness } from './bumps.ts';
 import { bumpsAt } from './detail.ts';
 import { drawnAt, drawnRest, leaning, raiseFor } from './drape.ts';
@@ -23,6 +23,8 @@ import { runOn } from './lean.ts';
 import type { Lean, Run } from './lean.ts';
 import { litMaterial } from './lighting.ts';
 import type { Material } from './materials.ts';
+import { barMaterial, Bars, blockEdges, createNeonLook, createNeonSky, creaseLines, firstTile, floorMaterial, NEON, neonLight, selfLit, streetLines, trimOf, wallMaterial } from './neonlook.ts';
+import type { NeonFloor } from './neonlook.ts';
 import { has } from './quality.ts';
 import { FENCE_PIECE, mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
 import type { RockLook } from './scorch.ts';
@@ -122,14 +124,14 @@ function softly(shader: { fragmentShader: string }): void {
  * One material for a whole high-poly tree: bark on its wood, and leaves with no picture on them. The
  * second number of each corner's `tree` says which it is. It goes on before the bark does (`face`).
  */
-function woodAndLeaves(material: THREE.Material, sways: boolean): void {
+function woodAndLeaves(material: THREE.Material, sways: boolean, bark?: readonly [number, number, number]): void {
   const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     shader.vertexShader = `${sways ? '' : 'attribute vec2 tree;\n'}varying float vLeaf;\n${shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
       vLeaf = tree.y;
       // Only the leaves take the tree's own color.
-      if (tree.y < 0.5) vColor.rgb = color;`)}`;
+      if (tree.y < 0.5) vColor.rgb = color${bark ? ` * vec3( ${bark.map((n) => n.toFixed(3)).join(', ')} )` : ''};`)}`;
     shader.fragmentShader = `varying float vLeaf;\n${shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vLeaf > 0.5) {
@@ -141,7 +143,7 @@ function woodAndLeaves(material: THREE.Material, sways: boolean): void {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (vLeaf > 0.5) normal = normalize( vNormal );`)}`;
   };
-  material.customProgramCacheKey = () => `${key}/wood and leaves`;
+  material.customProgramCacheKey = () => `${key}/wood and leaves${bark ? ' dyed' : ''}`;
 }
 
 /** A material's shadow that sways with it, so the shadows on itself stay put. */
@@ -199,6 +201,7 @@ const FOUNDATION: Partial<Record<Box['look'], Foundation>> = {
   shed: { color: 0x98938a, gaps: 0.45, out: 0.1, stands: 0.03, wide: 0.5, high: 0.25, piece: 'footStone' },
   tower: { color: 0xa9a396, gaps: 0.5, out: 0.2, stands: 0.04, wide: 0.9, high: 0.45, piece: 'footStone', steps: { at: 'front', wide: 1.6, out: 0.62 } },
   fountain: { color: 0xc9c2b4, gaps: 0.5, out: 0.1, stands: 0.03, wide: 0.8, high: 0.3, piece: 'footStone' },
+  pyramid: { color: NEON.stone, gaps: 0.6, out: 0.08, stands: 0.03, wide: 0.9, high: 0.3, piece: 'footStone' },
 };
 /** How wide the gaps between them are. */
 const GAP = 0.03;
@@ -220,12 +223,18 @@ const centerOf = (g: THREE.BufferGeometry): [number, number] => {
   return [c.x, c.z];
 };
 
-export interface Mood { sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number }
+export interface Mood {
+  sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number;
+  /** How strong the sun is, and the light from the whole sky: from above, from the ground, and how strong. Left out, they're as on a bright day. */
+  light?: { sun: number; above: number; below: number; sky: number };
+}
 export const MOODS: Record<MapKind, Mood> = {
   city: { sky: 0x5aa8e6, horizon: 0xcfe6f2, ground: 0x8a8578, sun: 0xfff1d6, fogNear: 70, fogFar: 260 },
   island: { sky: 0x3fa9f0, horizon: 0xd8f3ff, ground: 0xc9b98a, sun: 0xfff6e0, fogNear: 90, fogFar: 320 },
   suburbs: { sky: 0x6cb3e8, horizon: 0xf6e3c8, ground: 0x7d8f5a, sun: 0xffe2b8, fogNear: 80, fogFar: 280 },
   forest: { sky: 0x7fb0c9, horizon: 0xc4d9c4, ground: 0x4c5a3a, sun: 0xf3f0d2, fogNear: 35, fogFar: 170 },
+  // `horizon` is the haze, which is the color of the mountains past the edge. The sky itself is in neonlook.ts.
+  neon: { sky: NEON.sky.top, horizon: NEON.sky.haze, ground: NEON.ground.dark, sun: 0xffa9a0, fogNear: 70, fogFar: 260, light: { sun: 2.1, above: 0xa58cff, below: 0xb04a9c, sky: 1.5 } },
 };
 
 export const BUILDING = [0xb5654a, 0xd8c7a6, 0x9aa3ab, 0x6f8f8a, 0xc98f5d, 0x8c6f63, 0xe0dccf];
@@ -310,14 +319,15 @@ class Faces {
     }
   }
 
-  /** Four walls. `tile` is the size of one texture repeat, or 0 to stretch it once. */
-  sides(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tile = 0) {
+  /** Four walls. `tile` is the size of one texture repeat, or 0 to stretch it once. `first` is the number of each wall's first tile, which Neon's light their windows by. */
+  sides(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tile = 0, first = 0) {
     const times = (n: number) => (tile ? Math.max(1, Math.round(n / tile)) : 1);
     const [u, w, v] = [times(x1 - x0), times(z1 - z0), times(y1 - y0)];
-    this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], u, v);
-    this.quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], u, v);
-    this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], w, v);
-    this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], w, v);
+    const from = (n: number) => (first ? [[first, 0], [first + n, 0], [first + n, v], [first, v]] : undefined);
+    this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], u, v, from(u));
+    this.quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], u, v, from(u));
+    this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], w, v, from(w));
+    this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], w, v, from(w));
   }
 
   /**
@@ -708,6 +718,14 @@ const LOOSE_LEAST = 2;
 /** What can have bits missing from anywhere on it instead, as there's only one of each on a building (see bites.ts). */
 const BITTEN: ReadonlySet<Prop3D> = new Set<Prop3D>(['houseWalls', 'houseRoof', 'cabinWalls', 'cabinRoof', 'hutTrim']);
 
+/** Neon: how wide a crate's glowing edges are, how long each piece of a building's is, how sharp one of a rock's has to be to be lit, in degrees, and how much leaves glow. */
+const CRATE_EDGE = 0.05;
+const EDGE_PIECE = 1.3;
+const ROCK_EDGES = 36;
+const LEAVES_LIT = 0.55;
+/** How much further round a hit a building's edges are broken than its other trim is missing. */
+const EDGES_BREAK = 1.7;
+
 /** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
 const FOG_HIGH = 300;
 
@@ -716,6 +734,8 @@ const FOG_HIGH = 300;
  * further apart, and the City's streets and blocks fit this exactly.
  */
 const GROUND_CELL = 2;
+/** On Neon, how many squares across a level piece of ground has to be to be drawn as one fan. */
+const FAN = 10;
 const RISE_CELL = 2.5;
 /**
  * On a map with rises, what's laid on the ground hides what's under it all but this far in from its edges, where the two
@@ -746,6 +766,19 @@ export function createWorld(arena: Arena, rung: number): World {
   const random = seeded(arena.seed + 11);
   const pick = <T>(list: readonly T[], n: number) => list[n % list.length]!;
   setSkyline(arena);
+  /** Everything that's only on the Neon map, and its glowing edges, which are added up as things are drawn. */
+  const neon = arena.kind === 'neon' ? createNeonLook(arena) : null;
+  const bars = new Bars();
+  rimLight.value.set(neon ? NEON.rim : 0);
+  /** A glowing line on something that's being drawn: lifted and tipped along with it (see `lift` and `tip`). */
+  const glow = (from: Vec, to: Vec, wide: number, tint: number, id = thing) => {
+    const at = (spot: Vec): Vec => {
+      const v = new THREE.Vector3(...spot);
+      if (tip) v.applyMatrix4(tip);
+      return [v.x, v.y + lift, v.z];
+    };
+    bars.add(at(from), at(to), wide, tint, id);
+  };
 
   // Each sky is made the first time it's needed (see setRung).
   let hdSky: THREE.Mesh | null = null;
@@ -767,7 +800,7 @@ export function createWorld(arena: Arena, rung: number): World {
     parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range, solid: range === mood.fogFar + 8 });
     world.add(mesh);
   };
-  const toSun = TO_SUN;
+  const toSun = neon ? neonLight(arena.strip!) : TO_SUN;
   // Made in setRung.
   let clouds: THREE.Mesh | null = null;
   let cloudsLit = false;
@@ -834,17 +867,72 @@ export function createWorld(arena: Arena, rung: number): World {
     // Without big hills there's no fine detail to draw, so the plain mesh is all there is at every level.
     if (arena.hills.some((hill) => hill.big)) makeHillside = () => createHillside(arena, material(1), { wide, color: (x, z) => look(x, height(x, z), z, steepAt(arena, x, z)) });
   };
+  /**
+   * Neon's ground: raised over its mountains and into its canyon, with no fine detail at any level, as it's all flat faces. It's in
+   * chunks, so what's behind you isn't drawn, and wherever a big square of it is level it's only a fan of triangles that meets its neighbors corner for corner.
+   */
+  function foldedGround(sheet: THREE.PlaneGeometry) {
+    raised(sheet);
+    const drawn = (drawnHeight = drawnAt(sheet));
+    plainOver = (x, z) => Math.max(0, drawn(x, z) - height(x, z));
+    const position = sheet.getAttribute('position');
+    const across = (HALF * 2) / GROUND_CELL;
+    const corner = (i: number, k: number) => k * (across + 1) + i;
+    const hidden = buriedAt(0)!;
+    const wide = FAN;
+    const chunks = new Map<string, number[]>();
+    for (let k = 0; k < across; k += wide) for (let i = 0; i < across; i += wide) {
+      const key = chunkOf(position.getX(corner(i, k)) + 1, position.getZ(corner(i, k)) + 1);
+      let index = chunks.get(key);
+      if (!index) chunks.set(key, (index = []));
+      let level = true;
+      for (let b = k; level && b <= k + wide; b++) for (let a = i; level && a <= i + wide; a++) level = position.getY(corner(a, b)) === 0;
+      const buried = (a: number, b: number) => hidden(position.getX(corner(a, b)), position.getZ(corner(a, b)));
+      let [all, some] = [true, false];
+      for (let b = k; b < k + wide; b++) for (let a = i; a < i + wide; a++) {
+        if (buried(a, b)) some = true;
+        else all = false;
+      }
+      if (all) continue;
+      if (level && !some) {
+        const rim: number[] = [];
+        for (let n = 0; n < wide; n++) rim.push(corner(i, k + n));
+        for (let n = 0; n < wide; n++) rim.push(corner(i + n, k + wide));
+        for (let n = 0; n < wide; n++) rim.push(corner(i + wide, k + wide - n));
+        for (let n = 0; n < wide; n++) rim.push(corner(i + wide - n, k));
+        rim.forEach((at, n) => index.push(corner(i + wide / 2, k + wide / 2), at, rim[(n + 1) % rim.length]!));
+      } else for (let b = k; b < k + wide; b++) for (let a = i; a < i + wide; a++) {
+        if (!buried(a, b)) index.push(corner(a, b), corner(a, b + 1), corner(a + 1, b), corner(a, b + 1), corner(a + 1, b + 1), corner(a + 1, b));
+      }
+    }
+    const material = neon!.follows(floorMaterial('land', mood.fogFar));
+    for (const index of chunks.values()) {
+      // Each chunk has only its own corners, so it knows how big it is.
+      const corners = [...new Set(index)];
+      const place = new Map(corners.map((at, n) => [at, n]));
+      const geometry = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal'] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(corners.flatMap((at) => [0, 1, 2].map((n) => sheet.getAttribute(name).getComponent(at, n))), 3));
+      geometry.setIndex(index.map((at) => place.get(at)!));
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      mesh.name = 'neon ground';
+      addPart(mesh);
+    }
+    creaseLines(arena, bars, drawn);
+  }
   /** A map with rises instead of hills: nearly all of it is under a road, a sidewalk or a lawn. */
   const rises = !!RISES[arena.kind] && arena.hills.length > 0;
+  /** And Neon's strip is on flat ground, which it hides in the same way. */
+  const covers = rises || !!neon;
   const cell = rises ? RISE_CELL : GROUND_CELL;
   /** Tells whether a whole square of the ground's mesh is under a marking higher than `y`, on a map with rises. Most of it is, and it's a lot to draw for nothing. */
   const buriedAt = (y: number): ((x: number, z: number) => boolean) | undefined => {
-    if (!rises) return undefined;
+    if (!covers) return undefined;
     const over = arena.strips.filter((s) => raiseOf(arena, s) > y);
     return (x, z) => over.some((s) => x >= s.x0 + LAP && x + cell <= s.x1 - LAP && z >= s.z0 + LAP && z + cell <= s.z1 - LAP);
   };
   const nudged = <M extends THREE.Material>(material: M, by: number): M => {
-    if (rises) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: by });
+    if (covers) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: by });
     return material;
   };
   const far = 700;
@@ -928,7 +1016,7 @@ export function createWorld(arena: Arena, rung: number): World {
     paint: new Faces(),
   };
   if (!arena.round) {
-    ground.base.setColor(mood.ground);
+    ground.base.setColor(neon ? 0xffffff : mood.ground);
     const spread = baseGrass ? 6 : 5;
     if (arena.deepest < 0) {
       // The flat ground stops just inside the map's edge, which nothing's dug out of, or it would be a lid on the valleys.
@@ -941,9 +1029,10 @@ export function createWorld(arena: Arena, rung: number): World {
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
       const sheet = new THREE.PlaneGeometry(HALF * 2, HALF * 2, (HALF * 2) / cell, (HALF * 2) / cell);
-      hilly(sheet.rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
+      if (neon) foldedGround(sheet.rotateX(-Math.PI / 2));
+      else hilly(sheet.rotateX(-Math.PI / 2), groundSurface.base, mood.ground, (HALF * 2) / (baseGrass ? 6 : 5), baseGrass ? 6 : 5);
       const hidden = buriedAt(0);
-      if (hidden) {
+      if (hidden && !neon) {
         const index = sheet.getIndex()!.array;
         const position = sheet.getAttribute('position');
         // Each square of it is six corners in a row, and the first of those is the one nearest the map's first corner.
@@ -958,7 +1047,7 @@ export function createWorld(arena: Arena, rung: number): World {
   for (const s of arena.strips) {
     ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
     // Where a road crosses others that are a hair higher, it stops at the edge of each and goes on past it, or the two would flicker from high up.
-    const across = rises && s.look === 'road' ? arena.strips.filter((o) => o.look === 'road' && raiseOf(arena, o) > raiseOf(arena, s)).sort((a, b) => a.x0 - b.x0) : [];
+    const across = covers && s.look === 'road' ? arena.strips.filter((o) => o.look === 'road' && raiseOf(arena, o) > raiseOf(arena, s) && o.z0 < s.z1 && o.z1 > s.z0).sort((a, b) => a.x0 - b.x0) : [];
     let from = s.x0;
     for (const to of [...across, null]) {
       mark(ground[s.look], from, to ? to.x0 + LAP : s.x1, raiseOf(arena, s), s.z0, s.z1, tile[s.look], s.x0);
@@ -967,12 +1056,25 @@ export function createWorld(arena: Arena, rung: number): World {
   }
   /** Lays a marking over the ground. Its surface repeats every `tile` units from `start`. */
   function mark(faces: Faces, x0: number, x1: number, y: number, z0: number, z1: number, tile = 0, start = x0) {
+    if (neon) {
+      // All of its strip is on flat ground, so it's in big pieces, cut across where the chunks meet.
+      const alongX = x1 - x0 > z1 - z0;
+      const [start, end] = alongX ? [x0, x1] : [z0, z1];
+      for (let a = start; a < end;) {
+        const b = Math.min(end, (Math.floor((a + HALF) / CHUNK) + 1) * CHUNK - HALF);
+        if (alongX) faces.top(a, b, y, z0, z1, tile);
+        else faces.top(x0, x1, y, a, b, tile);
+        a = b;
+      }
+      return;
+    }
     if (arena.hills.length > 0) faces.draped(x0, x1, y, z0, z1, tile || 1, drawnHeight, cell, start, buriedAt(y));
     else faces.top(x0, x1, y, z0, z1, tile);
   }
   // Dashes down the middle of the roads.
   ground.paint.setColor(0xf2d24b);
-  for (const s of arena.strips) {
+  if (neon) streetLines(arena, bars, (x, z) => raiseAt(arena, x, z));
+  else for (const s of arena.strips) {
     if (s.look !== 'road') continue;
     const alongX = s.x1 - s.x0 > s.z1 - s.z0;
     const mid = alongX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2;
@@ -985,11 +1087,17 @@ export function createWorld(arena: Arena, rung: number): World {
   /** The low wall around the edge, so it's clear where the map ends: its four sides, and how each follows the ground. */
   const edges = arena.round ? [] : ([[-HALF - 1, HALF + 1, HALF, HALF + 1], [-HALF - 1, HALF + 1, -HALF - 1, -HALF], [HALF, HALF + 1, -HALF, HALF], [-HALF - 1, -HALF, -HALF, HALF]] as const)
     .map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, run: arena.hills.length > 0 ? runOn(height, { x0, x1, z0, z1 }, 1.1) : null }));
-  ground.paint.setColor(0xb8b2a6);
+  ground.paint.setColor(neon ? NEON.stone : 0xb8b2a6);
   for (const edge of edges) alongGround(edge, (x0, x1, z0, z1) => ground.paint.box(x0, x1, -EDGE_DEEP, 1.1, z0, z1));
+  // A line along the inside of its top.
+  if (neon) for (const s of [-1, 1]) for (let at = -HALF; at < HALF; at += CHUNK) {
+    glow([at, 1.1, s * HALF], [at + CHUNK, 1.1, s * HALF], 0.08, NEON.curb, -1);
+    glow([s * HALF, 1.1, at], [s * HALF, 1.1, at + CHUNK], 0.08, NEON.curb, -1);
+  }
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
-    for (const mesh of ground[kind].meshes(nudged(surfaceMaterial(groundSurface[kind]), NUDGE[kind]))) {
+    const floor: NeonFloor = kind === 'road' || kind === 'sidewalk' ? kind : 'land';
+    for (const mesh of ground[kind].meshes(nudged(neon ? neon.follows(floorMaterial(floor, mood.fogFar)) : surfaceMaterial(groundSurface[kind]), NUDGE[kind]))) {
       mesh.castShadow = false;
       addPart(mesh);
     }
@@ -1008,7 +1116,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const stampColor = new THREE.Color();
   const stamps = new Map<string, Stamp>();
   /** Things that cast a shadow of their own: the ones that take a simple thing's place. */
-  const CASTS = /^(crate|fence|fencePiece|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard)$/;
+  const CASTS = /^(crate|fence|fencePiece|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls|footStone|footBoard|neonCube|neonWall|neonPyramid)$/;
   const stampOf = (name: Prop3D): Stamp => {
     let stamp = stamps.get(name);
     if (!stamp) {
@@ -1063,7 +1171,8 @@ export function createWorld(arena: Arena, rung: number): World {
     draw();
     owner = -1;
   }
-  for (const { x0, x1, z0, z1, run } of edges) {
+  // Neon's is plain, with a glowing line on it.
+  for (const { x0, x1, z0, z1, run } of neon ? [] : edges) {
     const alongX = x1 - x0 > z1 - z0;
     for (let at = -HALF; at < HALF; at += EDGE_STONE) {
       const [x, z] = alongX ? [at + EDGE_STONE / 2, (z0 + z1) / 2] : [(x0 + x1) / 2, at + EDGE_STONE / 2];
@@ -1085,6 +1194,8 @@ export function createWorld(arena: Arena, rung: number): World {
   const carPaint = new Faces();
   const glass = new Faces();
   const lamps = new Faces();
+  /** Neon's cubes, pyramids and low walls. */
+  const slabs = new Faces();
   const rocks: THREE.BufferGeometry[] = [];
   const logs: THREE.BufferGeometry[] = [];
   const smooth: THREE.BufferGeometry[] = [];
@@ -1092,6 +1203,8 @@ export function createWorld(arena: Arena, rung: number): World {
   /** Where each hedge is (or each piece of one on a slope), how long it is, and its shade: they're dressed in leaves along with the trees. */
   const hedgeSpots: { at: THREE.Matrix4; square: number; long: number; shade: number; id: number }[] = [];
   const c = new THREE.Color();
+  /** What crates are dyed: nothing but on Neon. */
+  const crateDye = neon ? NEON.crate.body : 0xffffff;
   const shaded = (geometry: THREE.BufferGeometry, color: number, vary = 0) => {
     const count = geometry.getAttribute('position').count;
     const colors: number[] = [];
@@ -1156,15 +1269,15 @@ export function createWorld(arena: Arena, rung: number): World {
     const alongX = x1 - x0 > z1 - z0;
     switch (b.look) {
       case 'building': {
-        office.setColor(pick(BUILDING, b.tint));
-        office.sides(x0, x1, 3.5, h, z0, z1, 7);
-        shops.setColor(0xe8e4dc, 0.85 + (b.tint % 4) * 0.05);
-        shops.sides(x0, x1, 0, 3.5, z0, z1, 7);
-        plain.setColor(pick(BUILDING, b.tint + 3), 0.8);
+        office.setColor(neon ? pick(NEON.buildings, b.tint) : pick(BUILDING, b.tint), neon ? 0.85 + (b.tint % 7) * 0.05 : 1);
+        office.sides(x0, x1, 3.5, h, z0, z1, 7, neon ? firstTile(b) : 0);
+        shops.setColor(neon ? pick(NEON.buildings, b.tint + 1) : 0xe8e4dc, 0.85 + (b.tint % 4) * 0.05);
+        shops.sides(x0, x1, 0, 3.5, z0, z1, 7, neon ? firstTile(b) : 0);
+        plain.setColor(neon ? NEON.stone : pick(BUILDING, b.tint + 3), 0.8);
         plain.box(x0 - 0.3, x1 + 0.3, 3.3, 3.7, z0 - 0.3, z1 + 0.3);
-        plain.setColor(0x8f8f8a);
+        plain.setColor(neon ? 0x1a1430 : 0x8f8f8a);
         plain.top(x0, x1, h, z0, z1);
-        plain.setColor(0xd6d0c4);
+        plain.setColor(neon ? NEON.stone : 0xd6d0c4);
         plain.sides(x0 - 0.2, x1 + 0.2, h - 0.6, h + 0.5, z0 - 0.2, z1 + 0.2);
         if (b.tint % 3 === 0) {
           // An air conditioner, with a rubber duck that somebody left up there.
@@ -1176,6 +1289,7 @@ export function createWorld(arena: Arena, rung: number): World {
           if (b.tint % 2 === 0) duck(mx, h + 1.6, mz, 1.4, b.tint);
         }
         drawFoundation(b);
+        if (neon) edgeBuilding(b, arena.boxes.indexOf(box));
         if (squares) dressBuilding(b);
         break;
       }
@@ -1244,14 +1358,41 @@ export function createWorld(arena: Arena, rung: number): World {
         put('shedTrim', mx, 0, mz);
         break;
       case 'crate':
-        crates.setColor(0xffffff, 0.85 + (b.tint % 10) / 40);
+        crates.setColor(crateDye, 0.85 + (b.tint % 10) / 40);
         standIn(mx, mz, () => crates.box(x0, x1, 0, h, z0, z1));
-        put('crate', mx, 0, mz, 0, 0xffffff, 0.85 + (b.tint % 10) / 40);
+        put('crate', mx, 0, mz, 0, crateDye, 0.85 + (b.tint % 10) / 40);
+        if (neon) for (const [from, to] of blockEdges(x0, x1, 0, h, z0, z1)) glow(from, to, CRATE_EDGE, NEON.crate.edge);
         break;
       case 'car':
         standIn(mx, mz, () => drawCar(b));
         put('car', mx, 0, mz, (alongX ? Math.PI / 2 : 0) + (b.tint % 2 ? 0 : Math.PI), pick(CAR, b.tint));
+        // A glow along the foot of its sides.
+        if (neon) for (const [from, to] of blockEdges(x0 + 0.12, x1 - 0.12, 0.34, 0.34, z0 + 0.12, z1 - 0.12).slice(0, 4)) glow(from, to, 0.05, pick(NEON.trims, b.tint >> 2));
         break;
+      case 'cube':
+      case 'wall': {
+        const look = NEON[b.look];
+        standIn(mx, mz, () => {
+          slabs.setColor(look.body, 0.9 + (b.tint % 5) * 0.06);
+          slabs.box(x0, x1, 0, h, z0, z1);
+        });
+        put(b.look === 'cube' ? 'neonCube' : 'neonWall', mx, 0, mz, b.look === 'wall' && !alongX ? Math.PI / 2 : 0, look.body, 0.9 + (b.tint % 5) * 0.06, b.look === 'wall' ? [Math.max(x1 - x0, z1 - z0), h, Math.min(x1 - x0, z1 - z0)] : [x1 - x0, h, z1 - z0]);
+        for (const [from, to] of blockEdges(x0, x1, 0.03, h, z0, z1)) glow(from, to, 0.055, look.edge);
+        break;
+      }
+      case 'pyramid': {
+        const { rise } = ROOFS.pyramid!;
+        standIn(mx, mz, () => {
+          slabs.setColor(NEON.pyramid.body, 0.9 + (b.tint % 5) * 0.06);
+          slabs.sides(x0, x1, 0, h, z0, z1);
+          slabs.pyramid(x0, x1, z0, z1, h, h + rise);
+        });
+        drawFoundation(b);
+        put('neonPyramid', mx, 0, mz, 0, NEON.pyramid.body, 0.9 + (b.tint % 5) * 0.06, [x1 - x0, 1, z1 - z0]);
+        for (const [from, to] of blockEdges(x0, x1, h, h, z0, z1).slice(0, 4)) glow(from, to, 0.055, NEON.pyramid.edge);
+        for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) glow([x, h, z], [mx, h + rise, mz], 0.055, NEON.pyramid.edge);
+        break;
+      }
       case 'fence':
         plain.setColor(0xefe9dc);
         alongGround(b, (px0, px1, pz0, pz1) => {
@@ -1318,7 +1459,15 @@ export function createWorld(arena: Arena, rung: number): World {
         rockTurns.set(box, turn);
         shape.rotateY(turn);
         shape.translate(mx, h * 0.42, mz);
-        const stone = 0x8a8a86 + Math.floor(random() * 3) * 0x080808;
+        const stone = neon ? NEON.rock.body : 0x8a8a86 + Math.floor(random() * 3) * 0x080808;
+        if (neon) {
+          // Folded, like the mountains, however close you are, with its sharpest edges lit.
+          rocks.push(shaded(unindexed(shape), stone, 0.3));
+          const edges = new THREE.EdgesGeometry(shape, ROCK_EDGES).getAttribute('position');
+          const spot = (i: number): Vec => [edges.getX(i), edges.getY(i), edges.getZ(i)];
+          for (let i = 0; i < edges.count; i += 2) if (Math.max(edges.getY(i), edges.getY(i + 1)) > 0) glow(spot(i), spot(i + 1), 0.035, NEON.rock.edge);
+          break;
+        }
         standIn(mx, mz, () => rocks.push(shaded(unindexed(shape), stone, 0.22)));
         put(`rock${b.tint % ROCK_SHAPES}` as Prop3D, mx, h * 0.42, mz, turn, stone, 1, size);
         break;
@@ -1421,7 +1570,8 @@ export function createWorld(arena: Arena, rung: number): World {
   /** An office block's high-poly trim: a frame on every painted window, shop fronts, drainpipes, and stones along its ledge and roof. */
   function dressBuilding(b: Box) {
     const { h } = b;
-    const wall = pick(BUILDING, b.tint);
+    const wall = neon ? NEON.stone : pick(BUILDING, b.tint);
+    const [front, ledge, coping] = neon ? [NEON.stone, NEON.stone, NEON.stone] : [0xe8e4dc, pick(BUILDING, b.tint + 3), 0xd6d0c4];
     const rows = Math.max(1, Math.round((h - 3.5) / 7));
     const high = (h - 3.5) / rows;
     for (const [cx, cz, long, yaw] of sidesOf(b)) {
@@ -1434,17 +1584,37 @@ export function createWorld(arena: Arena, rung: number): World {
       const wide = long / tiles;
       for (let i = 0; i < tiles; i++) {
         const left = -long / 2 + i * wide;
-        on('shopTile', left + wide / 2, 0, 0, 0xe8e4dc, 0.85 + (b.tint % 4) * 0.05, [wide / 7, 1, 1]);
+        on('shopTile', left + wide / 2, 0, 0, front, 0.85 + (b.tint % 4) * 0.05, [wide / 7, 1, 1]);
         for (let row = 0; row < rows; row++) {
           for (const u of [0.25, 0.75]) for (const v of [0.246, 0.746]) on('officeWindow', left + u * wide, 3.5 + (row + v) * high, 0, wall, 1, [wide / 7, high / 7, 1]);
         }
       }
       const blocks = Math.round(long / 1.15);
-      for (let i = 0; i < blocks; i++) on('ledgeBlock', ((i + 0.5) / blocks - 0.5) * long, 3.31, 0.15, pick(BUILDING, b.tint + 3), 0.8);
+      for (let i = 0; i < blocks; i++) on('ledgeBlock', ((i + 0.5) / blocks - 0.5) * long, 3.31, 0.15, ledge, 0.8);
       const stones = Math.round((long + 0.4) / 1.25);
-      for (let i = 0; i < stones; i++) on('copingStone', ((i + 0.5) / stones - 0.5) * (long + 0.4), h + 0.52, 0.1, 0xd6d0c4, 1, [(long + 0.4) / stones, 1, 1]);
+      for (let i = 0; i < stones; i++) on('copingStone', ((i + 0.5) / stones - 0.5) * (long + 0.4), h + 0.52, 0.1, coping, 1, [(long + 0.4) / stones, 1, 1]);
       on('drainpipe', long / 2 - 0.3, 3.7, 0, 0xffffff, 1, [1, h - 4.3, 1]);
     }
+  }
+
+  /** Neon: a building's edges, in short pieces, so that they can break where a rocket hits them: up its corners, round its roof, and along the top of its shops. */
+  function edgeBuilding(b: Box, index: number) {
+    const { x0, x1, z0, z1, h } = b;
+    const tint = trimOf(b, index);
+    const out = 0.22;
+    const [w0, w1, d0, d1] = [x0 - out, x1 + out, z0 - out, z1 + out];
+    const lines: [Vec, Vec][] = [
+      ...([[w0, d0], [w1, d0], [w1, d1], [w0, d1]] as const).map(([x, z]): [Vec, Vec] => [[x, 0, z], [x, h + 0.5, z]]),
+      ...[3.72, h + 0.5].flatMap((y): [Vec, Vec][] => [[[w0, y, d0], [w1, y, d0]], [[w1, y, d0], [w1, y, d1]], [[w1, y, d1], [w0, y, d1]], [[w0, y, d1], [w0, y, d0]]]),
+    ];
+    lines.forEach(([from, to], i) => {
+      const long = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+      const pieces = Math.max(1, Math.round(long / EDGE_PIECE));
+      const spot = (n: number): Vec => [0, 1, 2].map((k) => from[k]! + ((to[k]! - from[k]!) * n) / pieces) as Vec;
+      // The ledge over the shops is dimmer than the rest.
+      const shade = new THREE.Color(tint).multiplyScalar(i > 3 && i < 8 ? 0.5 : 1).getHex();
+      for (let n = 0; n < pieces; n++) glow(spot(n), spot(n + 1), 0.085, shade, index);
+    });
   }
 
   /** A parked car: shiny paint, glass all round, four wheels, and lights at each end. */
@@ -1527,12 +1697,14 @@ export function createWorld(arena: Arena, rung: number): World {
   // Seen from every side, so no roof is ever see-through.
   const shingleMaterial = surfaceMaterial('shingles', { rough: 0.9 });
   shingleMaterial.side = THREE.DoubleSide;
+  const slabMaterial = neon && litMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1 });
+  if (slabMaterial) selfLit(slabMaterial, 0.5);
   // Kept even on a map with no crates left on it, if a disguise there could be one.
   const crateMaterial = surfaceMaterial('crate', { rough: 0.85 });
   const meshes: [Faces, THREE.Material][] = [
-    [office, surfaceMaterial('office', { rough: 1 })], [shops, surfaceMaterial('shop', { rough: 1 })], [siding, surfaceMaterial('siding', { rough: 1 })],
+    [office, neon ? neon.follows(wallMaterial(false)) : surfaceMaterial('office', { rough: 1 })], [shops, neon ? neon.follows(wallMaterial(true)) : surfaceMaterial('shop', { rough: 1 })], [siding, surfaceMaterial('siding', { rough: 1 })],
     [roofs, shingleMaterial], [hedges, surfaceMaterial('leaves')], [wood, surfaceMaterial('boards', { rough: 0.9 })], [plain, clayMaterial()],
-    [crates, crateMaterial], [carPaint, glossy], [glass, shiny], [lamps, glowing],
+    [crates, crateMaterial], [carPaint, glossy], [glass, shiny], [lamps, glowing], ...(neon ? [[slabs, slabMaterial!] as [Faces, THREE.Material]] : []),
   ];
   for (const [faces, material] of meshes) {
     if (faces.empty) {
@@ -1546,8 +1718,10 @@ export function createWorld(arena: Arena, rung: number): World {
       for (const [id, from, corners] of mesh.userData.things as Part['things']) onRemove(id, collapse(mesh.geometry, from, corners));
     }
   }
+  const rockMaterial = litMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
+  if (neon) selfLit(rockMaterial, 0.45);
   const merged: [THREE.BufferGeometry[], THREE.Material][] = [
-    [rocks, litMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
+    [rocks, rockMaterial],
     [logs, surfaceMaterial('bark', { rough: 0.9, bump: 2 })],
     [smooth, litMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05 })],
     [tires, litMaterial({ vertexColors: true, roughness: 0.85 })],
@@ -1572,18 +1746,63 @@ export function createWorld(arena: Arena, rung: number): World {
     for (const g of list) g.dispose();
   }
 
+  // --- Neon's glowing edges, signs and sky ---
+  /** Each building's edges, in pieces: where each is, and how to put it out. */
+  const [barMeshes, halos]: [THREE.Mesh[], THREE.Mesh[]] = [[], []];
+  const edgePieces = new Map<number, { at: Vec; out: () => void }[]>();
+  if (neon) {
+    for (const mesh of bars.meshes(barMaterial(), chunkOf, ({ at, id }, out) => {
+      if (id < 0) return;
+      if (arena.boxes[id]?.look !== 'building') return onRemove(id, out);
+      const list = edgePieces.get(id);
+      if (list) list.push({ at, out });
+      else edgePieces.set(id, [{ at, out }]);
+    })) {
+      addPart(mesh);
+      barMeshes.push(mesh);
+    }
+    world.add(neon.signs, neon.group);
+  }
+  /** High: the soft glow round the lines, made the first time it's wanted. It's the same lines again, drawn wider. */
+  function setHalos(on: boolean) {
+    if (on && halos.length === 0) {
+      const material = barMaterial(true, true);
+      for (const { geometry } of barMeshes) {
+        const halo = new THREE.Mesh(geometry, material);
+        halo.name = 'neon glow';
+        halo.renderOrder = 1;
+        addPart(halo);
+        halos.push(halo);
+      }
+    }
+    for (const part of parts) if (halos.includes(part.mesh)) part.range = on ? mood.fogFar : -Infinity;
+  }
+  /** Breaks a building's edges, and its sign, round where rockets hit it. */
+  function breakEdges(index: number, gone: readonly { at: Vec; reach: number }[]) {
+    const near = gone.map(({ at, reach }) => ({ at: at as Vec, reach: reach * EDGES_BREAK }));
+    neon!.dim(index, near);
+    const pieces = edgePieces.get(index) ?? [];
+    edgePieces.set(index, pieces.filter(({ at, out }) => {
+      const hit = near.some((g) => Math.hypot(at[0] - g.at[0], at[1] - g.at[1], at[2] - g.at[2]) < g.reach);
+      if (hit) out();
+      return !hit;
+    }));
+  }
+
   // --- Trees, one instanced mesh per part ---
   const spot = new THREE.Object3D();
   const color = new THREE.Color();
   const WHITE = new THREE.Color(0xffffff);
   /** How the high-poly trees near you and the simple ones past them take turns. */
   const fading = createFading();
-  const barkMaterial = face(litMaterial({ color: 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
+  const barkMaterial = face(litMaterial({ color: neon ? NEON.trunk : 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
   // High: tree tops sway in the wind; trunks stay put.
   const leavesMaterial = () => {
     const material = litMaterial({ roughness: 0.85, flatShading: true });
     if (built('wind')) sway(material, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
-    return face(material, 'leaves', { repeat: 3, bump: 3 });
+    face(material, 'leaves', { repeat: 3, bump: 3 });
+    if (neon) selfLit(material, LEAVES_LIT);
+    return material;
   };
   const leafMaterial = leavesMaterial();
   const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
@@ -1611,9 +1830,9 @@ export function createWorld(arena: Arena, rung: number): World {
    * One piece of something there are lots of: its shape, its look, its colors if they vary, and its
    * shadow if that sways. `shade` is how bright it is if it's always the same.
    */
-  interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null; shade?: number }
+  interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null; shade?: number; dye?: number }
   /** Everything someone in disguise can turn into, in pieces, and how big it is. `fine` is its high-poly pieces, if the map has them. */
-  const costumes = new Map<DisguiseKind, { pieces: Piece[]; fine: { stamp: Stamp; tints?: number[]; shade?: number }[]; size: number }>();
+  const costumes = new Map<DisguiseKind, { pieces: Piece[]; fine: { stamp: Stamp; tints?: number[]; shade?: number; dye?: number }[]; size: number }>();
   /** Never more people in disguise than this in a game. */
   const MOST_PROPS = 16;
   /** Every tree, for the high-poly ones, and the simple ones they take the place of. */
@@ -1695,7 +1914,7 @@ export function createWorld(arena: Arena, rung: number): World {
       ...fronds,
       ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => unindexed(new THREE.SphereGeometry(0.22, 8, 6).translate(0.5 + dx!, 5.85, dz!))),
     ]),
-    [0x4f9a3f, 0x5aa845]);
+    neon ? [...NEON.leaves] : [0x4f9a3f, 0x5aa845]);
 
   /** The high-poly trees, wherever there are any or someone in disguise could be one. */
   let grove: Grove | null = null;
@@ -1705,8 +1924,9 @@ export function createWorld(arena: Arena, rung: number): World {
     const look = (version: 'full' | 'lighter') => {
       const material = litMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
       if (built('wind')) sway(material, wind, LEAF_SWAY, 0, 1, 'hd-tree', false, false, true);
-      woodAndLeaves(material, built('wind'));
+      woodAndLeaves(material, built('wind'), neon ? NEON.bark : undefined);
       face(material, 'bark', { repeat: 2, bump: 3 });
+      if (neon) selfLit(material, LEAVES_LIT, 'vLeaf > 0.5');
       fades(material, fading, version);
       const shadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 0, 1, 'hd-tree-shadow', true) : new THREE.MeshDepthMaterial();
       fades(shadow, fading, version);
@@ -1735,7 +1955,7 @@ export function createWorld(arena: Arena, rung: number): World {
     ...[-1, 1].map((side) => colored(new THREE.BoxGeometry(0.05, 0.07, 0.18).translate(side * 0.39, 0.72, 0), 0x4f595d)),
   ]);
   const crateFaces = new Faces();
-  crateFaces.setColor(0xffffff, 0.95);
+  crateFaces.setColor(crateDye, 0.95);
   const half = CRATE_SIZE / 2;
   crateFaces.box(-half, half, 0, CRATE_SIZE, -half, half);
   const metal = litMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 });
@@ -1750,6 +1970,18 @@ export function createWorld(arena: Arena, rung: number): World {
     size: 1, pieces: [{ shape: mergeGeometries(crateFaces.meshes(crateMaterial).map((m) => m.geometry)), material: crateMaterial }],
     fine: wears('crate') ? [{ stamp: stampOf('crate'), shade: 0.95 }] : [],
   });
+  if (neon) {
+    // With the same glowing edges as the real ones, and in their colors.
+    const frame = new Bars();
+    for (const [from, to] of blockEdges(-half, half, 0, CRATE_SIZE, -half, half)) frame.add(from, to, CRATE_EDGE, NEON.crate.edge);
+    const [edges] = frame.meshes(barMaterial(), () => '');
+    const costume = costumes.get('crate')!;
+    costume.pieces.push({ shape: edges!.geometry, material: edges!.material as THREE.Material });
+    if (costume.fine.length > 0) {
+      costume.fine[0]!.dye = crateDye;
+      costume.fine.push({ stamp: { shape: { full: edges!.geometry, lighter: edges!.geometry }, material: edges!.material as THREE.Material, casts: false } });
+    }
+  }
   if (squares && hedgeSpots.length > 0) {
     const hedge = grown((fine) => hedgeTop([4, 1.2, 1], fine), leafySurface);
     const pieces = new Map<number, Stamp>();
@@ -1782,11 +2014,11 @@ export function createWorld(arena: Arena, rung: number): World {
     return color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100);
   }
   /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
-  function stand(mesh: THREE.InstancedMesh, i: number, at: Place, size: number, tints?: number[], shade = 1) {
+  function stand(mesh: THREE.InstancedMesh, i: number, at: Place, size: number, tints?: number[], shade = 1, dye = 0xffffff) {
     placeAt(at, size);
     mesh.setMatrixAt(i, spot.matrix);
     if (tints) mesh.setColorAt(i, tinge(at, tints));
-    else if (shade !== 1) mesh.setColorAt(i, color.setScalar(shade));
+    else if (shade !== 1 || dye !== 0xffffff) mesh.setColorAt(i, color.set(dye).multiplyScalar(shade));
   }
   for (const [kind, list] of [['bush', arena.bushes], ['trashcan', arena.trashcans]] as const) {
     const costume = costumes.get(kind)!;
@@ -1851,7 +2083,7 @@ export function createWorld(arena: Arena, rung: number): World {
     for (const { kind, version, size, set, meshes } of propMeshes) {
       const these = near.filter((p) => p.kind === kind && versionOf(p) === version).slice(0, MOST_PROPS);
       meshes.forEach((mesh, k) => {
-        these.forEach((p, i) => stand(mesh, i, p, size, set[k]!.tints, set[k]!.shade));
+        these.forEach((p, i) => stand(mesh, i, p, size, set[k]!.tints, set[k]!.shade, set[k]!.dye));
         mesh.count = these.length;
         mesh.visible = these.length > 0;
         mesh.instanceMatrix.needsUpdate = true;
@@ -1926,9 +2158,9 @@ export function createWorld(arena: Arena, rung: number): World {
 
   // --- Light ---
   // The sky lights things too (see environment()), so the sun and the fill light are a bit gentler.
-  const sun = new THREE.DirectionalLight(mood.sun, 2.4);
+  const sun = new THREE.DirectionalLight(mood.sun, mood.light?.sun ?? 2.4);
   sun.position.copy(toSun);
-  const hemi = new THREE.HemisphereLight(mood.horizon, mood.ground, 0.55);
+  const hemi = new THREE.HemisphereLight(mood.light?.above ?? mood.horizon, mood.light?.below ?? mood.ground, mood.light?.sky ?? 0.55);
   /** The shadows being cast now: none, normal or big. */
   let shadows: 'none' | 'normal' | 'big' = 'none';
   function setShadows(next: typeof shadows) {
@@ -1962,6 +2194,10 @@ export function createWorld(arena: Arena, rung: number): World {
     const on = (step: Parameters<typeof has>[1]) => has(now, step);
     // These can come and go at any time.
     setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
+    // Neon's sky is the same at every level, and it has no clouds.
+    neon?.setLook(on('materials'), on('finish') && on('bloom'), on('finish'));
+    setHalos(on('finish') && on('bloom'));
+    if (neon) return;
     if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
     if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));
     if (hdSky) hdSky.visible = on('hdSky');
@@ -2086,6 +2322,7 @@ export function createWorld(arena: Arena, rung: number): World {
     strip(index, spots) {
       const box = builtOf(arena).boxes[index]!;
       const gone = trimGone(box, spots);
+      if (neon) breakEdges(index, gone.map(({ at, reach }) => ({ at: [...at], reach })));
       bites?.set(index, gone);
       const pieces = loose.get(index);
       if (!pieces) return;
@@ -2159,6 +2396,7 @@ export function createWorld(arena: Arena, rung: number): World {
     },
     update(time) {
       clock.value = time;
+      neon?.update(time);
       if (water) water.position.y = -0.6 + Math.sin(time * 0.8) * 0.08;
       if (waterNormals) waterNormals.offset.set(time * 0.004, time * 0.0025);
       if (foam && foamMap) {
@@ -2171,7 +2409,8 @@ export function createWorld(arena: Arena, rung: number): World {
     setRung,
     environment(renderer) {
       const room = new THREE.Scene();
-      room.add(has(now, 'hdSky') ? createHdSky(mood, mood.ground) : createPlainSky(mood, mood.ground, 400, 800));
+      if (neon) room.add(createNeonSky(arena.strip!));
+      else room.add(has(now, 'hdSky') ? createHdSky(mood, mood.ground) : createPlainSky(mood, mood.ground, 400, 800));
       const maker = new THREE.PMREMGenerator(renderer);
       const target = maker.fromScene(room, 0.02);
       maker.dispose();

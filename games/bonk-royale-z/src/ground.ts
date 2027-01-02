@@ -48,6 +48,9 @@ export const STANDS: Record<GroundItem, Stand> = {
   log: { way: 'leans' },
   car: { way: 'leans' },
   bench: { way: 'leans' },
+  cube: { way: 'leans' },
+  wall: { way: 'leans' },
+  pyramid: { way: 'level', tilt: 0.4 },
   fence: { way: 'along', tilt: 3 },
   hedge: { way: 'along', tilt: 1.2 },
   // What lies on the ground. Roads and lawns are the ground, a hair higher (`RAISE` in arena.ts), and paint is on the road.

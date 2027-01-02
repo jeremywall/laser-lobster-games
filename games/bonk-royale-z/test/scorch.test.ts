@@ -111,6 +111,7 @@ test('marks lie on what they are on: none floats, and none hangs over an edge', 
 
 test('on the ground a mark follows the slope, with none of it under the ground', () => {
   let steepest = 0;
+  // Neon's creases are sharper than any other ground, so a mark across one is a little higher over it.
   for (const a of maps) {
     const random = seeded(a.seed);
     for (let i = 0; i < 150; i++) {
@@ -124,7 +125,7 @@ test('on the ground a mark follows the slope, with none of it under the ground',
         const laid = layScorch(a, [1, x, y, z, 0], cells)!;
         for (const [px, py, pz] of spotsOf(laid)) {
           const over = py - raise - groundAt(a, px, pz);
-          assert.ok(over > 0 && over < 0.12, `${nameOf(a)}: ${over} over the ground at ${px}, ${pz}`);
+          assert.ok(over > 0 && over < (a.kind === 'neon' ? 0.16 : 0.12), `${nameOf(a)}: ${over} over the ground at ${px}, ${pz}`);
         }
         // It's as big along a slope as on the flat.
         const first = new THREE.Vector3(...laid.at.slice(0, 3));

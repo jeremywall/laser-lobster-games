@@ -70,7 +70,8 @@ const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, 1], KeyW: [0, 1],
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
-const PRESSES: Record<string, Press> = {
+/** What each key does when it goes down. The numbers pick a map in the vote, and a weapon after it. */
+export const PRESSES: Record<string, Press> = {
   Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyX: 'shoulder', KeyG: 'gift', KeyB: 'emote', KeyT: 'disguise',
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6,
 };

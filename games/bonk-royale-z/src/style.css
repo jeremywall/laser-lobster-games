@@ -241,6 +241,13 @@
   .nr-bottom { flex-wrap: wrap; }
   .nr-card { width: 96px; font-size: 1rem; }
 }
+/* A phone on its side: all six maps in one row, with the heading and the clock on the screen too. */
+@media (max-height: 420px) {
+  .nr-vote { gap: 10px; padding: 10px; }
+  .nr-cards { gap: 8px; }
+  .nr-card { width: 84px; padding: 10px 4px 8px; font-size: 0.95rem; }
+  .nr-card-icon { font-size: 2rem; }
+}
 @media (pointer: fine) {
   .nr-buttons { display: none; }
 }
