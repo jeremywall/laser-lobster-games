@@ -11,6 +11,8 @@ const SPARE = 0.01;
 export class Nearby<T> {
   private readonly half: number;
   private readonly wide: number;
+  /** How many squares there are for each unit. */
+  private readonly per: number;
   private readonly across: number;
   private readonly squares: T[][];
 
@@ -18,13 +20,14 @@ export class Nearby<T> {
   constructor(half: number, wide: number) {
     this.half = half;
     this.wide = wide;
+    this.per = 1 / wide;
     this.across = Math.ceil((half * 2) / wide);
     this.squares = Array.from({ length: this.across * this.across }, () => []);
   }
 
   /** Which row or column of squares this is in. */
   private square(n: number): number {
-    return Math.floor(Math.min(this.across - 1, Math.max(0, (n + this.half) / this.wide)));
+    return Math.floor(Math.min(this.across - 1, Math.max(0, (n + this.half) * this.per)));
   }
 
   /** Adds something that reaches over this rectangle. In each square, things stay in the order they were added. */
@@ -47,8 +50,8 @@ export class Nearby<T> {
   /** Everything that could reach (x, z), or undefined if that's off the map. This one's asked all through a match, so it's as quick as can be. */
   at(x: number, z: number): readonly T[] | undefined {
     const { across } = this;
-    const i = ((x + this.half) / this.wide) | 0;
-    const k = ((z + this.half) / this.wide) | 0;
+    const i = ((x + this.half) * this.per) | 0;
+    const k = ((z + this.half) * this.per) | 0;
     return i >= 0 && i < across && k >= 0 && k < across ? this.squares[k * across + i] : undefined;
   }
 
