@@ -50,6 +50,7 @@ jobs:
       branch: ${{ steps.pick.outputs.branch }}
       unsaved: ${{ steps.pack.outputs.unsaved }}
       carry_on: ${{ steps.carry-on.outputs.carry_on }}
+      times: ${{ steps.times.outputs.times }}
     # GH_TOKEN is set only on the steps that label and comment. In "Run Claude" it
     # would win over the app token, and the workflow's token can't open pull requests.
     env:
@@ -347,6 +348,7 @@ jobs:
       # everything Claude saw and this repository is public, so only the totals and plain command names
       # leave this machine. It's only a report: if it fails, the build carries on.
       - name: Report where the time went
+        id: times
         if: always() && steps.pick.outputs.number && steps.going.outputs.going == 'true'
         continue-on-error: true
         timeout-minutes: 2
@@ -354,10 +356,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ steps.pick.outputs.number }}
           ENDED: ${{ steps.going.outputs.ended }}
+          TIMES_FILE: ${{ runner.temp }}/times.json
         run: |
           gh api -H "Accept: application/vnd.github.raw" \
             "repos/$GH_REPO/contents/tools/session-times/src/main.ts?ref=main" > "$RUNNER_TEMP/session-times.ts"
           env -u GH_TOKEN node "$RUNNER_TEMP/session-times.ts" > "$RUNNER_TEMP/times.md"
+          echo "times=$(jq -c . "$TIMES_FILE")" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/times.md" >> "$GITHUB_STEP_SUMMARY"
           gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/times.md"
 
@@ -498,3 +502,37 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash .github/scripts/save-work.sh
+
+  # Adds this build to the log behind docs/harness-dashboard.html, on the harness-data branch. It's a job of
+  # its own for the same reason as `save`, and the next build doesn't wait for it.
+  log:
+    needs: work
+    if: always() && needs.work.outputs.number
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Add this build to the log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          NUMBER: ${{ needs.work.outputs.number }}
+          TIMES: ${{ needs.work.outputs.times }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node tools/harness-log/src/main.ts

@@ -34,7 +34,8 @@ repository was public.
    a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
 5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
-   request. A second comment says where the time went (see "Where the time goes").
+   request. A second comment says where the time went (see "Where the time goes"), and the build
+   is added to the log behind the dashboard (see "The dashboard").
 6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
    pushes them to the same branch.
 7. **It merges itself.** When `checks.yml` passes on the pull request, `harness-automerge.yml`
@@ -168,6 +169,24 @@ git, and files, with the five slowest commands. A finishing session gets its own
 - **Only totals and plain command names are shown,** never what a command printed, as the record holds everything
   Claude saw and the repository is public. It's gone when the machine is.
 - **Left out:** the session that sorts out a conflict, which comes later. If the report fails, the build carries on.
+
+### The dashboard
+
+[The dashboard](https://jeremywall.github.io/laser-lobster-games/harness-dashboard.html) charts how long builds
+take, how much of that is tests, how long the tests take on GitHub, and how builds ended. It filters by date,
+game touched, ticket type and result, and a filtered view can be bookmarked.
+
+- **The log** is `builds.jsonl` on the `harness-data` branch, one line for each build. The `log` job in
+  `harness.yml` adds a line with `tools/harness-log` when the build is over. The branch holds nothing else, so
+  the log never touches `main`, starts no checks and deploys nothing. Don't merge or delete it.
+- **Games touched** are the folders in `games/` that the pull request changed, with the lines changed in each. A
+  build with no pull request goes by the issue's `game:` labels. The log also says which other parts changed.
+- **The page** is one file, `docs/harness-dashboard.html`, and has no server: the browser reads the log from GitHub,
+  which can be 5 minutes behind. GitHub Pages serves it from the `docs` folder on `main` (Settings > Pages >
+  Deploy from a branch > `main`, `/docs`), so everything in `docs` is on that site too.
+- **Builds before January 2, 2027** were filled in from GitHub's own records. Those can't say what Claude spent its
+  time on, so they show as "Claude, not split up". For a few early ones the issue isn't known.
+- **If a line is missing,** the build carried on without it. Run `tools/harness-log` by hand with that run's number.
 
 ## Versions
 
@@ -355,6 +374,8 @@ merging, keeps its label.
 | `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
+| `tools/harness-log` | Adds each build to the log on `harness-data` |
+| `docs/harness-dashboard.html` | Charts of the log |
 | `tools/session-times` | Says where a build's time went; `harness.yml` fetches it from `main` |
 | `tools/test-runner` | What `pnpm test` runs: counts the tests, runs them and prints how far along it is |
 | `CLAUDE.md` | Project rules Claude follows on every run |
