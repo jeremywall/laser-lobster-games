@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { touching } from '@lobster/dogfight/world';
 import { ARCHES, BALLOONS, BASKET, groundAt, HYDRANT, ISLANDS, LIGHTHOUSE, PALMS, STACKS } from './world.ts';
 import { ball, Build, skin } from './shapes.ts';
 
@@ -17,7 +18,10 @@ const CLOUD: readonly (readonly [x: number, y: number, z: number, r: number])[] 
 ];
 export function cloudShape(modest = false): THREE.BufferGeometry {
   const b = new Build();
-  for (const [x, y, z, r] of CLOUD) b.add(new THREE.IcosahedronGeometry(r, r > 3.5 && !modest ? 2 : 1), WHITE, { at: [x, y, z] });
+  CLOUD.forEach(([x, y, z, r], i) => {
+    const hidden = (p: THREE.Vector3) => CLOUD.some(([ox, oy, oz, or], k) => k !== i && Math.hypot(p.x - ox, p.y - oy, p.z - oz) < or * 0.95);
+    b.add(new THREE.IcosahedronGeometry(r, r > 3.5 && !modest ? 2 : 1), WHITE, { at: [x, y, z], hidden });
+  });
   return b.done();
 }
 
@@ -26,8 +30,8 @@ export function islandShape(modest = false): THREE.BufferGeometry {
   const b = new Build();
   const up = [0, 1, 0] as const;
   for (const isle of ISLANDS) {
-    const round = modest ? 24 : 32;
-    const rings = Math.round(isle.wide / (modest ? 8 : 6.5));
+    const round = modest ? 22 : 30;
+    const rings = Math.round(isle.wide / (modest ? 9 : 7));
     const spot = (ring: number, i: number) => {
       const a = (i / round) * Math.PI * 2;
       const r = (ring / rings) * isle.wide;
@@ -55,7 +59,7 @@ export function islandShape(modest = false): THREE.BufferGeometry {
       const r = isle.wide * (0.42 + 0.34 * ((i * 0.618) % 1));
       const [x, z] = [isle.x + Math.cos(a) * r, isle.z + Math.sin(a) * r];
       const big = 2.8 + (i % 3) * 0.6;
-      b.add(new THREE.IcosahedronGeometry(big, modest ? 0 : 1), LEAF, { at: [x, groundAt(x, z) - big * 0.45, z], size: [1.25, 1, 1.25] });
+      b.add(new THREE.IcosahedronGeometry(big, modest ? 0 : 1), LEAF, { at: [x, groundAt(x, z) - big * 0.45, z], size: [1.25, 1, 1.25], hidden: (p) => p.y < groundAt(p.x, p.z) });
     }
   }
   return b.done();
@@ -72,14 +76,14 @@ function palm(b: Build, { a, b: top, r }: (typeof PALMS)[number], modest: boolea
   const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...top)];
   const way = to.clone().sub(from);
   // The trunk bends a little, inside what's solid.
-  const joints = modest ? 3 : 5;
+  const joints = modest ? 2 : 3;
   const at = (t: number) => from.clone().addScaledVector(way, t).add(new THREE.Vector3(0, Math.sin(t * Math.PI) * 0.5, 0));
   for (let i = 0; i < joints; i++) {
     const [low, high] = [at(i / joints), at((i + 1) / joints)];
     const piece = high.clone().sub(low);
-    b.add(new THREE.CylinderGeometry(r * (0.78 - 0.05 * i), r * (0.6 - 0.05 * i), piece.length(), modest ? 6 : 8, 1, true), i % 2 ? '#b9814a' : '#cb935a', { at: low.add(high).multiplyScalar(0.5).toArray(), turn: along(piece) });
+    b.add(new THREE.CylinderGeometry(r * (0.78 - 0.05 * i), r * (0.6 - 0.05 * i), piece.length(), modest ? 5 : 6, 1, true), i % 2 ? '#b9814a' : '#cb935a', { at: low.add(high).multiplyScalar(0.5).toArray(), turn: along(piece) });
   }
-  const leaves = modest ? 6 : 8;
+  const leaves = modest ? 5 : 6;
   const [tx, ty, tz] = top;
   for (let i = 0; i < leaves; i++) {
     const turn = (i / leaves) * Math.PI * 2 + tx;
@@ -94,15 +98,14 @@ function palm(b: Build, { a, b: top, r }: (typeof PALMS)[number], modest: boolea
     for (let k = 0; k < 3; k++) {
       for (const side of [1, -1]) {
         const corners = [edge(k, 0), edge(k + 1, 0), edge(k + 1, side), edge(k, side)];
-        const n = [-s * side * 0.35, 1, c * side * 0.35] as const;
-        const under = [-n[0], -1, -n[2]] as const;
-        const [front, back] = side > 0 ? [[...corners].reverse(), corners] : [corners, [...corners].reverse()];
-        b.face(front, front.map(() => n), i % 2 ? '#3cae52' : LEAF);
-        b.face(back, back.map(() => under), LEAF);
+        b.face(side > 0 ? corners.reverse() : corners, corners.map(() => [-s * side * 0.35, 1, c * side * 0.35] as const), i % 2 ? '#3cae52' : LEAF);
       }
+      // From underneath it's flat.
+      const under = [edge(k, 1), edge(k + 1, 1), edge(k + 1, -1), edge(k, -1)].reverse();
+      b.face(under, under.map(() => [0, -1, 0] as const), LEAF);
     }
   }
-  for (let i = 0; i < 3; i++) b.add(ball(0.62, 6, 5), '#7a4a2a', { at: [tx + Math.cos(i * 2.1) * 0.9, ty - 0.1, tz + Math.sin(i * 2.1) * 0.9] });
+  for (let i = 0; i < (modest ? 0 : 3); i++) b.add(new THREE.IcosahedronGeometry(0.66, 0), '#7a4a2a', { at: [tx + Math.cos(i * 2.1) * 0.9, ty - 0.1, tz + Math.sin(i * 2.1) * 0.9] });
 }
 
 function lighthouse(b: Build, n: (sides: number) => number): void {
@@ -137,7 +140,7 @@ function hydrant(b: Build, n: (sides: number) => number): void {
   // Bolts round the collar.
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    b.add(ball(0.85, 6, 5), CREAM, { at: [x + Math.cos(a) * r * 1.06, y + high - 1.7, z + Math.sin(a) * r * 1.06] });
+    b.add(new THREE.IcosahedronGeometry(0.85, 0), CREAM, { at: [x + Math.cos(a) * r * 1.06, y + high - 1.7, z + Math.sin(a) * r * 1.06] });
   }
   for (const a of [turn, turn + Math.PI]) {
     const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
@@ -161,10 +164,14 @@ function hydrant(b: Build, n: (sides: number) => number): void {
 export function thingsShape(modest = false): THREE.BufferGeometry {
   const b = new Build();
   const n = (sides: number) => (modest ? Math.max(6, Math.round(sides * 0.7)) : sides);
+  const rocks = [...ARCHES, ...STACKS];
   const rock = (o: (typeof ARCHES)[number], color: string) => {
     const a = new THREE.Vector3(...o.a);
     const way = new THREE.Vector3(...o.b).sub(a);
-    b.add(new THREE.CapsuleGeometry(o.r, way.length(), 3, n(14)), color, { at: a.addScaledVector(way, 0.5).toArray(), turn: along(way), finish: 'rock' });
+    b.add(new THREE.CapsuleGeometry(o.r, way.length(), 2, n(13)), color, {
+      at: a.addScaledVector(way, 0.5).toArray(), turn: along(way), finish: 'rock',
+      hidden: (p) => p.y < -1 || rocks.some((other) => other !== o && touching(other, p.x, p.y, p.z, -0.4) !== null),
+    });
   };
   for (const o of ARCHES) rock(o, '#f0b27a');
   for (const o of STACKS) {
@@ -172,7 +179,7 @@ export function thingsShape(modest = false): THREE.BufferGeometry {
     // Grass on top.
     b.add(new THREE.SphereGeometry(o.r + 0.15, n(14), 5, 0, Math.PI * 2, 0, 1.15), '#6fd66c', { at: [...o.b] });
   }
-  for (const o of [...ARCHES, ...STACKS]) {
+  for (const o of rocks) {
     for (const [x, y, z] of [o.a, o.b]) if (y < 0) b.add(new THREE.CircleGeometry(o.r * 1.5, 18), FOAM, { at: [x, 0.3, z], turn: [-Math.PI / 2, 0, 0], finish: 'bright' });
   }
   for (const o of PALMS) palm(b, o, modest);

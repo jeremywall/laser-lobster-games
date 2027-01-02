@@ -205,6 +205,10 @@ export const createLook = (breedOf: (id: string) => number): Look => ({
         (sea.material.uniforms.time as { value: number }).value = clock.value = time;
         for (const d of everyone) puppyOf(d.id).step(d, everyone, dt, time);
         bodies.count = edges.count = propellers.count = Math.min(planes.length, MOST_PLANES);
+        // Nearest first, as only the near ones' puppies have outlines.
+        const away = (d: DrawnPlane) => camera.position.distanceTo(spot.set(d.plane.x, d.plane.y, d.plane.z));
+        planes.sort((a, b) => away(a) - away(b));
+        const near = planes.filter((d) => away(d) < (modest ? 60 : 130)).length;
         planes.slice(0, MOST_PLANES).forEach((d, i) => {
           const p = puppyOf(d.id);
           const hurt = Math.min(1, Math.max(0, (HURT - d.plane.health) / HURT));
@@ -214,7 +218,7 @@ export const createLook = (breedOf: (id: string) => number): Look => ({
           bodies.setColorAt(i, d.color);
           edges.setMatrixAt(i, at);
           flaps.setXYZW(i, p.turn, p.pull, hurt > 0 ? 1 : 0, p.phase);
-          propellers.setMatrixAt(i, turned.makeRotationZ(time * 9 + i).setPosition(0, 0, 2.55).premultiply(at));
+          propellers.setMatrixAt(i, turned.makeRotationZ(time * 9 + p.phase).setPosition(0, 0, 2.55).premultiply(at));
           pups.setMatrixAt(i, turned.makeRotationFromEuler(turning.set(-p.up, p.look, p.lean, 'YXZ')).setPosition(SEAT).premultiply(at));
           poses.setXYZW(i, breedOf(d.id), 0, p.bark, p.phase);
           // White puffs from under the tail.
@@ -254,8 +258,9 @@ export const createLook = (breedOf: (id: string) => number): Look => ({
         });
         chutes.count = chuteEdges.count = down.length;
         chutes.instanceColor!.needsUpdate = true;
-        pups.count = pupEdges.count = Math.min(MOST_PLANES, planes.length + down.length);
+        pups.count = Math.min(MOST_PLANES, planes.length + down.length);
         // The outlines are in the same places.
+        pupEdges.count = down.length > 0 ? pups.count : near;
         pupEdges.instanceMatrix.array.set(pups.instanceMatrix.array);
         pups.instanceMatrix.needsUpdate = pupEdges.instanceMatrix.needsUpdate = flaps.needsUpdate = poses.needsUpdate = true;
 
@@ -265,7 +270,7 @@ export const createLook = (breedOf: (id: string) => number): Look => ({
           const { woof } = puppyOf(d.id);
           if (woof === 0 || woofs.count === MOST_PLANES) continue;
           // Beside it on the screen, so it's not in the way of what's ahead. Bigger far off.
-          const far = camera.position.distanceTo(spot.set(d.plane.x, d.plane.y, d.plane.z));
+          const far = away(d);
           way.set(-1, 0, 0).transformDirection(camera.matrixWorld).multiplyScalar(4.2 + far * 0.012);
           spot.add(way);
           spot.y += 1.8;

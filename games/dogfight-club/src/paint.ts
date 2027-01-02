@@ -157,9 +157,10 @@ export function createPaint({ moving, cloud }: Kind = {}): THREE.ShaderMaterial 
       void main() {
         #ifdef CLOUD
           // Thinner the nearer it is, in a fine, still pattern.
-          if (smoothstep(${DISSOLVE.gone.toFixed(1)}, ${DISSOLVE.whole.toFixed(1)}, vFar) < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) + 0.001) discard;
+          float whole = smoothstep(${DISSOLVE.gone.toFixed(1)}, ${DISSOLVE.whole.toFixed(1)}, vFar);
+          if (whole < 1.0 && whole <= fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;
         #endif
-        vec3 land = mix(sand, mix(grass, top, smoothstep(23.0, 23.6, vHigh)), smoothstep(3.3, 3.6, vHigh));
+        vec3 land = mix(sand, mix(grass, top, smoothstep(23.0, 23.6, vHigh)), smoothstep(4.3, 4.7, vHigh));
         vec3 color = mix(vColor, land, vLand);
         // Bands in the rock.
         color *= 1.0 - 0.1 * vRock * smoothstep(0.55, 0.6, abs(fract(vHigh * 0.075) * 2.0 - 1.0));
