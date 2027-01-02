@@ -11,7 +11,7 @@ export interface Corner { x: number; z: number; f: number; y: number }
 export interface Fold { x: number; z: number; r: number; h: number; corners: readonly Corner[] }
 
 /** Change these to tune the mountains on the map: how many, how wide (the radius) and how steep their steepest face is. */
-export const MOUNTAINS: { count: number; radius: [number, number]; steep: [number, number] } = { count: 7, radius: [34, 58], steep: [0.34, 0.42] };
+export const MOUNTAINS: { count: number; radius: [number, number]; steep: [number, number] } = { count: 7, radius: [34, 54], steep: [0.34, 0.42] };
 /** The town reaches this far to each side of the middle of its main road, and this far along it from the middle of the map. */
 export const TOWN = { wide: 46, long: 130 };
 /** Half as wide as the main road, and as the ones across it. */

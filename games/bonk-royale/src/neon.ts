@@ -23,7 +23,7 @@ export const NEON = {
   grid: 0xb01c9c, townGrid: 0x1596b4, roadLine: 0x22b8d8, dash: 0xc0a0d8,
   mountain: 0x1d0f38, mountainEdge: 0xe04ab8, farEdge: 0xa63aa8,
   /** Buildings' walls, and what their edges and everybody's cover glow. */
-  walls: [0x1d1433, 0x181a3a, 0x26123a, 0x142036], edges: [0x28c8f0, 0xf05ab8, 0x5a86ff, 0xff8f6a],
+  walls: [0x1d1433, 0x181a3a, 0x26123a, 0x142036], edges: [0x28c8f0, 0xf05ab8, 0x5a86ff, 0xffa06a],
   cover: 0x2a1a48, crate: 0x4a2c62, crateEdge: 0xffa070, rock: 0x35285a, rockEdge: 0x6a78c8,
   cars: [0x8a2f74, 0x2c6a90, 0x54489c, 0xa89cc0, 0x23203a],
   trunk: 0x2a1c3c, leaves: [0xff6ab4, 0x3cc4e0],
@@ -297,7 +297,11 @@ export function drawNeon(faces: NeonFaces, b: Box, arena: Arena): void {
     case 'rock': {
       // A lump of crystal: every one of its 20 faces is its own.
       const shape = new THREE.IcosahedronGeometry(1, 0);
-      shape.rotateY((b.tint % 628) / 100).scale((x1 - x0) / 1.66, (h - y) / 1.25, (z1 - z0) / 1.66).translate((x0 + x1) / 2, y + (h - y) * 0.3, (z0 + z1) / 2);
+      shape.rotateY((b.tint % 628) / 100).computeBoundingBox();
+      // As big as what stops you, and a little way into the ground.
+      const size = shape.boundingBox!.getSize(new THREE.Vector3());
+      const foot = y - (h - y) * 0.35;
+      shape.translate(0, -shape.boundingBox!.min.y, 0).scale((x1 - x0) / size.x, (h - foot) / size.y, (z1 - z0) / size.z).translate((x0 + x1) / 2, foot, (z0 + z1) / 2);
       const at = shape.getAttribute('position');
       const corner = (i: number): Point => [at.getX(i), at.getY(i), at.getZ(i)];
       for (let i = 0; i < at.count; i += 3) faces.face([corner(i), corner(i + 1), corner(i + 2)], NEON.rock, [NEON.rockEdge, 0.035]);
