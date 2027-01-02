@@ -1,6 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
-import { Bot } from './bot.ts';
+import { Bot, levelOf, Pack } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { TICK_MS } from './tuning.ts';
@@ -12,7 +12,9 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id));
-    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
+    const drivers = ctx.players.filter((p) => p.isBot).map((p) => p.id);
+    const pack = new Pack(drivers);
+    const bots = drivers.map((id) => new Bot(id, Math.random, levelOf(ctx.options.bots), pack));
     const pace = new Pace(performance.now(), TICK_MS);
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {

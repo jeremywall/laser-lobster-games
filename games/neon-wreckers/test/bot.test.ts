@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PADS, RIM_RADIUS } from '../src/arena.ts';
-import { Bot, look } from '../src/bot.ts';
+import { Bot, levelOf, look, Pack } from '../src/bot.ts';
+import type { Level } from '../src/bot.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match } from '../src/match.ts';
 import type { How, State } from '../src/shared.ts';
@@ -24,7 +25,7 @@ function step(m: Match, bots: Bot[]): void {
   m.tick();
 }
 
-test('whole games of bots: nobody\'s stuck for long, every weapon gets used and wrecks somebody, and none gets far more than the rest', () => {
+test('whole games of Hard bots: nobody\'s stuck for long, every weapon gets used and wrecks somebody, and none gets far more than the rest', () => {
   const how: Record<How, number> = { ram: 0, laser: 0, missile: 0, mine: 0, blast: 0, slick: 0, magnet: 0 };
   let flights = 0;
   let repairs = 0;
@@ -34,7 +35,7 @@ test('whole games of bots: nobody\'s stuck for long, every weapon gets used and 
     const random = dice(g * 7919 + 3);
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const m = new Match(ids, random);
-    const bots = ids.map((id) => new Bot(id, random));
+    const bots = ids.map((id) => new Bot(id, random, 'hard', new Pack(ids)));
     const slow = new Map<string, number>();
     let seen = 0;
     let all = 0;
@@ -89,12 +90,12 @@ test('bots only know what a player could see', () => {
 });
 
 /** One bot, with the other car parked somewhere. */
-function alone(at: [x: number, z: number, yaw: number], other: [x: number, z: number], seed = 9) {
+function alone(at: [x: number, z: number, yaw: number], other: [x: number, z: number], seed = 9, level: Level = 'hard') {
   const m = playing(['a', 'b']);
   for (const p of m.pads) Object.assign(p, { holds: null, wait: 999 });
   const a = put(m.car('a')!, ...at);
   const b = put(m.car('b')!, ...other, 0);
-  return { m, a, b, bot: new Bot('a', dice(seed)) };
+  return { m, a, b, bot: new Bot('a', dice(seed), level) };
 }
 function until(m: Match, bot: Bot, seconds: number, done: () => boolean | void): boolean {
   for (let t = 0; t < seconds; t += DT) {
@@ -143,11 +144,12 @@ test('bots use every weapon when it makes sense, and not straight away when it d
   }
 });
 
-test('bots aren\'t perfect shots', () => {
+/** The share of a bot's lasers that hit a weaving car. */
+function aim(level: Level): number {
   let shots = 0;
   let hits = 0;
-  for (let seed = 1; seed <= 12; seed++) {
-    const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed);
+  for (let seed = 1; seed <= 24; seed++) {
+    const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed * 1_000_003, level);
     until(m, bot, 8, () => {
       shots += WEAPONS.laser.uses - a.uses;
       Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
@@ -157,10 +159,46 @@ test('bots aren\'t perfect shots', () => {
     });
     hits += a.landed;
   }
-  assert.ok(shots > 200 && hits > shots * 0.15 && hits < shots * 0.85, `${hits} hits from ${shots} shots`);
+  assert.ok(shots > 200, `only ${shots} shots on ${level}`);
+  return hits / shots;
+}
+
+test('bots aren\'t perfect shots, and Easy ones are the worst', () => {
+  const [easy, hard] = [aim('easy'), aim('hard')];
+  assert.ok(hard > 0.15 && hard < 0.85, `Hard ones hit with ${hard}`);
+  assert.ok(easy > 0.03 && easy < hard * 0.8, `Easy ones hit with ${easy}, and Hard ones with ${hard}`);
+});
+
+test('Easy bots wait before using what they\'ve picked up, and then do', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { m, a, b, bot } = alone([-8, 134, Math.PI / 2], [30, 134], seed * 1_000_003, 'easy');
+    let t = 0;
+    Object.assign(a, { weapon: 'laser', uses: WEAPONS.laser.uses });
+    until(m, bot, 20, () => {
+      // Always right in front.
+      Object.assign(b, { x: a.x + Math.sin(a.yaw) * 20, z: a.z + Math.cos(a.yaw) * 20, y: a.y, vx: a.vx, vz: a.vz, health: HEALTH });
+      if (a.uses < WEAPONS.laser.uses) return true;
+      t += DT;
+    });
+    assert.ok(t > 1 && t < 6, `seed ${seed}: it used it after ${t} s`);
+  }
+});
+
+test('even Easy bots don\'t miss a car that\'s standing still right in front of them', () => {
+  for (let seed = 1; seed <= 24; seed++) {
+    const { m, a, bot } = alone([-8, 134, Math.PI / 2], [12, 134], seed * 1_000_003, 'easy');
+    assert.ok(until(m, bot, 3, () => a.crashes > 0), `seed ${seed} missed it`);
+  }
 });
 
 test('the lobby can fill the game with bots', () => {
   assert.equal(manifest.bots, true);
   assert.equal(manifest.maxPlayers, 8);
+});
+
+test('the host picks how good the bots are, and it\'s Easy unless they say', () => {
+  const bots = manifest.options!.find((o) => o.key === 'bots')!;
+  assert.deepEqual(bots.choices.map((c) => c.value), ['easy', 'normal', 'hard']);
+  assert.deepEqual(bots.choices.map((c) => levelOf(c.value)), ['easy', 'normal', 'hard']);
+  assert.deepEqual(['', 'nonsense', undefined].map(levelOf), ['easy', 'easy', 'easy']);
 });
