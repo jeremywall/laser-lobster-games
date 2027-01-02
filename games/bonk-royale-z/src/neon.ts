@@ -9,7 +9,7 @@
 import type { Arena, Hill, Look, Strip, Tree } from './arena.ts';
 import { exact } from './hills.ts';
 import { foldDug, LOW, LOW_STEEP, mountain, TALL, TALL_STEEP, TALLEST } from './mountains.ts';
-import { digValley, planValley, shapeAt } from './valleys.ts';
+import { digFlat, planValley, shapeAt } from './valleys.ts';
 
 /** Where the town is: which way its road goes, where the side streets cross it, and how far out from the middle it reaches along it. */
 export interface NeonStrip { alongX: boolean; crossings: readonly number[]; reach: number }
@@ -124,8 +124,8 @@ export function neonLand(random: () => number, half: number, strip: NeonStrip): 
       const plan = planValley(random, 'canyon', exact(x), exact(z), random() * Math.PI * 2, fits);
       // A rough look at all of it first, as digging one takes a while and most don't fit.
       if (!plan || range(Math.ceil(plan.x0), plan.x1, 9).some((px) => range(Math.ceil(plan.z0), plan.z1, 9).some((pz) => !free(px, pz) && shapeAt(plan, px, pz) < -0.5))) continue;
-      const dug = digValley(plan, () => 0);
-      const folded = foldDug(dug.valley, random, TALL_STEEP);
+      const dug = digFlat(plan);
+      const folded = foldDug(dug, random, TALL_STEEP);
       let deepest = 0;
       for (const y of folded.heights) deepest = Math.min(deepest, y);
       if (place(dug.x, dug.z, { r: folded.half, h: deepest, valley: { ...folded, path: plan.path } })) canyon = hills.pop()!;

@@ -11,7 +11,7 @@
  * It's the same on the server and in every browser for the same reason too: sines and cosines go through `exact`,
  * and the rest is sums and square roots.
  */
-import { BIG_STEEP, exact, highest, lowest, thatMatter } from './hills.ts';
+import { BIG_STEEP, bigHeight, exact, highest, lowest, thatMatter } from './hills.ts';
 import type { BigShape } from './hills.ts';
 
 interface Kind { deep: [number, number]; long: [number, number]; wide: [number, number]; steep: [number, number] }
@@ -363,4 +363,63 @@ export function digValley(plan: ValleyPlan, land: (x: number, z: number) => numb
   const heights = new Float32Array(size * size);
   for (let k = near; k <= far; k++) for (let i = left; i <= right; i++) heights[(k - cz + half) * size + i - cx + half] = all[k * wide + i]!;
   return { x: x0 + cx, z: z0 + cz, r: half, h: lowestYet, valley: { half, heights, path: plan.path } };
+}
+
+/** What `digValley` would dig out of flat ground, for somewhere that only asks how deep it is at a few spots. */
+export interface FlatDig {
+  /** Where the middle of its grid would be, and how far out from there it'd go. */
+  x: number; z: number; half: number;
+  /** How high the ground is at (dx, dz) from there, which must be within `half`. */
+  height(dx: number, dz: number): number;
+}
+
+/** Digs a valley out of flat ground, just as `digValley` would, but only works out where its edge is. The rest waits until it's asked for. */
+export function digFlat(plan: ValleyPlan): FlatDig {
+  const [x0, z0] = [Math.floor(plan.x0), Math.floor(plan.z0)];
+  const [wide, deep] = [Math.ceil(plan.x1) - x0 + 1, Math.ceil(plan.z1) - z0 + 1];
+  const squares = new Map<number, Square>();
+  const squareOf = (i: number, k: number): Square => {
+    const [across, down] = [Math.floor(i / SQUARE), Math.floor(k / SQUARE)];
+    const name = across * 4096 + down;
+    let square = squares.get(name);
+    if (!square) squares.set(name, square = squareAt(plan, x0 + across * SQUARE, z0 + down * SQUARE, SQUARE));
+    return square;
+  };
+  const shapeOn = (i: number, k: number) => shapeAt(squareOf(i, k), x0 + i, z0 + k);
+  /** The first that's dug in a row, going one way along it from `i`, or -1 if none is. */
+  const edgeOf = (k: number, i: number, way: 1 | -1): number => {
+    while (i >= 0 && i < wide) {
+      const over = squareOf(i, k).low - RIM;
+      const shape = over > 0 ? 0 : shapeOn(i, k);
+      if (over <= 0 && lowest(0, shape, RIM) < 0) return i;
+      // On to the next square if there's nothing in this one. Otherwise, it's never steep enough to get down there any sooner than this.
+      if (over > 0) i = way > 0 ? (Math.floor(i / SQUARE) + 1) * SQUARE : Math.floor(i / SQUARE) * SQUARE - 1;
+      else i += way * Math.max(1, Math.floor((shape - RIM) / (BIG_STEEP * 2.2)));
+    }
+    return -1;
+  };
+  /** Each row with anything dug, and the first and the last that is. */
+  const rows: (readonly [k: number, first: number, last: number])[] = [];
+  for (let k = 0; k < deep; k++) {
+    const first = edgeOf(k, 0, 1);
+    if (first >= 0) rows.push([k, first, edgeOf(k, wide - 1, -1)]);
+  }
+  const [left, right] = [Math.min(...rows.map(([, first]) => first)), Math.max(...rows.map(([, , last]) => last))];
+  const [cx, cz] = [Math.round((left + right) / 2), Math.round((rows[0]![0] + rows.at(-1)![0]) / 2)];
+  // The furthest in each row is at one end of it or the other.
+  const reach = Math.max(...rows.flatMap(([k, first, last]) => [first, last].map((i) => (i - cx) * (i - cx) + (k - cz) * (k - cz))));
+  const half = Math.ceil(Math.sqrt(reach)) + 2;
+  const size = half * 2 + 1;
+  const heights = new Float32Array(size * size).fill(NaN);
+  const [x, z] = [x0 + cx, z0 + cz];
+  return {
+    x, z, half,
+    height(dx, dz) {
+      const [i, k] = [Math.floor(dx + half), Math.floor(dz + half)];
+      for (const at of [k * size + i, k * size + i + 1, (k + 1) * size + i, (k + 1) * size + i + 1]) {
+        if (Number.isNaN(heights[at])) heights[at] = Math.min(0, lowest(0, shapeOn(cx - half + (at % size), cz - half + Math.floor(at / size)), RIM));
+      }
+      return bigHeight({ half, heights }, dx, dz);
+    },
+  };
 }
