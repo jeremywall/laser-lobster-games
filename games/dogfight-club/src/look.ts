@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Drawing, DrawnPlane, Look } from '@lobster/dogfight/client';
 import { cloudShape, islandShape, planeShape, propellerShape, puffShape, thingsShape } from './models.ts';
+import { rounded } from './shapes.ts';
 import { createOutline, createPaint, createSeaPaint, createSky, INK } from './paint.ts';
 
 /** How Dogfight Club looks: sunny, round and friendly. */
@@ -37,10 +38,10 @@ export const look: Look = {
     const sea = new THREE.Mesh(new THREE.CircleGeometry(2200, 48).rotateX(-Math.PI / 2), createSeaPaint());
     const planeShapes = planeShape();
     const bodies = copies(planeShapes, paint, MOST_PLANES);
-    const edges = copies(planeShapes, outline, MOST_PLANES);
+    const edges = copies(rounded(planeShapes), outline, MOST_PLANES);
     const propellers = copies(propellerShape(), paint, MOST_PLANES);
-    const puffMesh = copies(puffShape(), paint, modest ? 60 : 120);
     const most = modest ? 60 : 120;
+    const puffMesh = copies(puffShape(), paint, most);
     const clouds = copies(cloudShape(), paint, CLOUDS.length);
     const m = new THREE.Matrix4();
     const turned = new THREE.Matrix4();
@@ -60,7 +61,7 @@ export const look: Look = {
     const some = (size: number) => (Math.random() - 0.5) * size;
 
     return {
-      draw({ planes, dt, time }) {
+      draw({ planes, camera, dt, time }) {
         (sea.material.uniforms.time as { value: number }).value = time;
         bodies.count = edges.count = propellers.count = Math.min(planes.length, MOST_PLANES);
         planes.slice(0, MOST_PLANES).forEach((d, i) => {
@@ -86,7 +87,9 @@ export const look: Look = {
           p.vy -= (p.vy > 1 ? 14 : 0) * dt;
           const t = p.age / p.lasts;
           // Grows quickly, then shrinks away.
-          const size = p.size * Math.min(1, t * 5 + 0.3) * (1 - t * t);
+          // Small near the camera, so they never hide what's ahead.
+          const clear = Math.min(1, Math.max(0, camera.position.distanceTo(spot.set(p.x, p.y, p.z)) - 7) / 12);
+          const size = clear * p.size * Math.min(1, t * 5 + 0.3) * (1 - t * t);
           puffMesh.setMatrixAt(i, m.makeScale(size, size, size).setPosition(p.x, p.y, p.z));
         });
         puffMesh.count = puffs.length;

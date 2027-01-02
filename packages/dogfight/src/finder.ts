@@ -16,7 +16,7 @@ export function outOfView(x: number, y: number, z: number, wide: number, tall: n
 
 /** Where on the screen an arrow pointing that way goes: round an oval that keeps clear of the clock and the buttons. */
 export function edgeSpot(angle: number, w: number, h: number): { x: number; y: number } {
-  const [top, bottom] = [64, h > w ? h * 0.3 : Math.min(96, h * 0.22)];
+  const [top, bottom] = [Math.min(92, h * 0.16), h > w ? h * 0.3 : Math.min(96, h * 0.16)];
   const tall = (h - top - bottom) / 2;
   return { x: w / 2 + Math.sin(angle) * (w / 2 - 44), y: top + tall - Math.cos(angle) * tall };
 }

@@ -111,7 +111,7 @@ test('on a bumpy connection', () => {
 
 test('skimming off things as well', () => {
   for (const oneWay of [10, 60, 120]) {
-    for (const [x, y, z, yaw] of [[2, 60, 60, 0], [120, 12, -120, 0], [-60, 91, -130, 0], [0, 20, -120, Math.PI]] as [number, number, number, number][]) {
+    for (const [x, y, z, yaw] of [[2, 60, 60, 0], [120, 12, -120, 0], [-60, 91, -130, 0], [26, 20, -120, Math.PI]] as [number, number, number, number][]) {
       const { worst, bumps } = online(oneWay, (t) => ({ steer: t > 4 ? Math.sin(t) : 0 }), { world: BUSY, start: [x, y, z, yaw], seconds: 8 });
       assert.ok(bumps > 0, `nothing in the way from ${x}, ${z}`);
       assert.ok(worst < 4, `${oneWay} ms each way from ${x}, ${z}: ${worst} units off after ${bumps} bumps`);

@@ -67,8 +67,8 @@ export class Presses {
   /** `held` is what's down now. Returns what counts as held. */
   read(held: number, now: number): number {
     let out = held;
+    for (const t of TRICKS) if (held & ~this.down & t) this.tap(t, now);
     for (const t of TRICKS) {
-      if (held & ~this.down & t) this.tap(t, now);
       out = now < (this.until.get(t) ?? 0) ? out | t : out & ~t;
     }
     this.down = held;
@@ -114,6 +114,7 @@ export function createControls(wrap: HTMLElement, knob: HTMLElement, buttons: Re
     showFlip();
   }
   showFlip();
+  knob.hidden = true;
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

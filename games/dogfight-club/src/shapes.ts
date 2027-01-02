@@ -11,6 +11,8 @@ export const FINISH = {
   paint: 1,
   /** Always bright, for flames and foam. */
   bright: 2,
+  /** Sand, grass and darker grass, by how high it is. */
+  land: 3,
 } as const;
 export type Finish = keyof typeof FINISH;
 
@@ -39,13 +41,14 @@ export class Build {
     return this;
   }
 
-  /** One face, with a color for each corner. */
-  face(points: readonly V[], normals: readonly V[], colors: readonly THREE.Color[], finish: Finish = 'plain'): this {
+  /** One face, with a normal for each corner. */
+  face(points: readonly V[], normals: readonly V[], color: string, finish: Finish = 'plain'): this {
+    const k = new THREE.Color(color);
     for (let i = 1; i < points.length - 1; i++) {
       for (const j of [0, i, i + 1]) {
         this.pos.push(...points[j]!);
         this.nor.push(...normals[j]!);
-        this.col.push(colors[j]!.r, colors[j]!.g, colors[j]!.b);
+        this.col.push(k.r, k.g, k.b);
         this.fin.push(FINISH[finish]);
       }
     }
@@ -60,6 +63,25 @@ export class Build {
     g.setAttribute('finish', new THREE.Float32BufferAttribute(this.fin, 1));
     return g;
   }
+}
+
+/** The same shape with its corners' normals shared, so its outline has no gaps at the edges. */
+export function rounded(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = shape.clone();
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  const sums = new Map<string, THREE.Vector3>();
+  const keys = Array.from({ length: pos.count }, (_, i) => [pos.getX(i), pos.getY(i), pos.getZ(i)].map((n) => Math.round(n * 500)).join());
+  const one = new THREE.Vector3();
+  keys.forEach((key, i) => {
+    const sum = sums.get(key) ?? new THREE.Vector3();
+    sums.set(key, sum.add(one.fromBufferAttribute(nor, i)));
+  });
+  keys.forEach((key, i) => {
+    one.copy(sums.get(key)!).normalize();
+    nor.setXYZ(i, one.x, one.y, one.z);
+  });
+  return g;
 }
 
 export const ball = (r: number, round = 14, tall = 10): THREE.BufferGeometry => new THREE.SphereGeometry(r, round, tall);

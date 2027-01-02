@@ -57,15 +57,11 @@ const CLOUD: readonly (readonly [x: number, y: number, z: number, r: number])[] 
 ];
 export function cloudShape(): THREE.BufferGeometry {
   const b = new Build();
-  for (const [x, y, z, r] of CLOUD) b.add(new THREE.IcosahedronGeometry(r, 2), WHITE, { at: [x, y, z] });
+  for (const [x, y, z, r] of CLOUD) b.add(new THREE.IcosahedronGeometry(r, r > 3.7 ? 2 : 1), WHITE, { at: [x, y, z] });
   return b.done();
 }
 
-const SAND = new THREE.Color('#ffe7a3');
-const GRASS = new THREE.Color('#6fd66c');
-const HIGH = new THREE.Color('#43b457');
-const FOAM = new THREE.Color('#bdf3f5');
-const shadeAt = (y: number): THREE.Color => (y < 3.05 ? SAND : y < 24 ? GRASS : HIGH);
+const FOAM = '#bdf3f5';
 
 /** Every island in one shape, drawn from the same heights planes skim over. */
 export function islandShape(): THREE.BufferGeometry {
@@ -87,15 +83,13 @@ export function islandShape(): THREE.BufferGeometry {
     for (let ring = 0; ring < rings; ring++) {
       for (let i = 0; i < round; i++) {
         const corners = ring === 0 ? [spot(0, 0), spot(1, i + 1), spot(1, i)] : [spot(ring, i), spot(ring, i + 1), spot(ring + 1, i + 1), spot(ring + 1, i)];
-        const points = corners.map(point);
-        const color = shadeAt(points.reduce((sum, p) => sum + p[1], 0) / points.length);
-        b.face(points, corners.map(normal), corners.map(() => color));
+        b.face(corners.map(point), corners.map(normal), WHITE, 'land');
       }
     }
     // Shallow water round the beach.
     for (let i = 0; i < round; i++) {
       const at = (k: number, r: number) => [isle.x + Math.cos((k / round) * Math.PI * 2) * r, 0.25, isle.z + Math.sin((k / round) * Math.PI * 2) * r] as const;
-      b.face([at(i, isle.wide * 0.96), at(i + 1, isle.wide * 0.96), at(i + 1, isle.wide * 1.14), at(i, isle.wide * 1.14)], [up, up, up, up], [FOAM, FOAM, FOAM, FOAM], 'bright');
+      b.face([at(i, isle.wide * 0.96), at(i + 1, isle.wide * 0.96), at(i + 1, isle.wide * 1.14), at(i, isle.wide * 1.14)], [up, up, up, up], FOAM, 'bright');
     }
     // Bushes, low enough that planes skim over them.
     for (let i = 0; i < 16; i++) {
@@ -127,7 +121,7 @@ export function thingsShape(): THREE.BufferGeometry {
     b.add(new THREE.SphereGeometry(o.r + 0.15, 12, 5, 0, Math.PI * 2, 0, 1.15), '#6fd66c', { at: [...o.b] });
   }
   for (const o of [...ARCHES, ...STACKS]) {
-    if (o.a[1] < 0) b.add(new THREE.CircleGeometry(o.r * 1.5, 18), '#bdf3f5', { at: [o.a[0], 0.3, o.a[2]], turn: [-Math.PI / 2, 0, 0], finish: 'bright' });
+    if (o.a[1] < 0) b.add(new THREE.CircleGeometry(o.r * 1.5, 18), FOAM, { at: [o.a[0], 0.3, o.a[2]], turn: [-Math.PI / 2, 0, 0], finish: 'bright' });
   }
   const STRIPES = [['#ff5a4f', CREAM], ['#8f63ff', '#ffd23f'], ['#ff7ac6', CREAM]] as const;
   BALLOONS.forEach((o, n) => {

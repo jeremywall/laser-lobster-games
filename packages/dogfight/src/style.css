@@ -19,7 +19,7 @@
 }
 .df-list { position: absolute; top: 10px; right: 12px; display: grid; gap: 2px; width: clamp(110px, 25vmin, 180px); padding: 7px 10px; font-size: clamp(0.76rem, 2.2vmin, 1rem); }
 .df-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.df-row::before { content: ''; flex: none; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; background: var(--player); }
+.df-row::before, .df-tag::before { content: ''; flex: none; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; background: var(--player); }
 .df-row .df-talk { order: 1; }
 .df-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -36,10 +36,9 @@
 /* Names over planes, and arrows at the edge for the ones out of view: an outline with the player's color inside it. */
 .df-marks { position: absolute; inset: 0; overflow: hidden; }
 .df-tag {
-  position: absolute; top: 0; left: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; border-radius: 99px;
-  border: 2px solid var(--player); background: color-mix(in srgb, var(--panel) 82%, transparent); font-size: clamp(0.72rem, 2vmin, 0.92rem);
+  position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; padding: 1px 8px 1px 4px; border-radius: 99px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); font-size: clamp(0.72rem, 2vmin, 0.92rem);
 }
-.df-tag .df-talk { margin-right: 3px; }
 .df-arrow { position: absolute; top: -18px; left: -17px; width: 34px; height: 36px; background: var(--ink); clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
 .df-arrow::after { content: ''; position: absolute; inset: 0; background: var(--player); clip-path: polygon(50% 17%, 84% 86%, 50% 69%, 16% 86%); }
 
@@ -74,6 +73,10 @@
   .df-btn.is-roll { right: 84px; bottom: 98px; }
   .df-btn.is-loop { right: 10px; bottom: 104px; }
   .df-help { bottom: 62px; }
+}
+/* Eight names in one column would reach the buttons. */
+@media (max-height: 480px) {
+  .df-list { grid-template-columns: 1fr 1fr; column-gap: 8px; width: 196px; }
 }
 @media (max-width: 480px) {
   .df-btn.is-brake { right: 88px; bottom: 98px; }

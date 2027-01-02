@@ -29,6 +29,8 @@ const ARROW_NEAR = 40;
 const ARROW_FAR = 400;
 const FOV = { wide: 62, tall: 78, boost: 9 } as const;
 const RADAR_PX = 120;
+/** Pages narrower or shorter than this are phones. */
+const SMALL_PAGE = 480;
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -66,7 +68,6 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       renderer.domElement.className = 'df-canvas';
       wrap.append(renderer.domElement);
       const hud = el('df-hud', wrap);
-      const marks = el('df-marks', hud);
       const clock = el('df-clock df-box', hud);
       const left = el('df-left', hud);
       const radar = el('df-radar', left, 'canvas') as HTMLCanvasElement;
@@ -77,6 +78,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
       flipButton.tabIndex = -1;
       flipButton.title = 'Turn up and down round (I)';
       const list = el('df-list df-box', hud);
+      // On top of the boxes, as one of them would hide an arrow.
+      const marks = el('df-marks', hud);
       const banner = el('df-banner', hud);
       banner.setAttribute('role', 'status');
       const help = el('df-help df-box', hud);
@@ -216,7 +219,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
         ink.lineTo(r - 12, 0);
         ink.stroke();
         ink.globalAlpha = 1;
-        ink.lineWidth = 2;
+        ink.lineWidth = 1.5;
         ink.lineJoin = 'round';
         const arrowhead = (x: number, y: number, size: number, heading: number, color: string) => {
           ink.save();
@@ -239,7 +242,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           const [x, y] = [b.x * (r - 12), -b.y * (r - 12)];
           const color = byId.get(d.id)?.color ?? '#ffffff';
           // Smaller on the rim, where it only says which way.
-          arrowhead(x, y, b.far ? 5 : 7.5, mine.yaw - d.plane.yaw, color);
+          arrowhead(x, y, b.far ? 6 : 8.5, mine.yaw - d.plane.yaw, color);
           if (b.level === 0) continue;
           ink.beginPath();
           const tip = y - b.level * 13;
@@ -248,7 +251,7 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           ink.lineTo(x + 4, tip + b.level * 3.5);
           ink.stroke();
         }
-        arrowhead(0, 0, 8, 0, '#ffffff');
+        arrowhead(0, 0, 9, 0, '#ffffff');
       }
 
       /** Names over the planes in view, and arrows for the rest. */
@@ -261,7 +264,8 @@ export function createClient(world: World, look: Look): ClientGame<State, Action
           spot.applyMatrix4(camera.matrixWorldInverse);
           const angle = outOfView(spot.x, spot.y, spot.z, wide, tall);
           arrow.hidden = angle === null;
-          tag.hidden = angle === null && far > TAG_FAR;
+          // On a phone the names by the arrows would pile up.
+          tag.hidden = angle === null ? far > TAG_FAR : Math.min(page.w, page.h) < SMALL_PAGE;
           if (angle !== null) {
             const at = edgeSpot(angle, page.w, page.h);
             const size = 1.2 - 0.5 * Math.min(1, Math.max(0, (far - ARROW_NEAR) / (ARROW_FAR - ARROW_NEAR)));

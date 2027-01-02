@@ -22,12 +22,13 @@ const FADE = /* glsl */ `
   uniform vec3 haze;
   vec3 faded(vec3 c, float far) { return mix(c, haze, smoothstep(${HAZE.near.toFixed(1)}, ${HAZE.far.toFixed(1)}, far) * 0.92); }`;
 
-const haze = () => ({ value: new THREE.Color(SKY.low) });
+const color = (c: string) => ({ value: new THREE.Color(c) });
+const haze = () => color(SKY.low);
 
 /** Everything solid, in the colors it was built with. */
 export function createPaint(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { haze: haze(), sun: { value: SUN } },
+    uniforms: { haze: haze(), sun: { value: SUN }, sand: color('#ffe7a3'), grass: color('#6fd66c'), top: color('#43b457') },
     vertexShader: /* glsl */ `
       attribute vec3 color;
       attribute float finish;
@@ -35,13 +36,17 @@ export function createPaint(): THREE.ShaderMaterial {
       varying vec3 vNormal;
       varying float vFar;
       varying float vBright;
+      varying float vLand;
+      varying float vHigh;
       void main() {
         ${MOVE}
         vColor = color;
         #ifdef USE_INSTANCING_COLOR
           if (finish > 0.5 && finish < 1.5) vColor *= instanceColor;
         #endif
-        vBright = step(1.5, finish);
+        vBright = step(1.5, finish) * step(finish, 2.5);
+        vLand = step(2.5, finish);
+        vHigh = p.y;
         vNormal = n;
         vec4 seen = viewMatrix * modelMatrix * p;
         vFar = length(seen.xyz);
@@ -54,11 +59,18 @@ export function createPaint(): THREE.ShaderMaterial {
       varying vec3 vNormal;
       varying float vFar;
       varying float vBright;
+      varying float vLand;
+      varying float vHigh;
+      uniform vec3 sand;
+      uniform vec3 grass;
+      uniform vec3 top;
       void main() {
+        vec3 land = mix(sand, mix(grass, top, smoothstep(23.0, 23.6, vHigh)), smoothstep(3.3, 3.6, vHigh));
+        vec3 color = mix(vColor, land, vLand);
         float lit = dot(normalize(vNormal), sun);
         vec3 shade = mix(vec3(0.62, 0.7, 0.88), vec3(0.88, 0.9, 0.96), smoothstep(-0.14, -0.08, lit));
         shade = mix(shade, vec3(1.04, 1.03, 1.0), smoothstep(0.3, 0.36, lit));
-        gl_FragColor = vec4(faded(vColor * mix(shade, vec3(1.0), vBright), vFar), 1.0);
+        gl_FragColor = vec4(faded(color * mix(shade, vec3(1.0), vBright), vFar), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -68,7 +80,7 @@ export function createPaint(): THREE.ShaderMaterial {
 export function createOutline(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { haze: haze(), ink: { value: new THREE.Color(INK) } },
+    uniforms: { haze: haze(), ink: color(INK) },
     vertexShader: /* glsl */ `
       varying float vFar;
       void main() {
@@ -92,7 +104,7 @@ export function createOutline(): THREE.ShaderMaterial {
 /** The sea: a few soft bands of light that drift, and paler toward the sky. */
 export function createSeaPaint(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { haze: haze(), time: { value: 0 }, deep: { value: new THREE.Color('#22b3d8') }, pale: { value: new THREE.Color('#49d3e6') } },
+    uniforms: { haze: haze(), time: { value: 0 }, deep: color('#22b3d8'), pale: color('#49d3e6') },
     vertexShader: /* glsl */ `
       varying vec3 vSpot;
       varying float vFar;
@@ -126,7 +138,7 @@ export function createSky(): THREE.Mesh {
   const paint = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(SKY.top) }, mid: { value: new THREE.Color(SKY.mid) }, low: { value: new THREE.Color(SKY.low) } },
+    uniforms: { top: color(SKY.top), mid: color(SKY.mid), low: color(SKY.low) },
     vertexShader: /* glsl */ `
       varying vec3 vWay;
       void main() {

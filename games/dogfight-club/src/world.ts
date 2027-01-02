@@ -26,7 +26,7 @@ export const BEACH = 3;
 
 export const ISLANDS: readonly Island[] = [
   { x: 20, z: 15, wide: 92, hills: [{ x: -12, z: 5, wide: 66, high: 58 }, { x: 34, z: -22, wide: 40, high: 24 }] },
-  { x: -215, z: 110, wide: 78, hills: [{ x: 4, z: -6, wide: 58, high: 46 }, { x: -28, z: 26, wide: 36, high: 22 }] },
+  { x: -215, z: 110, wide: 78, hills: [{ x: 4, z: -6, wide: 58, high: 46 }, { x: -28, z: 26, wide: 36, high: 19 }] },
   { x: 190, z: 200, wide: 84, hills: [{ x: -16, z: 10, wide: 54, high: 40 }, { x: 24, z: -10, wide: 50, high: 48 }] },
   { x: 225, z: -120, wide: 66, hills: [{ x: 0, z: 0, wide: 50, high: 34 }] },
   { x: -70, z: -235, wide: 86, hills: [{ x: 18, z: 12, wide: 58, high: 50 }, { x: -34, z: -14, wide: 42, high: 28 }] },
