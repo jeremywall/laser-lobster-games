@@ -5,13 +5,12 @@ import type { World } from './world.ts';
 
 /**
  * How the Forest's nightfall looks, besides the sky and the light (those are in world.ts):
- * fireflies drifting in clusters through the trees, the soft glow they make on the ground, and a
- * faint glow round each person so nobody is invisible in the dark. When it happens is in
- * nightfall.ts.
+ * fireflies drifting in clusters through the trees, and the soft glow they make on the ground.
+ * People have no light of their own: the moon lights them like everything else. When it happens is
+ * in nightfall.ts.
  *
- * All of it is cheap: the fireflies are one cloud of points drawn by the graphics card, the glow
- * on the ground is one batch of flat glows, and each person's glow is a sprite. None of them are
- * real lights.
+ * All of it is cheap: the fireflies are one cloud of points drawn by the graphics card, and the
+ * glow on the ground is one batch of flat glows. None of them are real lights.
  */
 
 // Change these to tune it.
@@ -34,16 +33,6 @@ const POOL_LIFT = 0.06;
 const POOL_CELL = 1;
 export const POOL_STRENGTH = 0.28;
 export const POOL_RANGE = 70;
-/** A person's glow at night, close up, and the share left far away. */
-export const PERSON_GLOW = 0.5;
-export const PERSON_GLOW_FAR = 0.25;
-/** A person's glow fades from close up to far away over this distance. */
-export const PERSON_GLOW_FADE = 80;
-
-/** How bright a person's glow is at this darkness and distance from you. */
-export function personGlow(dark: number, distance: number): number {
-  return dark * PERSON_GLOW * Math.max(PERSON_GLOW_FAR, 1 - distance / PERSON_GLOW_FADE);
-}
 
 /** A soft round glow, white in the middle and fading to nothing at the edge. Shared. */
 let softDot: THREE.Texture | null = null;
@@ -60,18 +49,6 @@ function glowTexture(): THREE.Texture {
   g.fillRect(0, 0, 64, 64);
   softDot = new THREE.CanvasTexture(c);
   return softDot;
-}
-
-/** A person's faint glow at night, a sprite round their body. Its opacity starts at 0. */
-export function createPersonGlow(color: string): THREE.Sprite {
-  const tint = new THREE.Color(color).lerp(new THREE.Color(0xdfe8ff), 0.55);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTexture(), color: tint, blending: THREE.AdditiveBlending, transparent: true, opacity: 0, depthWrite: false, fog: false,
-  }));
-  sprite.scale.set(2.4, 3.1, 1);
-  sprite.position.y = 1;
-  sprite.visible = false;
-  return sprite;
 }
 
 export interface Fireflies {

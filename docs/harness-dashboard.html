@@ -22,12 +22,16 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+  main { padding: 24px clamp(16px, 2vw, 40px) 48px; }
   h1 { font-size: 22px; margin: 0; } h2 { font-size: 15px; margin: 0; }
   p { margin: 2px 0 0; color: var(--ink-2); }
   a { color: inherit; }
   .filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 16px; }
   .filters label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+  .top > div { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 13px; }
+  button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
   select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; max-width: 220px; }
   .tiles, .cards { display: grid; gap: 12px; }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); margin-bottom: 12px; }
@@ -50,12 +54,16 @@
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th { position: sticky; top: 0; background: var(--surface); text-align: left; font-weight: 600; } th, td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   td.title { white-space: normal; min-width: 220px; } .num { text-align: right; }
+  @media (min-width: 1700px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 800px) { .cards { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Harness dashboard</h1>
+  <div class="top">
+    <h1>Harness dashboard</h1>
+    <div><span id="updated" aria-live="polite"></span><button id="refresh" type="button">Refresh</button></div>
+  </div>
   <p id="status">Loading the builds…</p>
   <div class="filters" id="filters"></div>
   <div class="tiles" id="tiles"></div>
@@ -64,7 +72,11 @@
 <div id="tip" hidden></div>
 <script type="module">
 const REPO = 'jeremywall/laser-lobster-games';
-const DATA = `https://raw.githubusercontent.com/${REPO}/harness-data/builds.jsonl`;
+/** The first is up to date, but GitHub allows each visitor 60 an hour. The second has no such limit, but can be 5 minutes old. */
+const SOURCES = [
+  [`https://api.github.com/repos/${REPO}/contents/builds.jsonl?ref=harness-data`, { headers: { Accept: 'application/vnd.github.raw' } }],
+  [`https://raw.githubusercontent.com/${REPO}/harness-data/builds.jsonl`, {}],
+];
 const TESTS = 'Running tests', THINKING = 'Thinking and writing';
 const DAY = 86_400_000;
 /** More bars than this don't fit, so they're put together by day. */
@@ -149,7 +161,7 @@ function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
     svg.append(el('line', { x1: left, x2: width - right, y1: y(v), y2: y(v), style: `stroke:var(${v ? '--grid' : '--axis'})` }), el('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${+v.toFixed(2)}${unit}`));
   }
   const slot = (width - left - right) / bars.length, w = Math.max(1.5, Math.min(24, slot - 2));
-  const every = Math.ceil(bars.length / Math.floor((width - left) / 64));
+  let dated = -Infinity, date = '';
   bars.forEach((bar, i) => {
     const x = left + slot * i + (slot - w) / 2;
     let under = 0;
@@ -160,7 +172,13 @@ function columns(width, bars, { unit = '', whole = false, top: fixed } = {}) {
       svg.append(column(x, to + gap, w, Math.max(0.5, from - to - gap), color, last));
       under += v;
     });
-    if (i % every === 0) svg.append(el('text', { x: x + w / 2, y: height - 6, 'text-anchor': 'middle' }, bar.label));
+    const middle = x + w / 2;
+    // Each date once, under its first bar, if there's room.
+    if (bar.label !== date && middle - dated >= 46) {
+      svg.append(el('text', { x: Math.min(middle, width - 20), y: height - 6, 'text-anchor': 'middle' }, bar.label));
+      dated = middle;
+    }
+    date = bar.label;
     svg.append(hit({ x: left + slot * i, y: top, width: slot, height: height - top - foot }, bar.title, bar.rows));
   });
   return svg;
@@ -315,22 +333,44 @@ function draw() {
   card('Every build', 'The numbers behind the charts, newest first.', { wide: true, draw: () => table(builds) });
 }
 
+async function getLog() {
+  let problem;
+  for (const [url, options] of SOURCES) {
+    try {
+      const answer = await fetch(url, { ...options, cache: 'no-cache' });
+      if (answer.ok) return { text: await answer.text(), old: url !== SOURCES[0][0] };
+      problem = new Error(`GitHub answered ${answer.status}`);
+    } catch (error) { problem = error; }
+  }
+  throw problem;
+}
+
 async function load() {
+  $('refresh').disabled = true;
   try {
-    const answer = await fetch(DATA, { cache: 'no-cache' });
-    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
-    const lines = (await answer.text()).split('\n').filter(Boolean);
+    const { text, old } = await getLog();
+    const lines = text.split('\n').filter(Boolean);
     all = lines.map((line) => read(JSON.parse(line))).sort((a, b) => a.at - b.at);
     $('status').textContent = `${s(all.length, 'build')} logged. The last started ${all.at(-1)?.at.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) ?? 'never'}. Times are in your time zone.`;
+    $('updated').textContent = `Last updated ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}${old ? ', from a copy up to 5 minutes old' : ''}`;
     drawFilters();
     draw();
   } catch (error) {
     $('status').textContent = `Couldn't load the builds: ${error.message}. ${all.length ? 'Showing the ones from before.' : 'Try again in a few minutes.'}`;
+  } finally {
+    $('refresh').disabled = false;
   }
 }
-let width = innerWidth;
-addEventListener('resize', () => { if (all.length && innerWidth !== width) { width = innerWidth; draw(); } });
-setInterval(() => { if (!document.hidden) load(); }, 300_000); // GitHub serves a copy up to 5 minutes old.
+$('refresh').addEventListener('click', load);
+// The charts are drawn to the width they're given, so they're drawn again when it changes.
+let width = 0, waiting = 0;
+new ResizeObserver(([{ contentRect }]) => {
+  if (Math.abs(contentRect.width - width) < 1) return;
+  width = contentRect.width;
+  cancelAnimationFrame(waiting);
+  waiting = requestAnimationFrame(() => { if (all.length) draw(); });
+}).observe($('cards'));
+setInterval(() => { if (!document.hidden) load(); }, 300_000); // Well inside GitHub's 60 an hour.
 load();
 </script>
 </body>
