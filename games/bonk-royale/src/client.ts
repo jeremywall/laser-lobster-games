@@ -72,7 +72,7 @@ import { createSounds } from './sounds.ts';
 import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
-import { light } from './lighting.ts';
+import { lightUp } from './lighting.ts';
 import { placeAll } from './placing.ts';
 import {
   addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle, simplyLit,
@@ -1885,12 +1885,7 @@ export const game: ClientGame<State, Action> = {
     let skyLight: THREE.Texture | null = null;
     const shineFromSky = () => { scene.environment = handScene.environment = simplyLit(rung) ? null : skyLight; };
     /** Gives something about to be drawn the lighting this rung has. Most have it already, and then it does nothing. */
-    const lightFor = (node: THREE.Object3D) => {
-      const { material } = node as Partial<THREE.Mesh>;
-      if (!material) return;
-      if (Array.isArray(material)) for (const m of material) light(m, simplyLit(rung));
-      else light(material, simplyLit(rung));
-    };
+    const lightFor = (node: THREE.Object3D) => lightUp(node, simplyLit(rung));
 
     /** The Forest's fireflies, made with the map, hidden until night falls. */
     let fireflies: Fireflies | null = null;

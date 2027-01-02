@@ -23,8 +23,6 @@ const before = new WeakMap<THREE.Material, { hook: Hook; key: () => string }>();
 
 const isCostly = (material: THREE.Material): material is THREE.MeshStandardMaterial => (material as THREE.MeshStandardMaterial).isMeshStandardMaterial;
 const glints = (material: THREE.MeshStandardMaterial) => material.roughness < GLINT_ROUGHNESS || material.metalness > GLINT_METAL;
-/** Most surfaces' bumps are their own picture, so there's no need to look at it again to find them. */
-const bumpsFromMap = (material: THREE.MeshStandardMaterial) => material.map !== null && material.bumpMap === material.map;
 
 /** Whether this material would be drawn with the realistic lighting. */
 export const isRealistic = (material: THREE.Material): boolean => isCostly(material) && !before.has(material);
@@ -80,10 +78,15 @@ material.mirror = mix( vec3( 0.04 ), diffuseColor.rgb, metalness );
 material.shaded = matte + material.mirror;
 `;
 
-/** The bumps' slope, from how the surface's own picture changes between this pixel and the ones beside it: no extra looks at it. */
-const BUMPS = THREE.ShaderChunk.bumpmap_pars_fragment.replace(/vec2 dHdxy_fwd\(\) \{[^}]*\}/, /* glsl */ `float bumpHeight = 0.0;
-	vec2 dHdxy_fwd() {
-		return bumpScale * vec2( dFdx( bumpHeight ), dFdy( bumpHeight ) );
+/**
+ * How much blurrier a picture is looked at for its bumps. The graphics card only says how things change
+ * over 2 pixels, and sharper than this, fine patterns such as shingles turn into swirls.
+ */
+const BUMP_BLUR = 2;
+/** The bumps' slope from one look at their picture, not three: how it changes between this pixel and the ones beside it. */
+const BUMPS = THREE.ShaderChunk.bumpmap_pars_fragment.replace(/vec2 dHdxy_fwd\(\) \{[^}]*\}/, /* glsl */ `vec2 dHdxy_fwd() {
+		float height = bumpScale * texture2D( bumpMap, vBumpMapUv, ${BUMP_BLUR.toFixed(1)} ).x;
+		return vec2( dFdx( height ), dFdy( height ) );
 	}`);
 
 /** Swaps a `MeshStandardMaterial`'s shader for a simple one, just before it's built. */
@@ -93,11 +96,8 @@ export function simplify(shader: Pick<Shader, 'vertexShader' | 'fragmentShader'>
   // Three.js marks the material's shaders as STANDARD, which the chunks go by.
   shader.fragmentShader = '#undef STANDARD\n' + (glints(material) ? '#define GLINT\n' : '') + lambert.fragmentShader
     .replace('#include <lights_lambert_pars_fragment>', LIGHTS)
-    .replace('#include <lights_lambert_fragment>', SURFACE);
-  if (!bumpsFromMap(material)) return;
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <bumpmap_pars_fragment>', BUMPS)
-    .replace('#include <map_fragment>', '#include <map_fragment>\n  bumpHeight = sampledDiffuseColor.x;');
+    .replace('#include <lights_lambert_fragment>', SURFACE)
+    .replace('#include <bumpmap_pars_fragment>', BUMPS);
 }
 
 /** Gives a material the simple lighting or the realistic one. Does nothing if it has it already, or never takes light. */
@@ -113,7 +113,7 @@ export function light(material: THREE.Material, simple: boolean): void {
     const hook = material.onBeforeCompile;
     const key = material.customProgramCacheKey;
     before.set(material, { hook, key });
-    const look = `simple${glints(material) ? '-glint' : ''}${bumpsFromMap(material) ? '-bumps' : ''}`;
+    const look = `simple${glints(material) ? '-glint' : ''}`;
     material.onBeforeCompile = (shader, renderer) => {
       simplify(shader, material);
       // Then its own changes, such as the sea's second ripples: they go by chunks both shaders have.
@@ -123,4 +123,11 @@ export function light(material: THREE.Material, simple: boolean): void {
   }
   // The graphics card keeps the shaders it's built, so switching back is quick.
   material.needsUpdate = true;
+}
+
+/** Gives something about to be drawn the simple lighting or the realistic one. */
+export function lightUp(node: THREE.Object3D, simple: boolean): void {
+  const { material } = node as Partial<THREE.Mesh>;
+  if (Array.isArray(material)) for (const m of material) light(m, simple);
+  else if (material) light(material, simple);
 }
