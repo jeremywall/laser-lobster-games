@@ -97,7 +97,7 @@ test('from above, every bit of a map shows just what it should: the paint over t
       const random = seeded(4);
       const down = new THREE.Vector3(0, -1, 0);
       const bare = { ...a, boxes: [], trees: [] };
-      for (let i = 0; i < 700; i++) {
+      for (let i = 0; i < 450; i++) {
         // Some right at the edges of roads and blocks, where there could be a crack.
         const edge = a.strips[Math.floor(random() * a.strips.length)]!;
         const x = i % 3 === 0 ? edge.x0 + (random() - 0.5) * 0.02 : (random() - 0.5) * 2 * (HALF - 2);

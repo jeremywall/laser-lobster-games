@@ -19,7 +19,7 @@ import type { Singed } from '../src/smash.ts';
 import { createWorld, disposeAll } from '../src/world.ts';
 import { giveGuns } from './guns.ts';
 import './canvas.ts';
-import { mapOf } from './maps.ts';
+import { mapOf, ownMap } from './maps.ts';
 
 const LEVEL_NAMES = ['low', 'medium', 'high'] as const;
 const EVENTS = ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'discoAt', 'lowGravityAt', 'nightAt', 'mushroomAt'] as const;
@@ -140,7 +140,7 @@ test('only rockets do it: not cannonballs, eggs or other guns', () => {
 
 /** A browser's own copy of a match's map, drawn or not. */
 function browser(match: Match, level: 'low' | 'medium' | 'high' = 'low') {
-  const arena = buildArena(match.arena!.kind, match.arena!.seed);
+  const arena = ownMap(match.arena!.kind, match.arena!.seed);
   const world = createWorld(arena, LEVELS[level]);
   const scene = new THREE.Scene();
   return { arena, world, rubble: createRubble(scene, level), scene };
@@ -351,6 +351,7 @@ test('what is sent is short, however much is gone', () => {
 function corners(world: THREE.Object3D, near: { x: number; z: number }, [wide, deep]: readonly [number, number]): number {
   const spot = new THREE.Vector3();
   const copy = new THREE.Matrix4();
+  const reach = Math.hypot(wide, deep);
   let count = 0;
   world.traverseVisible((o) => {
     if (!(o instanceof THREE.Mesh) || /Plane|Ring|Circle|Sphere/.test(o.geometry.type) || (o.material as THREE.MeshStandardMaterial).alphaTest > 0) return;
@@ -358,17 +359,22 @@ function corners(world: THREE.Object3D, near: { x: number; z: number }, [wide, d
     const index = o.geometry.index;
     const { start, count: drawn } = o.geometry.drawRange;
     const last = Math.min(start + drawn, index ? index.count : at.count);
+    // Most of it's nowhere near.
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const { center, radius } = o.geometry.boundingSphere!;
+    const size = center.length() + radius;
+    if (!(o instanceof THREE.InstancedMesh) && Math.hypot(center.x - near.x, center.z - near.z) > reach + radius) return;
     for (let c = 0; c < (o instanceof THREE.InstancedMesh ? o.count : 1); c++) {
       if (o instanceof THREE.InstancedMesh) {
         o.getMatrixAt(c, copy);
-        if (Math.hypot(copy.elements[12]! - near.x, copy.elements[14]! - near.z) > 70) continue;
+        if (Math.hypot(copy.elements[12]! - near.x, copy.elements[14]! - near.z) > reach + size * copy.getMaxScaleOnAxis()) continue;
       }
       let [x0, y0, z0] = [NaN, NaN, NaN];
       for (let i = start; i < last; i++) {
         spot.fromBufferAttribute(at, index ? index.getX(i) : i);
         if (o instanceof THREE.InstancedMesh) spot.applyMatrix4(copy);
         // A triangle with all its corners in one spot isn't drawn.
-        if (i % 3 === 0) [x0, y0, z0] = spot.toArray();
+        if (i % 3 === 0) [x0, y0, z0] = [spot.x, spot.y, spot.z];
         else if (i % 3 === 1 && (spot.x !== x0 || spot.y !== y0 || spot.z !== z0) && Math.abs(spot.x - near.x) < wide && Math.abs(spot.z - near.z) < deep) count++;
       }
     }

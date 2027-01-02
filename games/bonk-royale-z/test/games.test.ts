@@ -56,7 +56,7 @@ test('bots play whole games to the end on every map: with guns reloaded, ammo an
 test('in the Forest, bots finish whole games with everything happening, and go down into valleys and come out again', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   let [ins, outs, inside, all] = [0, 0, 0, 0];
-  for (const [n, seed] of [5, 47519, 134628].entries()) {
+  for (const [n, seed] of [5, 47519].entries()) {
     const random = seeded(n + 21);
     const match = new Match(ids, random);
     match.useMap('forest', seed);

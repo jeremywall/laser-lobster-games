@@ -76,7 +76,8 @@ test('nor under the ground as it is drawn, folds, rough ground and all', () => {
     let folds = 0;
     // Some of anywhere, and the sharpest folds there are.
     const fold = ([x, z]: [number, number]) => drawn(x, z) - groundAt(a, x, z);
-    for (const [x, z] of [...spots(a, 20), ...spots(a, 6000, 4).sort((p, q) => fold(q) - fold(p)).slice(0, 40)]) {
+    const sharpest = spots(a, 6000, 4).map((at) => [fold(at), at] as const).sort(([p], [q]) => q - p).slice(0, 40).map(([, at]) => at);
+    for (const [x, z] of [...spots(a, 20), ...sharpest]) {
       layDown(marker, a, low, x, groundAt(a, x, z), z);
       eachSpot(marker, (px, py, pz) => {
         folds = Math.max(folds, drawn(px, pz) - groundAt(a, px, pz));
